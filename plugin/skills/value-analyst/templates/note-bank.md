@@ -7,7 +7,8 @@ section 5 the criteria that say «No aplicable» are said as such, never as fail
 the change of EBIT does not exist: give the change of the net interest income, quoted from the interim report.
 
 Each efficiency, bad-loan ratio, CET1 or LCR, and a ROTE the bank prints, needs, in its own paragraph, the passage that
-gives its definition or basis. Ours of ROTE is not checked: say in words what it is. The price to tangible book goes
+gives its definition or basis, of the latest year the paragraph says. Our efficiency has the levies, so its passage is
+that of `regulatory_charges`, not the ratio the bank prints. Ours of ROTE is not checked: say in words what it is. The price to tangible book goes
 beside the ROTE.
 
 Four places of `note.md` do not serve a bank:

@@ -62,7 +62,7 @@ from valor.tablesyntax import table_blocks
 # each figure that needs its basis -> the records whose passage gives it (``judgements.printed_measures``)
 _EFFICIENCY = ("operating_costs", "regulatory_charges", "efficiency_printed")
 BASIS: dict[str, tuple[str, ...]] = {
-    "metric.bank_efficiency": _EFFICIENCY,
+    "metric.bank_efficiency": ("regulatory_charges",),  # it has the levies: the bank's own ratio may not
     "metric.bank_efficiency_without_charges": _EFFICIENCY,
     "metric.bank_bad_loan_ratio": ("bad_loans", "bad_loan_base", "bad_loan_ratio"),
     "metric.bank_cet1_ratio": ("cet1_capital", "risk_weighted_assets", "cet1_ratio_printed"),
@@ -102,7 +102,9 @@ NOT_COMPARABLE = re.compile(
     r"|\bimpiden?\s+compara\w+"
     r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
     r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)"
-    r"|\bdejan?\s+de\s+ser\s+comparables?", re.IGNORECASE)
+    r"|\bdejan?\s+de\s+ser\s+comparables?"
+    r"|\bno\s+(?:estrictamente\s+|directamente\s+)?comparables\b|\bno\s+son\s+estrictamente\s+comparables",
+    re.IGNORECASE)
 # «una cifra es de tres meses y la otra de doce»: says what a part of a year beside a year is, and no more
 MONTHS_SAID = re.compile(
     r"\b(?:tres|seis|nueve)\s+meses\b[^.]*?\b(?:la\s+otra|el\s+otro)\b[^.]*?\bdoce\b"
@@ -110,15 +112,23 @@ MONTHS_SAID = re.compile(
 # «not comparable between banks» says nothing of two years of one bank
 OF_OTHERS = re.compile(r"\s+(?:entre\s+|con\s+(?:l[oa]s\s+de\s+)?)(?:otr[oa]s\s+)?"
                        r"(?:bancos|entidades|empresas|competidores)", re.IGNORECASE)
-PARENT = re.compile(r"\b(?:la\s+matriz|sociedad\s+(?:matriz|dominante)|a\s+título\s+individual|"
-                    r"(?:cuentas|perímetro|base|balance)\s+individual(?:es)?)\b", re.IGNORECASE)
+# the profit of the owners of the parent is that of the group, as the accounts word it
+ATTRIBUTED = re.compile(
+    r"\b(?:(?:atribuid[oa]s?|atribuibles?)\s+a(?:\s+(?:los\s+)?(?:accionistas|propietarios)\s+de)?"
+    r"|(?:accionistas|propietarios)\s+de)\s+(?:la\s+)?(?:sociedad|entidad)\s+(?:matriz|dominante)\b",
+    re.IGNORECASE)
+# a matrix of risks or of correlations is no parent company
+PARENT = re.compile(
+    r"\b(?:la\s+matriz(?!\s+de\s+(?:riesgos|correlaci|transici|migraci))|sin\s+(?:sus\s+)?filiales"
+    r"|(?:banco|entidad)\s+en\s+solitario|sociedad\s+(?:matriz|dominante)|a\s+título\s+individual"
+    r"|(?:cuentas|perímetro|base|balance)\s+individual(?:es)?)\b", re.IGNORECASE)
 # «el conjunto» is the group; «el conjunto de 2025» is not
 GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)", re.IGNORECASE)
 # «peor que el grupo»: the two are compared in words, and one figure is enough
 COMPARED = re.compile(r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior)\b[^.]*?\b(?:que|al?)\s+"
                       r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
 # what one gives to the other is a part of it, not a comparison
-PART_OF = re.compile(r"\b(?:aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
+PART_OF = re.compile(r"\b(?:repart\w+|aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
 TYPED = re.compile(r"\d+(?:[.,]\d+)*\s*(?:%|millones|puntos)")
 SENTENCE_END = re.compile(r"[.!?]\s+(?=[«¿¡<A-ZÁÉÍÓÚÑ])")
 LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])[ \t]")
@@ -129,10 +139,14 @@ LOOKS_BACK = re.compile(
 QUOTATION = re.compile(r"«[^»]*»")
 # the return on capital said in words: a bank has none, and the sentence may say only that
 NO_SUCH_RETURN = re.compile(
-    r"\b(?:ROCE|ROIC)\b|\brentabilidad\s+sobre\s+el\s+capital\s+(?:empleado|invertido)\b", re.IGNORECASE)
+    r"\b(?:ROCE|ROIC)\b"
+    r"|\b(?:rentabilidad|retorno|rendimiento)\s+(?:sobre\s+el|del)\s+capital\s+(?:empleado|invertido)\b",
+    re.IGNORECASE)
 NOT_ASKED = re.compile(
     r"\b(?:no|tampoco)\s+(?:se\s+)?(?:calcul\w+|aplic\w+|tiene\s+sentido|sirve\w*|existe\w*|usa\w*|medimos|"
-    r"mide|muestra\w*|hay|significa\w*|dice\w*)|\b(?:ni|sin)\s+(?:ROCE|ROIC)\b", re.IGNORECASE)
+    r"mide|muestra\w*|hay|significa\w*|dice\w*|es\s+(?:una\s+)?(?:medida|cifra|ratio)\s+"
+    r"(?:útil|relevante|aplicable))|\bcarece\w*\s+de\s+sentido|\b(?:ni|sin)\s+(?:ROCE|ROIC)\b",
+    re.IGNORECASE)
 TODAY = re.compile(r"\b(?:hoy|ahora|actual(?:es|mente)?)\b", re.IGNORECASE)
 AT_A_DATE = frozenset({"cet1_ratio", "cet1_headroom", "lcr", "nsfr", "bad_loan_ratio", "coverage",
                        "loans_to_deposits"})
@@ -145,11 +159,16 @@ NET = re.compile(r"\bnet[oa]s?\b", re.IGNORECASE)
 # our ROTE set against that of others needs what a ROTE is: the definition the bank gives
 AGAINST_OTHERS = re.compile(
     r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior|por\s+encima|por\s+debajo|supera\w*)\b[^.]*?"
-    r"\b(?:(?:el|del)\s+sector(?!\s+\w)|otr[oa]s\s+(?:bancos|entidades)|competidores|comparables|rivales)\b",
+    r"\b(?:(?:el|del)\s+sector(?!\s+(?!bancario|financiero)\w)|otr[oa]s\s+(?:bancos|entidades)"
+    r"|competidores|comparables|rivales)\b",
     re.IGNORECASE)
 PRICE_IN_WORDS = re.compile(
     r"\b(?:cotiza\w*|cotización|se\s+paga|se\s+compra)\b[^.]*?\bpor\s+(?:debajo|encima)\s+(?:del?\s+)?"
-    r"(?:su\s+)?(?:valor\s+(?:contable|en\s+libros|tangible)|patrimonio)\b", re.IGNORECASE)
+    r"(?:su\s+)?(?:valor\s+(?:contable|en\s+libros|tangible)|patrimonio)\b|"
+    # or as a multiple, a discount or a premium, with the book close after it
+    r"\b(?:cotiza\w*|cotización|mercado\s+paga|se\s+paga|se\s+compra)\b[^.]*?"
+    r"\b(?:veces|vez\s+y\s+media|doble|triple|mitad|descuento|prima)\b"
+    r"(?:\s+\w+){0,3}?\s+(?:valor\s+(?:contable|en\s+libros|tangible)|patrimonio)\b", re.IGNORECASE)
 
 
 def _concept(name: str) -> str:
@@ -223,12 +242,14 @@ def _without_basis(text: str, run: dict[str, Any], held: Sequence[re.Match[str]]
         if ref not in basis:
             continue
         years = {int(other[2]) for other in held if other[1] == ref and other[2]}
-        own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] in years]
+        latest = max(years, default=None)  # the definition of an old year is not that of today's figure
+        own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] == latest]
         if not any(_is_of(record, run, one) for record in own for one in cited):
             out.append(Problem(
                 "figure_without_basis", m.start(), ref,
                 f"{ref} is said with the definition or the basis the bank gives it: quote in the same "
-                "paragraph the passage that figure was recorded from, with its [cita: ...] or [dato: ...]"))
+                f"paragraph the passage recorded as {' or '.join(basis[ref])} of the latest year said, with "
+                "its [cita: ...] or [dato: ...]"))
     return out
 
 
@@ -339,7 +360,7 @@ def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> r
         prose[a:a + len(m[0])] = " " * len(m[0])
     cuts = [0, *(m.end() for m in SENTENCE_END.finditer("".join(prose))), len(said)]
     for a, b in zip(cuts, cuts[1:], strict=False):
-        sentence = "".join(prose[a:b])
+        sentence = ATTRIBUTED.sub(" ", "".join(prose[a:b]))
         if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):
             continue
         inside = [m for m in held if a <= m.start() - start < b]

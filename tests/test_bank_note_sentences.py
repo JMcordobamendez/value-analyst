@@ -207,3 +207,61 @@ def test_a_good_sentence_close_to_a_rule_passes(found, name):
                          ids=["quoted", "in_a_comment", "in_a_table"])
 def test_roce_in_what_is_not_the_notes_own_words(written):
     assert banknote.problems(written, lambda at: not written.startswith("<!-- el"), run()) == []
+
+
+# ---- the review of the rule with sentences written before reading it -----------------------------------------
+
+BL = fig("printed.bad_loan_ratio", 2025)
+
+
+def efficiency(year=2025):
+    return fig("metric.bank_efficiency", year)
+
+
+PASSES = {
+    "owners_of_the_parent": (f"El beneficio atribuido a la sociedad dominante fue de {profit()} y los créditos "
+                             f"del grupo, de {loans()}.", {}),
+    "shareholders_of_the_parent": (f"Los accionistas de la sociedad dominante ganaron {profit()} y los créditos "
+                                   f"del grupo sumaron {loans()}.", {}),
+    "parent_pays": (f"La morosidad del grupo fue del {BL} y la sociedad dominante repartió {profit()}. "
+                    f"{cita('bad_loan_ratio')}", {}),
+    "risk_matrix": (f"La matriz de riesgos del grupo sitúa la morosidad en el {BL} y el CET1 en el {cet1()}. "
+                    f"{cita('bad_loan_ratio')} {cita('cet1_capital')}", {}),
+    "no_comparable_figures": (f"Los créditos pasaron de {loans(2024)} a {loans()}, cifras no comparables por la "
+                              "compra.", {"merger": 2025}),
+    "not_strictly_comparable": (f"Los créditos pasaron de {loans(2024)} a {loans()}, que no son estrictamente "
+                                "comparables.", {"merger": 2025}),
+    "roce_is_no_measure": ("El ROCE no es una medida útil para un banco.", {}),
+    "roce_makes_no_sense": ("El ROCE carece de sentido en un banco.", {}),
+    "once_more_equity": ("El banco cotiza en Madrid y una vez más aumentó su patrimonio neto.", {}),
+    "grew_alone": (f"El banco creció en solitario y el grupo llegó a {loans()} con una morosidad del {BL}. "
+                   f"{cita('bad_loan_ratio')}", {}),
+}
+REFUSED = {
+    "once_and_a_half": ("El mercado paga por el banco una vez y media su valor en libros tangible.",
+                        "price_without_rote"),
+    "twice": ("La acción cotiza al doble de su valor tangible.", "price_without_rote"),
+    "at_a_discount": ("La acción cotiza con descuento sobre su valor contable.", "price_without_rote"),
+    "return_of_the_capital": ("El banco obtiene un buen retorno sobre el capital empleado.",
+                              "metric_ruled_out"),
+    "without_its_subsidiaries": (f"Sin sus filiales, el banco tiene un CET1 mayor que el del grupo, que es del "
+                                 f"{cet1()}. {cita('cet1_capital')}", "basis_mixed"),
+    "bank_alone": (f"El banco en solitario tiene una morosidad del {BL} y el grupo, del {BL}. "
+                   f"{cita('bad_loan_ratio')}", "basis_mixed"),
+    "against_the_banking_sector": (f"Su ROTE, del {rote()}, supera al del sector bancario.",
+                                   "figure_without_basis"),
+    "levies_beside_the_printed_definition": (f"La eficiencia fue del {efficiency(2024)}. "
+                                             f"{cita('efficiency_printed')}", "figure_without_basis"),
+}
+
+
+@pytest.mark.parametrize("name", PASSES)
+def test_a_reviewed_good_sentence_passes(found, name):
+    written, how = PASSES[name]
+    assert found(written, **how) == []
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_a_reviewed_misleading_sentence_is_refused(found, name):
+    written, code = REFUSED[name]
+    assert found(written) == [code]

@@ -185,8 +185,8 @@ def test_the_guide_from_fetch_to_check_note(capsys, tmp_path, monkeypatch):
 
     note = with_pieces((SKILL / "templates" / "note.md").read_text(encoding="utf-8"),
                        (SKILL / "templates" / "note-bank.md").read_text(encoding="utf-8"))
-    cost = next((n, line) for m, y, n, line in printed if (m, y) == ("operating_costs", 2025))
-    said = ("La eficiencia del banco fue {{valor:metric.bank_efficiency:2025}}, con los costes que "
+    cost = next((n, line) for m, y, n, line in printed if (m, y) == ("regulatory_charges", 2025))
+    said = ("La eficiencia del banco fue {{valor:metric.bank_efficiency:2025}}, con las tasas que "
             f"da el banco [dato: {document['id']}, p. {cost[0]}; «{cost[1]}»].\n\n"
             "El ROTE fue {{valor:metric.bank_rote:2025}} y el precio sobre el valor tangible es "
             "{{valor:market.price_book}}.")

@@ -52250,7 +52250,7 @@ note = "the definition is a passage too"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] in years]'
+old = 'own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] == latest]'
 new = 'own = [r for r in records if r["measure"] in basis[ref]]'
 tests = ["tests/test_bank_note.py"]
 note = "the record of another year"
@@ -54930,3 +54930,109 @@ old = '("" if lei else NO_LEI)'
 new = 'NO_LEI'
 tests = ["tests/test_bank_register.py"]
 note = "a refusal with the LEI says to try with it"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''latest = max(years, default=None)'''
+new = '''latest = min(years, default=None)'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the definition is that of the latest year said'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''"metric.bank_efficiency": ("regulatory_charges",),'''
+new = '''"metric.bank_efficiency": _EFFICIENCY,'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ratio with levies needs the basis with levies'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''sentence = ATTRIBUTED.sub(" ", "".join(prose[a:b]))'''
+new = '''sentence = "".join(prose[a:b])'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the profit of the owners of the parent is the group's'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''la\s+matriz(?!\s+de\s+(?:riesgos|correlaci|transici|migraci))'''
+new = '''la\s+matriz'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a matrix of risks is no parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|sin\s+(?:sus\s+)?filiales'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''without its subsidiaries is the parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|(?:banco|entidad)\s+en\s+solitario'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the bank alone is the parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''repart\w+|aporta'''
+new = '''aporta'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''what the parent pays out is no comparison'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"|\bno\s+(?:estrictamente\s+|directamente\s+)?comparables\b|\bno\s+son\s+estrictamente\s+comparables",'''
+new = ''','''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''not comparable, said in two more ways'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''(?:rentabilidad|retorno|rendimiento)'''
+new = '''rentabilidad'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the return on capital by its other names'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|\bcarece\w*\s+de\s+sentido'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ROCE that makes no sense is not asked'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|es\s+(?:una\s+)?(?:medida|cifra|ratio)\s+"
+    r"(?:útil|relevante|aplicable))'''
+new = ''')"
+    r"'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ROCE that is no useful measure is not asked'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''(?!\s+(?!bancario|financiero)\w)'''
+new = '''(?!\s+\w)'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the banking sector is the sector'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"\b(?:veces|vez\s+y\s+media|doble|triple|mitad|descuento|prima)\b"'''
+new = '''r"\b(?:veces)\b"'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a price as a discount or a multiple said in words'''
