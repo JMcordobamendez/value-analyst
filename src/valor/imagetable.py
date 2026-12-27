@@ -24,7 +24,9 @@ ZOOM = 2  # twice the picture's own resolution
 MIN_PIXELS = 50  # the shortest side of the picture itself: less is a coloured band, not a table
 TOUCH = 1.0  # pt: two boxes this close are one place
 NEAR = 4.0  # pt: a picture this close to a side may be the rest of the table
-MOST = 0.5  # of the shorter of two sides: more than this, the two share it
+MOST = 0.5  # of a side of the picture read: more than this along it, the other goes with it
+SHOWS = 0.25  # of a word's height inside the picture: more than this, the word shows in it
+OPAQUE = 0.5  # a fill this solid hides what is under it
 MAX_SIDE = 4000  # pixels of the longest side of the cut
 TABLE = "table.png"  # the one file of a reader's folder
 
@@ -57,8 +59,11 @@ class Cut:
 
 
 def _words_inside(words: Sequence[pdf_text.Word], box) -> bool:
+    """Whether a word shows in the box: more than a point of its width and a quarter of its height, wherever
+    it starts. A caption whose box only touches the picture does not."""
     x0, y0, x1, y1 = box
-    return any(x0 <= (w.x0 + w.x1) / 2 <= x1 and y0 <= (w.y0 + w.y1) / 2 <= y1 for w in words)
+    return any(min(x1, w.x1) - max(x0, w.x0) > TOUCH
+               and min(y1, w.y1) - max(y0, w.y0) > SHOWS * (w.y1 - w.y0) for w in words)
 
 
 def _holds(outer, box) -> bool:
@@ -67,16 +72,43 @@ def _holds(outer, box) -> bool:
 
 
 def _continues(box, other) -> bool:
-    """Whether ``other`` may be a piece of what ``box`` shows: a few points away or over it, along most of
-    one side. A picture that holds the whole box is its background, or the same one drawn twice."""
+    """Whether ``other`` may be a piece of what ``box``, the picture read, shows: lying on it; stuck above
+    it, however narrow, for there go the headings and the units; or a few points under or beside it along
+    most of that side of it. A picture that holds the whole box is its background, or the same one twice."""
     if _holds(other, box):
         return False
-    for low, high, across_low, across_high in ((0, 2, 1, 3), (1, 3, 0, 2)):
-        shared = min(box[high], other[high]) - max(box[low], other[low])
-        apart = max(other[across_low] - box[across_high], box[across_low] - other[across_high])
-        if apart <= NEAR and shared > MOST * min(box[high] - box[low], other[high] - other[low]):
-            return True
-    return False
+    wide = min(box[2], other[2]) - max(box[0], other[0])
+    tall = min(box[3], other[3]) - max(box[1], other[1])
+    if wide > TOUCH and tall > TOUCH:
+        return True
+    if other[3] <= box[1] + TOUCH and box[1] - other[3] <= NEAR:
+        return wide > TOUCH
+    under = max(other[1] - box[3], box[1] - other[3]) <= NEAR and wide > MOST * (box[2] - box[0])
+    beside = max(other[0] - box[2], box[0] - other[2]) <= NEAR and tall > MOST * (box[3] - box[1])
+    return under or beside
+
+
+def _covered(page, info: dict) -> bool:
+    """Whether an opaque fill or a shade is drawn over the picture after it: what is cut would not be what
+    the document holds, and a white box may hide a figure or a note."""
+    import pymupdf
+
+    log = page.get_bboxlog()
+    where = pymupdf.Rect(info["bbox"])
+    drawn = next((n for n, (kind, box) in enumerate(log)
+                  if kind.startswith("fill-image") and _holds(box, where) and _holds(where, box)), None)
+    if drawn is None:
+        return False
+
+    def over(box) -> bool:
+        return (min(where.x1, box[2]) - max(where.x0, box[0]) > TOUCH
+                and min(where.y1, box[3]) - max(where.y0, box[1]) > TOUCH)
+
+    if any(kind == "fill-shade" and over(box) for kind, box in log[drawn + 1:]):
+        return True
+    return any(path["seqno"] > drawn and path.get("fill") is not None
+               and (path.get("fill_opacity") or 0) >= OPAQUE and over(path["rect"])
+               for path in page.get_drawings())
 
 
 def _placed(page, words: Sequence[pdf_text.Word]) -> list[tuple[Picture, Any, dict]]:
@@ -99,6 +131,8 @@ def _placed(page, words: Sequence[pdf_text.Word]) -> list[tuple[Picture, Any, di
             refused = "image_size_out_of_range"
         elif _words_inside(words, box):
             refused = "image_has_text"
+        elif _covered(page, info):
+            refused = "image_covered"
         out.append((Picture(n, tuple(round(v, 2) for v in box), round(share, 4), info["width"],
                             info["height"], refused), box, info))
     return out
@@ -155,6 +189,9 @@ def _look(pdf: Path, page: int, read):
             words = pdf_text._words(pdf, page) + _hidden_words(pdf, page)
             with pdf_text._open(pdf) as doc:
                 shown = pdf_text._page(doc, page)
+                if doc.is_pdf:  # only a PDF has xrefs: asking one of another file crashes MuPDF
+                    doc.xref_set_key(shown.xref, "Annots", "null")  # a viewer's notes are not the page
+                    shown = doc.reload_page(shown)
                 return read(shown, _placed(shown, words))
     except (ImageError, pdf_text.TextError):
         raise
@@ -182,6 +219,9 @@ def cut(pdf: Path, page: int, number: int) -> Cut:
         if picture.refused == "image_in_pieces":
             raise ImageError("image_in_pieces", f"picture {number} of page {page} has another picture "
                              "along one of its sides: a piece alone may lack a heading or a note")
+        if picture.refused == "image_covered":
+            raise ImageError("image_covered", f"picture {number} of page {page} has something painted over "
+                             "it: what is seen is not what the picture holds")
         if picture.refused == "image_off_page":
             raise ImageError("image_off_page", f"picture {number} goes out of page {page}: part of it is "
                              "not seen")
@@ -194,7 +234,7 @@ def cut(pdf: Path, page: int, number: int) -> Cut:
         zoom = min(zoom, MAX_SIDE / max(box.width, box.height))
         # the corner of the box on a whole pixel: the same picture placed elsewhere gives the same pixels
         matrix = pymupdf.Matrix(1, 0, 0, 1, -box.x0, -box.y0) * pymupdf.Matrix(zoom, zoom)
-        pix = shown.get_pixmap(matrix=matrix, clip=box, alpha=False, annots=False)
+        pix = shown.get_pixmap(matrix=matrix, clip=box, alpha=False)
         pixels = f"{pix.width}x{pix.height}x{pix.n}\n".encode() + pix.samples
         text = shown.get_text()
         return Cut(picture, pix.tobytes("png"), hashlib.sha256(pixels).hexdigest(),

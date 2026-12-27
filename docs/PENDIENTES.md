@@ -771,3 +771,10 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
   celdas vacías coinciden); la spec lo contó a mano (83 = 76 líneas «código:» más 7 códigos sueltos, según la
   revisión de los peritos). No se sabe de dónde salen las 28 y las 6 de diferencia. Valen las del contador y la spec
   lleva una nota en sus dos líneas base. Coste: ninguno, con la regla escrita.
+
+## Cifras leídas en una imagen: lo que tapa y no se ve
+
+`valor image-table` rechaza la imagen con texto encima (aunque empiece fuera) y la que lleva encima un
+relleno opaco o un sombreado dibujado después. No mira: un trazo grueso (una raya de color que tache una
+cifra), ni el recorte de un relleno por una máscara de recorte (rechaza de más), ni un modo de mezcla.
+Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que la imagen guarda.

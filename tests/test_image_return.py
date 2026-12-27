@@ -89,18 +89,44 @@ def test_what_is_no_json_at_all_may_be_sent_again(desk, text):
     assert desk.give(folder)[0] == 0
 
 
-@pytest.mark.parametrize("text", [
-    "{}", "[]", json.dumps({**GOOD, "extra": 1}),
+SLIPS = [
+    "not json", "{}", "[]", json.dumps({**GOOD, "extra": 1}),
     json.dumps(GOOD)[:-1] + ', "rows": []}',  # the second would silently win
     json.dumps(GOOD).replace('"cells": ["3.75%"]', '"cells": ["3.74%"], "cells": ["3.75%"]'),
+    json.dumps(GOOD).replace('"cells": ["3.75%"]', '"cells": []'),  # a row with a cell missing
     json.dumps(GOOD).replace("Yields 2025", "\\ud800"),
-])
-def test_an_answer_that_is_read_and_refused_was_the_try(desk, text):
+]
+
+
+@pytest.mark.parametrize("text", SLIPS)
+def test_a_slip_of_form_goes_back_to_the_same_reader_once(desk, text):
     folder = desk.cut()
-    desk.refused("image_reading_invalid", folder, text)
+    code, said = desk.give(folder, text)
+    assert said["error"] == "image_reading_invalid" and "once more" in said["message"], said
     assert [p.name for p in folder.iterdir()] == ["table.png"]
+    # no other reader takes its place
+    desk.refused("image_already_returned", desk.cut())
+    assert desk.give(folder)[0] == 0
+    assert desk.give(desk.cut(), model="sonnet")[0] == 0
+
+
+@pytest.mark.parametrize("text", SLIPS)
+def test_a_second_slip_of_form_spends_the_try(desk, text):
+    folder = desk.cut()
+    desk.refused("image_reading_invalid", folder, "not json")
+    code, said = desk.give(folder, text)
+    assert said["error"] == "image_reading_invalid" and "no other answer" in said["message"], said
     desk.refused("image_already_returned", folder)
     desk.refused("image_already_returned", desk.cut())
+
+
+def test_the_reason_of_a_slip_says_nothing_of_what_was_read(desk):
+    """Fixed words: not a label, not a figure of any reading."""
+    desk.give(desk.cut(), model="sonnet")
+    folder = desk.cut()
+    code, said = desk.give(folder, json.dumps(GOOD).replace('"cells": ["3.75%"]', '"cells": []'))
+    assert said["message"].startswith("a row has not one cell for each column"), said
+    assert "3.75" not in said["message"] and "yield" not in said["message"].lower()
 
 
 @pytest.mark.parametrize("content", [b"", b"\x89PNG another", None])
