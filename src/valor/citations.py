@@ -23,7 +23,8 @@ import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from itertools import takewhile
+from itertools import accumulate, groupby, takewhile
+from operator import itemgetter
 from pathlib import Path
 from typing import Any
 
@@ -69,8 +70,15 @@ ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 # a figure of a column of a table, without the signs, the currency and the brackets around it
 COLUMN_FIGURE = re.compile(r"\d(?:[\d.,']*\d)?")
 AROUND_FIGURE = "()[]%€$£+-*"
-NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})*")  # the number of a note (4, 4.1, 4.1.2), or a small figure
+NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})?")  # the number of a note (4, 4.1), or a small figure
 AROUND_NOTE = "()[]*"  # ``(4.1)``, ``4.1*``, ``(note 4.1)``
+NOTE_WORDS = frozenset({"note", "notes", "nota", "notas"})  # the heading of a column of notes, or a mention
+SECTION = re.compile(r"\d{1,2}(?:[.,]\d{1,2})+")  # ``4.1``, the number of a section of the notes
+# a year or a date that heads a column of figures
+YEAR_HEAD = re.compile(r"(?:fy)?(?:19|20)\d\d[ae]?|\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d\d")
+FOOTNOTE = "*¹²³"  # what opens a footnote
+# what opens a line that comments on the one above: a bracket, a dash, a bullet, a footnote mark, a quote
+ASIDE = "([-–—*•▪●◦¹²³«“‘\"'"
 MARKED_THOUSANDS = re.compile(r"\d[.,']\d{3}(?!\d)")
 THOUSANDS = re.compile(r"(?<![\d.,'])\d{1,3}(?:[ .,']\d{3})+(?!\d)")
 
@@ -419,20 +427,53 @@ def _table_line(tokens: list[str]) -> bool:
     return cells == 1 and (not tokens[-1].strip(AROUND_FIGURE) or _ends_a_row(tokens[-1]))
 
 
+def _bracketed(line: str) -> bool:
+    """The whole line is one remark in brackets: the bracket it opens with is the one it closes with."""
+    body = line.rstrip(" .;:")
+    if body[:1] not in ("(", "[") or body[-1:] not in (")", "]"):
+        return False
+    depth = accumulate((char in "([") - (char in ")]") for char in body)
+    return next((n for n, level in enumerate(depth) if not level), None) == len(body) - 1
+
+
+def _years_above(flat: list[tuple[str, int]], start: int) -> int:
+    """How many columns of years head the figures: the nearest two or more years that stand together above
+    the row, or nothing."""
+    together = 0
+    for token, _ in reversed(flat[:start]):
+        if YEAR_HEAD.fullmatch(token.strip(AROUND_FIGURE)):
+            together += 1
+            continue
+        if together > 1:
+            return together
+        together = 0
+    return together if together > 1 else 0
+
+
+def _note_not_figure(cells: int, years: int, notes: bool) -> str:
+    """Why ``4.1``, followed by ``cells`` minus one other cells, may be the number of a note; or nothing."""
+    if notes:
+        return "the page speaks of notes"
+    if not years:
+        return "no heading of years tells how many columns of figures the table has"
+    return "the row has more cells than the heading has years" if cells > years else ""
+
+
 def _goes_on_below(lines: list[tuple[list[str], str]], last: int) -> str:
     """The line under line ``last`` that carries on a sentence of it, or nothing: the next one with words,
-    if it opens with a small letter, or with a bracket and is no row of the table."""
+    if it opens with a small letter or as a footnote (``FOOTNOTE``), if it is all in brackets, or if it opens
+    with a mark of ``ASIDE`` and is no row of the table."""
     under = next((n for n in range(last + 1, len(lines)) if not all(map(_cell, lines[n][0]))), None)
     if under is None:
         return ""
     tokens, text = lines[under]
-    if _runs_on(text):
+    if _runs_on(text) or text[:1] in tuple(FOOTNOTE) or _bracketed(text):
         return text
-    if text[:1] not in "([" or _table_line(tokens):
+    if text[:1] not in ASIDE:
         return ""
     # each cell on its own line: the figures of the row follow its label
     cells = takewhile(lambda line: all(map(_cell, line[0])), lines[under + 1:])
-    return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text
+    return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text
 
 
 def _row_on(words: list[str], row: int, page: str) -> bool | str:
@@ -440,10 +481,11 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
     below: the row opens a line, after the figures of the row before (so not the end of a label that wraps,
     nor a label of a text read column by column), only figures follow on its last line, and no sentence of
     the line above or below goes on with it. ``False`` if it is no row; the line of that sentence, if the
-    quotation has to take it in."""
+    quotation has to take it in, or why it is refused, for the message."""
     lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
     flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
     held: bool | str = False
+    notes = any(token.strip(AROUND_NOTE + ".,:;") in NOTE_WORDS for token, _ in flat)
     for start in range(len(flat) - len(words) + 1):
         if [token for token, _ in flat[start:start + len(words)]] != words:
             continue
@@ -463,18 +505,37 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
         head = figure.lstrip(AROUND_FIGURE)
         if rest and head.isdigit() and len(head) <= 3 and re.match(r"\d{3}(?!\d)", rest[0]):
             continue  # ``548 123``: the first group of a figure, whatever follows it
-        after = [token.strip(AROUND_FIGURE) for token, _ in  # the cells that follow, on whatever line
-                 takewhile(lambda cell: _cell(cell[0]), flat[start + row:])]
+        follow = list(takewhile(lambda cell: _cell(cell[0]), flat[start + row:]))  # on whatever line
+        after = [token.strip(AROUND_FIGURE) for token, _ in follow]
         # ``4 700`` is one figure of spaced thousands, unless what follows marks them otherwise
         spaced = (row > 1 and re.fullmatch(r"\d{3}", figure) is not None
                   and re.fullmatch(r"\d{1,3}", words[row - 2].lstrip(AROUND_FIGURE)) is not None
                   and not any(map(MARKED_THOUSANDS.search, after)))
         noted = not spaced and NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE)) is not None
-        if noted and THOUSANDS.search(" ".join(after)):
+        # the thousands of a figure are on its line: ``870`` and ``810`` of two lines are two figures
+        if noted and any(THOUSANDS.search(" ".join(token.strip(AROUND_FIGURE) for token, _ in line))
+                         for _, line in groupby(follow, key=itemgetter(1))):
             continue  # ``4.1 4,700``: the number of a note before the figures of its row
+        before = words[row - 2] if row > 1 else ""
+        if (row > 2 and re.fullmatch(r"\d{3}", figure) and re.fullmatch(r"\d{1,2}", before)
+                and flat[start + row - 2][1] != flat[start + row - 1][1] and not _cell(words[row - 3])):
+            held = held or (f"; here «{before}» and «{figure}» are two cells, not one figure: quote the "
+                            "sentence")
+            continue
+        core = figure.strip("()[]")
+        if SECTION.fullmatch(core.rstrip("*")):
+            why = ""
+            if core.endswith("*") or len(re.findall(r"[.,]", core)) > 1:  # ``4.1*``, ``4.1.2``: never one
+                why = "it is written as the number of a section"
+            elif after and not _cell(before):  # no note number stands before it
+                why = _note_not_figure(1 + len(after), _years_above(flat, start), notes)
+            if why:
+                held = held or (f"; here «{figure}» may be the number of a note and not a figure of the row "
+                                f"({why}): quote the sentence")
+                continue
         above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]
         if beside := above or _goes_on_below(lines, end):
-            held = beside
+            held = _take_in(beside)
             continue
         return True
     return held
@@ -534,7 +595,7 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
                 f"a quotation has {MIN_QUOTE_WORDS} words of text at least, not counting figures: a short "
                 "phrase is found anywhere and proves nothing about the figure next to it (a row of a table "
                 "is quoted whole, its label and figure as the page prints them, with p. N)"
-                + (_take_in(row) if row else _row_elsewhere(pieces, source, cache)))
+                + (row or _row_elsewhere(pieces, source, cache)))
         place = places(source, locator, cache)
         _, whole = _cached(cache, ("document", source), lambda: _document(source))
     except SourceProblem as exc:

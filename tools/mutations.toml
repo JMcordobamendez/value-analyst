@@ -48541,8 +48541,12 @@ note = "the first group of a figure taken as the figure"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = """    if _runs_on(text):\n        return text\n"""
-new = """    if False:\n        return text\n"""
+old = '''
+    if _runs_on(text) or text[:1] in tuple(FOOTNOTE) or _bracketed(text):
+        return text'''
+new = '''
+    if False:
+        return text'''
 tests = ["tests/test_citations.py"]
 note = "a sentence that goes on taken as a row"
 
@@ -48845,8 +48849,8 @@ note = "the first group of a figure accepted after a sign or a currency"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if noted and THOUSANDS.search('''
-new = '''if False and THOUSANDS.search('''
+old = '''if noted and any(THOUSANDS.search('''
+new = '''if False and any(THOUSANDS.search('''
 tests = ["tests/test_citations.py"]
 note = "the number of a note accepted as the figure of the row"
 
@@ -48855,7 +48859,7 @@ task = "colonial-small"
 file = "src/valor/citations.py"
 old = "(?:[ .,']\\d{3})+"
 new = "(?:[.,']\\d{3})+"
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a figure with spaced thousands not seen after a note number"
 
 [[mutation]]
@@ -48917,8 +48921,8 @@ note = "a figure typed with its commas breaks the row check"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''else _row_elsewhere(pieces, source, cache)))'''
-new = '''else ""))'''
+old = '''+ (row or _row_elsewhere(pieces, source, cache)))'''
+new = '''+ (row or ""))'''
 tests = ["tests/test_citations.py"]
 note = "a row cited on another page refused without its page"
 
@@ -48933,9 +48937,9 @@ note = "a page named for what is no row there"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''[.,]\d{1,2})*")  # the number of a note'''
-new = '''[.,]\d{1,2})?")  # the number of a note'''
-tests = ["tests/test_citations.py"]
+old = '''if core.endswith("*") or len(re.findall(r"[.,]", core)) > 1:'''
+new = '''if core.endswith("*"):'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a note 4.1.2 taken as a figure"
 
 [[mutation]]
@@ -48943,14 +48947,14 @@ task = "colonial-small"
 file = "src/valor/citations.py"
 old = '''NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE))'''
 new = '''NOTE_LIKE.fullmatch(figure)'''
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a note in brackets or starred taken as a figure"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''_cell(cell[0]), flat[start + row:])]'''
-new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:])]'''
+old = '''_cell(cell[0]), flat[start + row:]))'''
+new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:]))'''
 tests = ["tests/test_citations.py"]
 note = "a note number above the cells of its row taken as its figure"
 
@@ -48997,23 +49001,23 @@ note = "the sentence of the line above is not seen"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
+old = '''if text[:1] not in ASIDE:'''
 new = '''if True:'''
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a bracket below a row is not seen"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
-new = '''if text[:1] not in "([":'''
-tests = ["tests/test_citations.py"]
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return "" if _table_line(tokens) else text'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a row in brackets below read as a sentence"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
 new = '''return text'''
 tests = ["tests/test_citations.py"]
 note = "a row in brackets with its cells below read as a sentence"
@@ -49037,8 +49041,8 @@ note = "spaced thousands counted as two columns"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/printed.py"
-old = '''sentence = said.endswith(".") or text.startswith(".", match.end())'''
-new = '''sentence = False'''
+old = '''sentence = ((said.endswith(".") or text.startswith(".", match.end()))'''
+new = '''sentence = (False'''
 tests = ["tests/test_printed.py"]
 note = "a sentence beside a column of a table read as a row"
 
@@ -50321,6 +50325,150 @@ old = 'args[position] = clean(os.environ if args[position] is None else args[pos
 new = 'pass'
 tests = ["tests/test_network_guard.py"]
 note = "an environment given by position is not cleaned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    if notes:
+        return'''
+new = '''
+    if False:
+        return'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a section number before other cells is a note on a page with notes'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    if notes:
+        return'''
+new = '''
+    if True:
+        return'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a page with no notes keeps its figures per share'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in ASIDE:'''
+new = '''if text[:1] not in "([":'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a marked line below says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a label in brackets with small figures is a row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''MIN_SENTENCE_WORDS = 8  #'''
+new = '''MIN_SENTENCE_WORDS = 1  #'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short label with a full stop is no sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''and (len(said.split()) >= MIN_SENTENCE_WORDS or TELLS.search(said) is not None))'''
+new = '''and len(said.split()) >= MIN_SENTENCE_WORDS)'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short definition with a verb or a colon is a sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''DOT_LEADERS.sub(" ", grouped_row(line)).split(" ")'''
+new = '''grouped_row(line).split(" ")'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'dot leaders are no full stop'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''why = "it is written as the number of a section"'''
+new = '''why = ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = '4.1.2 and 4.1* are never a figure'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "no heading of years tells how many columns of figures the table has"'''
+new = '''return ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'with no heading of years 4.1 is refused'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if cells > years else ""'''
+new = '''if cells > years + 9 else ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'more cells than years means a note'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''elif after and not _cell(before):'''
+new = '''elif after:'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a figure after its note number is no note'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return together if together > 1 else 0'''
+new = '''return 9'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'the columns are counted from the years'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''or text[:1] in tuple(FOOTNOTE) or'''
+new = '''or'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a footnote with figures says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''or _bracketed(text):'''
+new = '''or False:'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a remark in brackets with figures says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return next((n for n, level in enumerate(depth) if not level), None) == len(body) - 1'''
+new = '''return True'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a row that opens and closes with brackets is no remark'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''for _, line in groupby(follow, key=itemgetter(1))):'''
+new = '''for line in [follow]):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'thousands are read within one line'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''and flat[start + row - 2][1] != flat[start + row - 1][1] and not _cell(words[row - 3])):'''
+new = '''and False):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'two cells are not one figure'
 
 [[mutation]]
 task = "cuts"
