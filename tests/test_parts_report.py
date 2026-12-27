@@ -104,10 +104,10 @@ def reasons_of(text, label):
 def test_the_table_of_prosegur_2025():
     text = table_of(prosegur())
     assert plain("\n".join(rows_of(text))).replace("**", "") == "\n".join([
-        "| 31-12-2025, M EUR | Cómo se valora | En libros | Valor |",
+        "| 31-12-2025, M EUR | Cómo se valora | En libros | Valor o precio |",
         "|---|---|---:|---:|",
         "| Prosegur Cash (81,45 %) | Precio de cierre, 0,63 € | 143,2 | 762,0 |",
-        "| Telefónica (0,87 %) | Precio de cierre | 172,8 | 172,8 |",
+        "| Telefónica (0,87 %) | Valor a precio de cierre | 172,8 | 172,8 |",
         "| Inmuebles de Buenos Aires | Tasación independiente | 49,4 | 67,8 |",
         "| Partes con un valor de fuera |  | 365,4 | 1.002,5 |",
         "| Capitalización de Prosegur | Precio de cierre, 2,60 € |  | 1.385,1 |",
@@ -126,8 +126,7 @@ def test_the_closing_lines_of_prosegur_2025():
     for line in (
             "- Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale la "
             "acción ni lo que debería valer. El descuento de una sociedad de cartera puede durar siempre.",
-            "- De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación; el 0 % con "
-            "valor declarado por la empresa.",
+            "- De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación.",
             "- Siguen en libros, dentro del resto: participaciones por puesta en equivalencia, 260,7; otros "
             "activos financieros, 47,3.",
             "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2.",
@@ -160,7 +159,7 @@ def test_with_a_small_rest_the_table_ends_in_the_discount():
     assert "Veces ese resultado" not in text and "Resultado de explotación del resto" not in text
     # nothing is said of a figure the table does not print
     assert "Resultado del resto" not in text and "Las partes asociadas" not in text
-    assert re.search(r"precio \|  \|  \| -?\d+,\d % ", text)
+    assert re.search(r"precio \|  \|  \| \+\d+,\d % ", text)  # a premium has its sign
 
 
 def test_the_associates_are_mentioned_beside_the_profit_of_the_rest():
@@ -232,8 +231,11 @@ def many(count, name="Participación número {} en una sociedad de nombre muy la
 
 def test_past_twelve_parts_the_smallest_are_one_row():
     text = table_of(block_of(many(14, "P{}")))
-    assert "| Otras partes (3) | Varias | 6,0 " in text
+    assert "| Otras partes (3) | Precio de cierre | 6,0 " in text
     assert len(html_rows(text)) == 12 + 6
+    records = many(14, "P{}")
+    records[1] = records[1] | {"method": "appraised"}
+    assert "| Otras partes (3) | Varias | " in table_of(block_of(records))
 
 
 def test_a_price_keeps_its_decimals_and_its_currency():
@@ -255,8 +257,8 @@ def test_a_share_of_the_value_is_never_rounded_to_none_or_to_all():
     block = prosegur() | {"by_method": {"market": "0.996", "appraised": "0.004", "stated": "0"},
                           "other_class_share": "0.0004"}
     text = table_of(block)
-    assert "el 99,6 % se valora con precio de mercado y el 0,4 % con tasación; el 0 % con" in text
-    assert "- El <0,1 % del valor de las partes" in text
+    assert "- De las partes, el 99,6 % se valora con precio de mercado y el 0,4 % con tasación." in text
+    assert "- Menos del 0,1 % del valor de las partes descansa" in text
 
 
 def test_the_parts_whose_shares_were_not_checked_against_other_names_are_named():
@@ -379,9 +381,10 @@ def test_a_name_with_brackets_of_its_own_reads_as_it_is():
 def test_the_figures_of_the_table_are_quotable(block, discount):
     analysis = full_analysis() | {"parts": block}
     refs = build_references(analysis, accounts_stub(), graham_stub(), latest_stub())
-    wanted = ["parts.book_rest", "parts.paid_rest", "parts.sum", "parts.times"]
-    assert sorted(k for k in refs if k.startswith("parts.")) == sorted(
-        [*wanted, *(["parts.discount"] if discount else [])])
+    # only what the table prints: the sum and the discount, or the times of the profit
+    wanted = ["parts.book_rest", "parts.paid_rest",
+              *(["parts.discount", "parts.sum"] if discount else ["parts.times"])]
+    assert sorted(k for k in refs if k.startswith("parts.")) == sorted(wanted)
     assert refs["parts.paid_rest"]["values"]["current"]["value"] is not None
 
 
@@ -394,3 +397,137 @@ def test_the_table_stays_on_one_page_of_the_pdf(block):
     start = pages.page_of("T", "sum_of_parts", "start")
     assert start and pages.page_of("T", "sum_of_parts", "end") == start
     assert not pages.landscape
+
+
+# ---- where the parts sit in the balance sheet -------------------------------------------------
+
+LEFT = "- Siguen en libros, dentro del resto: "
+
+
+def left_line(block):
+    return next((line[len(LEFT):] for line in plain(table_of(block)).splitlines() if line.startswith(LEFT)),
+                None)
+
+
+def test_a_line_that_may_hold_a_part_is_given_whole():
+    unknown = [own(), cash(), TELEFONICA | {"line": "unknown"}, BUENOS | {"line": "unknown"}]
+    assert left_line(block_of(unknown)) == (
+        "participaciones por puesta en equivalencia, 260,7; otros activos financieros, 220,1 en balance "
+        "(parte de lo valorado puede estar dentro); inversiones inmobiliarias, 49,4 en balance (parte de lo "
+        "valorado puede estar dentro).")
+
+
+def test_a_total_that_may_hold_the_associates_says_so():
+    block = block_of([own(), cash(), TELEFONICA], owner={"associates_investments": 100_000_000})
+    assert ("otros activos financieros, 47,3 (esta línea puede incluir las participaciones por puesta en "
+            "equivalencia)") in left_line(block)
+
+
+def test_a_remainder_that_prints_as_nothing_is_not_listed():
+    small = part("Stake", 1_000_000, carrying=1_000_000, ident=5)
+    block = block_of([own(), small], owner={"associates_investments": 40_000},
+                     signs={"ifrs-full:InvestmentProperty": "30000"})
+    assert block["left"] and left_line(block) is None
+    # what prints as 0,1 is listed
+    block = block_of([own(), TELEFONICA], owner={"associates_investments": 60_000},
+                     signs={"ifrs-full:NoncurrentFinancialAssets": "172852000"})
+    assert left_line(block) == "participaciones por puesta en equivalencia, 0,1."
+
+
+def test_associates_nobody_read_are_named_as_unknown():
+    block = prosegur() | {"left": [{"line": "associates", "amount": None},
+                                   {"line": "financial", "amount": "47272000"}]}
+    assert left_line(block) == ("participaciones por puesta en equivalencia, sin un importe leído en las "
+                                "cuentas; otros activos financieros, 47,3.")
+
+
+def test_the_gap_of_a_stake_of_no_known_line_says_why():
+    block = block_of([own(), TELEFONICA | {"line": "unknown"}], owner={"marketable_current": 172_812_000})
+    text = table_of(block)
+    [why] = reasons_of(text, "Más deuda")
+    assert ("no se sabe si una participación está entre los activos que ya se restan como liquidez, y se "
+            "restaría dos veces") in why
+
+
+# ---- the closing lines say no more than is so -------------------------------------------------
+
+
+def methods_line(**by_method):
+    given = {"market": "0", "appraised": "0", "stated": "0"} | by_method
+    text = table_of(prosegur() | {"by_method": given})
+    return next((line for line in text.splitlines() if line.startswith("- De las partes")), None)
+
+
+@pytest.mark.parametrize(("given", "said"), [
+    (dict(market="1"), "- De las partes, el 100 % se valora con precio de mercado."),
+    (dict(appraised="0.4", stated="0.6"), "- De las partes, el 40 % se valora con tasación y el 60 % con "
+                                          "valor declarado por la empresa."),
+    (dict(market="0.5", appraised="0.3", stated="0.2"),
+     "- De las partes, el 50 % se valora con precio de mercado y el 30 % con tasación; el 20 % con valor "
+     "declarado por la empresa."),
+    (dict(market="0.9996", appraised="0.0004"), "- De las partes, más del 99,9 % se valora con precio de "
+                                                "mercado y menos del 0,1 % con tasación."),
+    # whole percentages that would not add up to 100 take one decimal
+    (dict(market="0.335", appraised="0.335", stated="0.33"),
+     "- De las partes, el 33,5 % se valora con precio de mercado y el 33,5 % con tasación; el 33,0 % con "
+     "valor declarado por la empresa.")])
+def test_the_line_of_the_methods(given, said):
+    assert methods_line(**given) == said
+
+
+@pytest.mark.parametrize(("value", "book", "said"), [
+    ("100000000", "100000000", None),
+    ("100000000", "100040000", None),
+    ("150000000", "100000000",
+     "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 50,0."),
+    ("100000000", "112300000", "- El valor de las partes queda 12,3 por debajo de su importe en libros.")])
+def test_the_line_of_value_against_books(value, book, said):
+    block = prosegur()
+    block["rows"] |= {"parts_value": block["rows"]["parts_value"] | {"value": value},
+                      "parts_book": block["rows"]["parts_book"] | {"value": book}}
+    lines = [line for line in table_of(block).splitlines()
+             if "impuestos" in line or "por debajo de su importe" in line]
+    assert lines == ([] if said is None else [said])
+
+
+SUM_LINE = ("- La suma es el valor de las partes, menos la deuda neta y los minoritarios, más el resto a su "
+            "valor en libros.")
+
+
+def test_a_table_with_a_discount_says_what_the_sum_is():
+    assert SUM_LINE in table_of(world(), "Group")
+    assert "La suma es" not in table_of(prosegur())
+
+
+def test_without_a_total_the_parts_of_another_class_are_named():
+    a = part("A", 30_000_000, carrying=30_000_000, ident=2, other_class="B shares")
+    b = part("B", 30_000_000, carrying=30_000_000, ident=5, other_class="B shares")
+    abroad = part("Abroad", 5_000_000, carrying=1_000_000, ident=3, currency="USD")
+    text = table_of(block_of([own(), a, abroad]))
+    assert "- El valor de A descansa en el precio de otra clase de acción." in text
+    text = table_of(block_of([own(), a, b, abroad]))
+    assert "- El valor de A y B descansa en el precio de otra clase de acción." in text
+
+
+@pytest.mark.parametrize(("currency", "price", "said"), [
+    ("KRW", "71500", "71.500 KRW"), ("JPY", "3150", "3.150 JPY"), ("JPY", "3150.5", "3.150,5 JPY"),
+    ("SEK", "245", "245,00 SEK")])
+def test_a_price_of_a_currency_with_no_decimals_has_none(currency, price, said):
+    block = prosegur() | {"own_price": price, "own_currency": currency}
+    assert f"| Precio de cierre, {said} |" in table_of(block)
+
+
+def test_a_market_value_recorded_by_its_amount_says_so():
+    text = table_of(block_of([own(amounts={}), TELEFONICA]))
+    assert "| Telefónica (0,87 %) | Valor a precio de cierre |" in text
+    assert "| Capitalización de Prosegur | Valor a precio de cierre |" in text
+
+
+def test_the_footnotes_count_the_years_from_the_first_stored_one():
+    block = prosegur()
+    block["rows"]["profit"] = block["rows"]["profit"] | {
+        "value": None, "reason": "insufficient_history:ebit@2023"}
+    analysis = {"company": "Prosegur", "fiscal_years": [2025], "history": {"first_year": 2021},
+                "parts": block}
+    text = parts_tables(analysis)["sum_of_parts"]
+    assert "no están guardadas todas las líneas de 2023: la historia guardada es más corta" in text

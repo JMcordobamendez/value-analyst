@@ -75,6 +75,7 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
 FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
@@ -341,6 +342,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
+    _parts_heading(live, run, result)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -802,6 +804,35 @@ def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: d
             stop = end + 1 if end != -1 and (line_end == -1 or end < line_end) else (
                 line_end if line_end != -1 else len(live.original))
             live.blank(problem.at, stop)
+
+
+def _prints_parts_heading(live: _Text) -> bool:
+    """Is the heading of the parts on the page: neither in a comment nor in a fenced code block?"""
+    from valor.pdfreport import FENCE  # pdfreport imports this module
+
+    fence, at = None, 0
+    for line in live.original.split("\n"):
+        if not live.in_comment(at):
+            found = FENCE.match(line)
+            if fence is not None:  # it ends on a line of the same fence
+                if found and found[1][0] == fence[0] and len(found[1]) >= len(fence) and not found[2].strip():
+                    fence = None
+            elif found and not (found[1][0] == "`" and "`" in found[2]):
+                fence = found[1]
+            elif PARTS_HEADING.match(line):
+                return True
+        at += len(line) + 1
+    return False
+
+
+def _parts_heading(live: _Text, run: dict[str, Any], result: CheckResult) -> None:
+    """Rule 1: a run with parts has a heading of their own in the note, one the page prints."""
+    if not (run.get("judgements") or {}).get("group_parts"):
+        return
+    if not _prints_parts_heading(live):
+        result.findings.append(Finding(1, "parts_heading_missing", 1, "###",
+                                       "a run with parts puts its table under «### Las partes y lo que "
+                                       "paga el precio», in section 4"))
 
 
 def _addresses(snapshot: dict[str, Any]) -> list[Any]:

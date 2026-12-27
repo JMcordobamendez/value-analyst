@@ -1232,6 +1232,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
 
 GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-year <Y> '
                     '--method market|appraised|stated|book --held consolidated|associate|financial|property '
+                    '[--line noncurrent|current|unknown (financial) | investment_property|plant|unknown '
+                    '(property)] '
                     '[--value <N>] [--shares <N> --price <N>] [--issued <N>] [--share <N>] --carrying <N> '
                     '[--less <N>] --page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" '
                     '[...] '
@@ -1248,8 +1250,8 @@ GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-
                     '--share <N>, or --settled-page <N> and no --issued. '
                     'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
                     '--quote "<text>"; or: valor group-part <company> remove <id>')
-GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
-                      "scale", "page", "currency", "definition", "definition_page", "other_class",
+GROUP_PART_OPTIONS = ("name", "method", "held", "line", "value", "shares", "price", "share", "carrying",
+                      "less", "scale", "page", "currency", "definition", "definition_page", "other_class",
                       "other_class_page", "own", "issued", "treasury", "group_goodwill", "adjusted",
                       "adjusted_name", "created_by_group", "created_by_group_page", "settled_quote",
                       "settled_page")
@@ -2639,8 +2641,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")
-    for option in ("--name", "--method", "--held", "--value", "--share", "--carrying", "--less", "--scale",
-                   "--definition", "--other-class", "--reason", "--pdf"):
+    for option in ("--name", "--method", "--held", "--line", "--value", "--share", "--carrying", "--less",
+                   "--scale", "--definition", "--other-class", "--reason", "--pdf"):
         s.add_argument(option)
     for option, says in (
             ("--shares", "shares held, a whole number; under a --scale, one below 10,000,000 says "

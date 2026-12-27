@@ -4,6 +4,8 @@
 import io
 import json
 import sys
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from esef_support import fact, filing_item, lei_record, page, xbrl_json, year
@@ -74,6 +76,8 @@ PAGES = [
              ("Share of Telefonica held in per cent", "0.87")),
     pdf_page("Buenos Aires", (f"Appraised value of the property {CLOSE}", "67,759"),
              ("Carrying amount of the Buenos Aires property", "49,368")),
+    pdf_page("Other figures", ("Telefonica stake valued at 31 December 2024", "150,000"),
+             (f"Telefonica stake in dollars {CLOSE}", "200,000")),
 ]
 # the debt notes, in a file of their own: the PDF of the parts has to reach the run by them alone
 DEBT = [pdf_page("Debt", ("Total financial debt of the group", "2,646,812"),
@@ -136,10 +140,12 @@ def parts_of_prosegur(capsys, root, pdf):
                    "The group owns of its shares in per cent 81.45",
                    "Adjusted EBITA of Prosegur Cash in millions 238.2"])
     record(capsys, root, pdf, "--name", "Telefónica", "--method", "market", "--held", "financial",
-           "--value", "172,812", "--carrying", "172,812", "--share", "0.87", "--page", "5",
+           "--line", "noncurrent", "--value", "172,812", "--carrying", "172,812", "--share", "0.87",
+           "--page", "5",
            quotes=[f"Telefonica stake valued {CLOSE} 172,812", "Share of Telefonica held in per cent 0.87"])
     record(capsys, root, pdf, "--name", "Inmuebles de Buenos Aires", "--method", "appraised", "--held",
-           "property", "--value", "67,759", "--carrying", "49,368", "--page", "6", "--definition", APPRAISER,
+           "property", "--line", "investment_property", "--value", "67,759", "--carrying", "49,368",
+           "--page", "6", "--definition", APPRAISER,
            "--definition-page", "1",
            quotes=[f"Appraised value of the property {CLOSE} 67,759",
                    "Carrying amount of the Buenos Aires property 49,368"])
@@ -178,6 +184,35 @@ def test_prosegur_2025_gets_its_table(capsys, world):
     cited = entries[0]["pdf_sha256"]
     assert cited in [d["id"] for d in written["documents"]]  # a figure of the run traces to its source
     assert written["references"]["parts.times"]["values"]["current"]["text"].startswith("10,0")
+
+
+def judged(capsys, root):
+    out = run(capsys, root, "report-tables", PSG, "--run", str(root / "run.json"))
+    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    return out["tables"]["sum_of_parts"], written["judgements"]["group_parts"]
+
+
+def test_the_judgements_of_the_run_are_the_parts_of_the_year_of_the_table(capsys, world):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    record(capsys, root, pdf, "--fiscal-year", "2024", "--name", "Telefónica", "--method", "market",
+           "--held", "financial", "--line", "noncurrent", "--value", "150,000", "--carrying", "150,000",
+           "--page", "7", quotes=["Telefonica stake valued at 31 December 2024 150,000"])
+    table, entries = judged(capsys, root)
+    assert [e["fiscal_year"] for e in entries] == [2025] * 4
+    assert "150,0" not in table
+
+
+def test_a_part_in_another_currency_is_converted_at_the_rate_of_the_close(capsys, world):
+    root, pdf = world
+    Store(root / "valor.sqlite").replace_fx("USD", [(date(2025, 12, 31), Decimal("1.25"))], "2026-10-31")
+    run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", pdf, "--page", "1", "--quote", NO_LENDER)
+    record(capsys, root, pdf, "--name", "Telefónica", "--method", "market", "--held", "financial",
+           "--line", "noncurrent", "--value", "200,000", "--currency", "USD", "--carrying", "172,812@5",
+           "--page", "7", quotes=[f"Telefonica stake in dollars {CLOSE} 200,000",
+                                  f"Telefonica stake valued {CLOSE} 172,812"])
+    table, entries = judged(capsys, root)
+    assert "160,0" in table and [e["currency"] for e in entries] == ["USD"]
 
 
 def note_of_parts(capsys, root, folder):
@@ -243,6 +278,9 @@ ISSUED = f"Shares in issue {CLOSE}"
 NO_CREDIT = "No company of the group grants credit to its customers"
 
 
+STAKE = len(PAGES) + 1  # the page the report of ``settled_cash`` adds after the common ones
+
+
 def settled_cash(capsys, root):
     """Prosegur Cash, its number of shares in issue settled by its own report, and the answer about lenders
     given with a third PDF."""
@@ -253,7 +291,7 @@ def settled_cash(capsys, root):
     run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", lending, "--page", "1", "--quote",
         NO_CREDIT)
     record(capsys, root, report, "--name", "Prosegur Cash", "--method", "market", "--held", "consolidated",
-           "--from", CASH, "--share", "81.45@3", "--shares", "1,209,462,035@7", "--issued",
+           "--from", CASH, "--share", "81.45@3", "--shares", f"1,209,462,035@{STAKE}", "--issued",
            "1,484,913,487@1", "--price", "0.63@3", "--created-by-group", FLOATED, "--created-by-group-page",
            "1", "--settled-by", theirs, "--settled-quote", f"{ISSUED} 1,484,913,487",
            quotes=[f"{HELD} {CLOSE} 1,209,462,035", f"Prosegur Cash share price closed {CLOSE} 0.63",

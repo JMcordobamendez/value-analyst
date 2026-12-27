@@ -840,6 +840,9 @@ PARTS_NOTICE = ("Es una cuenta con cifras publicadas y precios del día del cier
                 "siempre.")
 PART_METHODS = {"market": "Precio de cierre", "appraised": "Tasación independiente",
                 "stated": "Valor declarado por la empresa", "several": "Varias"}
+METHOD_WORDS = {"market": "con precio de mercado", "appraised": "con tasación",
+                "stated": "con valor declarado por la empresa"}
+NO_DECIMALS = ("JPY", "KRW")  # currencies whose prices have none
 PART_LINES = {"associates": "participaciones por puesta en equivalencia",
               "financial": "otros activos financieros", "property": "inversiones inmobiliarias"}
 UNNAMED_LINES = ("Las cuentas leídas no dan las líneas de activos financieros ni de inversiones "
@@ -864,19 +867,39 @@ def _listed(names: Sequence[str]) -> str:
     return shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} y {shown[-1]}"
 
 
-def _whole_percent(fraction: str) -> str:
-    """A fraction as a percentage with no decimals; with one where that would say none or all of a part
-    that is neither."""
-    value = Decimal(fraction) * 100
-    return spanish(value, 1 if 0 < value < 1 or 99 < value < 100 else 0)
+def _share_said(value: Decimal, places: int) -> str:
+    """«el 93 %»; one that would round to all of it, or to none, says which side of that it is."""
+    shown = spanish(value, places)
+    if value < 100 and shown == "100,0":
+        return "más del 99,9 %"
+    return "menos del 0,1 %" if shown.startswith("<") else f"el {shown} %"
+
+
+def _places(value: Decimal) -> int:
+    """No decimals, unless a percentage is near to none or to all of it without being so."""
+    return 1 if 0 < value < 1 or 99 < value < 100 else 0
+
+
+def _methods_line(by_method: Mapping[str, str]) -> str:
+    """The share of the value that rests on each method; one that nothing rests on is not named. Whole
+    percentages that would not add up to 100 take one decimal."""
+    given = [(Decimal(by_method[method]) * 100, how) for method, how in METHOD_WORDS.items()
+             if Decimal(by_method[method])]
+    places = max(_places(value) for value, _ in given)
+    if not places and sum(Decimal(spanish(value, 0)) for value, _ in given) != 100:
+        places = 1
+    said = [f"{_share_said(value, places)}{' se valora' if not i else ''} {how}"
+            for i, (value, how) in enumerate(given)]
+    joined = " y ".join(said[:2]) + "".join(f"; {more}" for more in said[2:])
+    return f"De las partes, {joined}."
 
 
 def _closing_price(price: str | None, currency: str) -> str:
     """The method of a value at market, with the price of the share and every decimal it was recorded with."""
     if not price:
-        return PART_METHODS["market"]
+        return "Valor a precio de cierre"
     value = Decimal(price).normalize()
-    places = max(2, -value.as_tuple().exponent)
+    places = max(0 if currency in NO_DECIMALS else 2, -value.as_tuple().exponent)
     return f"{PART_METHODS['market']}, {spanish(value, places)} {'€' if currency == 'EUR' else currency}"
 
 
@@ -885,7 +908,7 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
     block = analysis.get("parts")
     if not block:
         return {}
-    notes = Notes(analysis["fiscal_years"][0])
+    notes = Notes(first_stored_year(analysis))
     currency, outside = block["currency"], block["outside"]
 
     def printable(cell: dict[str, Any]) -> dict[str, Any]:
@@ -907,7 +930,8 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
         name = _typed_name(part["name"])
         if part["share"]:
             name += f" ({spanish(Decimal(part['share']) * 100, 2)} %)"
-        how = (_closing_price(part["price"], part["price_currency"]) if part["method"] == "market"
+        how = (_closing_price(part["price"], part["price_currency"])
+               if part["method"] == "market" and part["id"] is not None  # a sum of parts has no price
                else PART_METHODS[part["method"]])
         rows.append([name, how, money(part["book"]), money(part["value"])])
     own = _closing_price(block["own_price"], block["own_currency"])
@@ -918,10 +942,11 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
              ["**Lo que el precio paga por el resto del grupo**", "Resta", bold(cells["book_rest"]),
               bold(cells["paid"])]]
     if block["shows_discount"]:
+        premium = Decimal(str(cells["discount"]["value"] or 0)) > 0
         rows += [["Suma de las partes", "", "", money(cells["sum"])],
                  ["Capitalización", "", "", money(cells["cap"])],
                  ["Descuento (−) o prima (+) del precio", "", "",
-                  figure(printable(cells["discount"]), "pct", notes)]]
+                  ("+" if premium else "") + figure(printable(cells["discount"]), "pct", notes)]]
     else:
         read = "Cuentas" if not outside else "Cuentas de los dos" if len(outside) == 1 else "Cuentas de todos"
         rows += [["Resultado de explotación del resto", read, "", money(cells["profit"])],
@@ -930,7 +955,7 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
     day = "-".join(reversed(block["date"].split("-")))
     return {"sum_of_parts": table(
         "sum_of_parts", "Las partes y lo que el precio paga por el resto",
-        [f"{day}, M {currency}", "Cómo se valora", "En libros", "Valor"], rows, notes,
+        [f"{day}, M {currency}", "Cómo se valora", "En libros", "Valor o precio"], rows, notes,
         extra=closing, text_columns=(1,))}
 
 
@@ -975,29 +1000,52 @@ def _leases_line(at_most: Mapping[str, Any]) -> str:
     return said
 
 
+def _left_line(line: Mapping[str, Any]) -> str | None:
+    """A line of the balance sheet that stays in the rest; ``None`` for one that would print as nothing."""
+    name = PART_LINES[line["line"]]
+    if line["amount"] is None:
+        return f"{name}, sin un importe leído en las cuentas"
+    amount = spanish(Decimal(line["amount"]) / MILLION, 1)
+    if amount.startswith("<"):
+        return None
+    said = f"{name}, {amount}"
+    if line.get("maybe"):
+        said += " en balance (parte de lo valorado puede estar dentro)"
+    if line.get("with_associates"):
+        said += " (esta línea puede incluir las participaciones por puesta en equivalencia)"
+    return said
+
+
 def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
     """The closing lines, written by the engine."""
     lines = [PARTS_NOTICE]
-    if by := block["by_method"]:
-        lines.append(f"De las partes, el {_whole_percent(by['market'])} % se valora con precio de mercado y "
-                     f"el {_whole_percent(by['appraised'])} % con tasación; el "
-                     f"{_whole_percent(by['stated'])} % con valor declarado por la empresa.")
-    if block["left"]:
-        held = "; ".join(f"{PART_LINES[x['line']]}, {spanish(Decimal(x['amount']) / MILLION, 1)}"
-                         for x in block["left"])
-        lines.append(f"Siguen en libros, dentro del resto: {held}.")
+    if block["by_method"]:
+        lines.append(_methods_line(block["by_method"]))
+    if left := [said for said in map(_left_line, block["left"]) if said]:
+        lines.append(f"Siguen en libros, dentro del resto: {'; '.join(left)}.")
     value, book = (block["rows"][name]["value"] for name in ("parts_value", "parts_book"))
     if value is not None and book is not None:
         gap = (Decimal(str(value)) - Decimal(str(book))) / MILLION
-        lines.append("No se descuentan los impuestos de vender: la diferencia entre valor y libros es de "
-                     f"{spanish(gap, 1)}.")
-    if not block["shows_discount"]:
+        if spanish(abs(gap), 1) not in ("0,0", "<0,1"):  # equal as printed: nothing to say
+            lines.append("No se descuentan los impuestos de vender: la diferencia entre valor y libros es "
+                         f"de {spanish(gap, 1)}." if gap > 0 else
+                         f"El valor de las partes queda {spanish(-gap, 1)} por debajo de su importe en "
+                         "libros.")
+    if block["shows_discount"]:
+        lines.append("La suma es el valor de las partes, menos la deuda neta y los minoritarios, más el "
+                     "resto a su valor en libros.")
+    else:
         lines += _rest_profit_lines(block, notes)
     if block["unnamed"]:
         lines.append(UNNAMED_LINES)
     if block["other_class_share"]:
-        lines.append(f"El {_whole_percent(block['other_class_share'])} % del valor de las partes descansa en "
-                     "el precio de otra clase de acción.")
+        share = Decimal(block["other_class_share"]) * 100
+        said = _share_said(share, _places(share))
+        lines.append(f"{said[0].upper()}{said[1:]} del valor de las partes descansa en el precio de otra "
+                     "clase de acción.")
+    elif block["other_class_parts"]:
+        lines.append(f"El valor de {_listed(block['other_class_parts'])} descansa en el precio de otra clase "
+                     "de acción.")
     if block["own_other_class"]:
         lines.append("La capitalización de la sociedad usa el precio de otra clase de acción.")
     if block.get("unchecked"):

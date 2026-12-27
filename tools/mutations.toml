@@ -23284,7 +23284,6 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "a refusal shows a ratio inside the tolerance"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23327,7 +23326,6 @@ new = '''\d+(?:[ ,.']\d+)?")'''
 tests = ["tests/test_sharecount.py"]
 note = "a part of a run is accepted"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23335,7 +23333,6 @@ old = '''\d+(?:[ ,.']\d+)*")'''
 new = '''\d+(?:[ ,.']\d*)*")'''
 tests = ["tests/test_sharecount.py"]
 note = "a run does not stop at the punctuation after it"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23345,7 +23342,6 @@ new = '''(?<!\d)\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "(c) a run may start after a digit and one character (a cut number, a date)"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23353,7 +23349,6 @@ old = '''(?<!\d)(?<!\d\D)\d+'''
 new = '''(?<!\d\D)\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "a run may start in the middle of a group"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23363,7 +23358,6 @@ new = '''(?<!\d)(?<!\d[ ])\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "(c) N-5: only a space after a digit stops a run from starting"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23371,7 +23365,6 @@ old = '''after[1] != " " or '''
 new = ''''''
 tests = ["tests/test_sharecount.py"]
 note = "(c) a run glued on its right to a digit by one character is read"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23381,7 +23374,6 @@ new = '''apart = False'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) a wide gap between two columns does not end a run"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23389,7 +23381,6 @@ old = '''            if not apart:'''
 new = '''            if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) every word is a stretch of its own"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23399,7 +23390,6 @@ new = '''at += len(text)'''
 tests = ["tests/test_sharecount.py"]
 note = "the words are placed one character early in the text"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23407,7 +23397,6 @@ old = '''lo = max(matched.start(), stretch.start) - stretch.start'''
 new = '''lo = 0'''
 tests = ["tests/test_sharecount.py"]
 note = "the start of a quotation does not start a run"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23417,7 +23406,6 @@ new = '''hi = len(stretch.text)'''
 tests = ["tests/test_sharecount.py"]
 note = "the end of a quotation does not end a run"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23425,7 +23413,6 @@ old = '''(after[1] != " " or _number(f"{text} {after[2]}"))'''
 new = '''(after[1] != " ")'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) right: the group past the end of the quotation does not extend a run"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23435,7 +23422,6 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) right: the stretch below does not extend a run that ends its own"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23443,7 +23429,6 @@ old = '''    if run.start() == 0:'''
 new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) left: the stretch above does not extend a run that starts its own"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23453,7 +23438,6 @@ new = '''for a, b in []'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) the lines beside one in the next row are not its neighbours"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23461,7 +23445,6 @@ old = '''        near.append(layout[n + step][0] if step > 0 else layout[n + ste
 new = '''        pass'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) the next stretch in reading order is not a neighbour"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23471,7 +23454,6 @@ new = '''if True]'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) every line of the next row is beside one"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23479,7 +23461,6 @@ old = '''        if TWO_GROUPS.fullmatch(run.group()) and run.group()[-4] not in
 new = '''        if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) two groups with a comma or a dot are read without proof of the mark"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23489,7 +23470,6 @@ new = '''run.group().count(mark) >= 1'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) a mark printed once proves it"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23498,7 +23478,6 @@ new = '''>= 2'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) a run that is no whole number (a date) proves a mark"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23506,7 +23485,6 @@ old = '''TWO_GROUPS = re.compile(r"\d{1,3}[.,]\d{3}")'''
 new = '''TWO_GROUPS = re.compile(r"\d{1,3}[.]\d{3}")'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) two groups with a comma need no proof"
-
 
 [[mutation]]
 task = "p7-6"
@@ -30992,7 +30970,6 @@ new = '             *_short_price_line(analysis), *_pending_line(analysis),'
 tests = ["tests/test_summary_fcf.py"]
 note = "the first page has no warning"
 
-
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
@@ -35999,7 +35976,6 @@ new = '''`valor own-cash remove <id>` or
 tests = ["tests/test_own_cash_judgement.py"]
 note = "the skill gives the removal of an own cash without its company"
 
-
 [[mutation]]
 task = "p8-14"
 file = "plugin/skills/value-analyst/references/esef.md"
@@ -39053,6 +39029,7 @@ old = 'lectura de las cuentas: \1'
 new = 'lectura de base \1'
 tests = ["tests/test_report_spanish.py"]
 note = "the evidence of a basis reading keeps its internal words"
+
 [[mutation]]
 task = "reader-fix"
 file = "src/valor/metrics/real_estate.py"
@@ -40314,7 +40291,6 @@ new = '''"has more'''
 tests = ["tests/test_foreign_quotations.py"]
 note = "review 6: modal words dropped"
 
-
 [[mutation]]
 task = "B1"
 file = "src/valor/printlook.py"
@@ -40322,7 +40298,6 @@ old = '''_notes([n for n in own if not n.startswith(ANSWER)])'''
 new = '''_notes(own)'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the answer is repeated among the small notes"
-
 
 [[mutation]]
 task = "B1"
@@ -40332,7 +40307,6 @@ new = ''''''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the answer is not printed as text"
 
-
 [[mutation]]
 task = "B1"
 file = "src/valor/pdfreport.py"
@@ -40340,7 +40314,6 @@ old = '''.q p.ask {{ font-size: 8pt; color: {MUTED}; }}'''
 new = '''.q p.ask {{ }}'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the question is as large as the answer"
-
 
 [[mutation]]
 task = "UB"
@@ -40353,7 +40326,6 @@ new = ''''''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the other borrowings are no sign of debt: zero debt and net cash again"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/data/debt_signs.toml"
@@ -40363,7 +40335,6 @@ new = '''current = ['''
 tests = ["tests/test_unread_borrowings.py"]
 note = "commercial paper is not taken as short-term debt"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40371,7 +40342,6 @@ old = '''    elif any(s["concept"] in load_split() for s in found):'''
 new = '''    elif False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a debt split by type does not ask for the printed total"
-
 
 [[mutation]]
 task = "UB"
@@ -40381,7 +40351,6 @@ new = '''    if (unread := unread_debt(g, y)) is not None:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an unread short-term borrowing beside a read long-term debt is no gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40389,7 +40358,6 @@ old = '''    if short is not None and short.value is None and short.reason != NO
 new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the reason the short-term debt already has is lost"
-
 
 [[mutation]]
 task = "UB"
@@ -40399,7 +40367,6 @@ new = '''    return [] if reached else signs'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "current parts that are inside the short-term debt read make a false gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40407,7 +40374,6 @@ old = '''    return [] if fit or reached else signs'''
 new = '''    return [] if fit else signs'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a total of all the borrowings that is reached does not silence the signs"
-
 
 [[mutation]]
 task = "UB"
@@ -40418,7 +40384,6 @@ new = '''    reached = any('''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a total of the notes alone is taken as the total of all borrowings"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40426,7 +40391,6 @@ old = '''        netted = "override_id" in f.detail and not overridden'''
 new = '''        netted = False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the current portion inside an overridden total is asked for again"
-
 
 [[mutation]]
 task = "UB"
@@ -40437,7 +40401,6 @@ new = '''        verdict = blocks.unread_debt(annual, SYNTHETIC_YEAR)'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim balance sheet forgets the unread short-term debt of the year"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/cli.py"
@@ -40447,7 +40410,6 @@ new = '''(unread_concepts(grid, year) or other_debt_concepts(grid, year)):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "gaps does not list the short-term borrowings not read"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40455,7 +40417,6 @@ old = '''    if (unread := unread_leases(g, y)) is not None:'''
 new = '''    if (unread := None) is not None:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "leases the filing shows and does not tag are zero again"
-
 
 [[mutation]]
 task = "UB"
@@ -40465,7 +40426,6 @@ new = '''    if not _leases_untagged(g, y):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the finance leases of IAS 17 make a false gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40473,7 +40433,6 @@ old = '''(("rou_assets", "ifrs-full:RightofuseAssets"),'''
 new = '''(("rou_assets", "us-gaap:FinanceLeaseRightOfUseAsset"),'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the right-of-use asset is no evidence"
-
 
 [[mutation]]
 task = "UB"
@@ -40483,7 +40442,6 @@ new = '''    return any(g.v(line, y).value is not None for line, concept in _LEA
 tests = ["tests/test_unread_borrowings.py"]
 note = "a zero or another concept on those lines counts as leases"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/reasons.py"
@@ -40491,7 +40449,6 @@ old = '''    _gap("lease_liabilities_not_tagged",'''
 new = '''    _gap("lease_liabilities_not_tagged_",'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the lease gap has no Spanish text"
-
 
 [[mutation]]
 task = "UB2"
@@ -40506,7 +40463,6 @@ current'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "debt instruments and other borrowings are no sign of debt"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/data/debt_signs.toml"
@@ -40517,7 +40473,6 @@ new = ''']
 split'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a sibling is not taken as short-term debt"
-
 
 [[mutation]]
 task = "UB2"
@@ -40530,7 +40485,6 @@ new = ''']
 tests = ["tests/test_unread_borrowings.py"]
 note = "other borrowings do not ask for the printed total"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40538,7 +40492,6 @@ old = '''    if short is not None and current_fit([s for s in signs if s["concep
 new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "current parts inside the short-term debt make a gap with no long-term debt"
-
 
 [[mutation]]
 task = "UB2"
@@ -40548,7 +40501,6 @@ new = '''        signs = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a fitting short-term debt silences the long-term signs too"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/debtsigns.py"
@@ -40556,7 +40508,6 @@ old = '''        if twin is None:'''
 new = '''        if True:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a borrowing tagged twice counts twice"
-
 
 [[mutation]]
 task = "UB2"
@@ -40566,7 +40517,6 @@ new = '''            and not kind.startswith(("netted_", "discounts_"))}'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the lease signs are read as debt"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/data/debt_signs.toml"
@@ -40574,7 +40524,6 @@ old = '''lease_total = ["LeaseLiabilities"]'''
 new = '''lease_total = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the total of the leases is no sign"
-
 
 [[mutation]]
 task = "UB2"
@@ -40584,7 +40533,6 @@ new = '''lease_asset = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "property with the right-of-use assets is no sign"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40592,7 +40540,6 @@ old = '''        why = LEASES_TOTAL_ONLY'''
 new = '''        why = LEASES_NOT_TAGGED'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a tagged total does not say that it can be classified"
-
 
 [[mutation]]
 task = "UB2"
@@ -40602,7 +40549,6 @@ new = '''    small = False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an immaterial right-of-use asset blanks the lease figures"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40610,7 +40556,6 @@ old = '''asset is not None and max(tagged) < floor'''
 new = '''asset is not None and max(tagged) <= floor'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a thousandth of the assets counts as immaterial"
-
 
 [[mutation]]
 task = "UB2"
@@ -40620,7 +40565,6 @@ new = '''    if totals and not small:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a small asset hides a large total of lease liabilities"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40628,7 +40572,6 @@ old = '''    elif not small and (signs or _leases_shown(g, y)):'''
 new = '''    elif not small and _leases_shown(g, y):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the signs read at ingestion are ignored"
-
 
 [[mutation]]
 task = "UB2"
@@ -40638,7 +40581,6 @@ new = '''                                     ):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an interim total of lease liabilities is lost"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/latest.py"
@@ -40646,7 +40588,6 @@ old = '''    rows = _carry_lease_gap([*at, *extra], last_year, chart)'''
 new = '''    rows = [*at, *extra]'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim balance sheet reads as no leases"
-
 
 [[mutation]]
 task = "UB2"
@@ -40656,7 +40597,6 @@ new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the annual gap covers the lease lines of the interim"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/reasons.py"
@@ -40664,7 +40604,6 @@ old = '''    _gap("lease_total_not_split",'''
 new = '''    _gap("lease_total_not_split_",'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the gap of a total has no Spanish text"
-
 
 [[mutation]]
 task = "UB3"
@@ -40674,7 +40613,6 @@ new = '''), None)'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "two kinds of borrowing of one amount count once"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/debtsigns.py"
@@ -40682,7 +40620,6 @@ old = '''            single.remove(twin)'''
 new = '''            pass'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a sign is the twin of any number of others"
-
 
 [[mutation]]
 task = "UB3"
@@ -40695,7 +40632,6 @@ new = '''  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecu
 tests = ["tests/test_unread_borrowings.py"]
 note = "a loan and a bond can be one borrowing"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/metrics/blocks.py"
@@ -40704,7 +40640,6 @@ new = '''asset is not None and asset < floor'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a small asset silences the lease payments and interest"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/metrics/blocks.py"
@@ -40712,7 +40647,6 @@ old = '''[abs(v) for line, _ in _LEASE_EVIDENCE'''
 new = '''[v for line, _ in _LEASE_EVIDENCE'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a lease payment, an outflow, is always below the threshold"
-
 
 [[mutation]]
 task = "UB3"
@@ -40724,7 +40658,6 @@ new = '''    if False:
 tests = ["tests/test_unread_borrowings.py"]
 note = "a year with no balance figure shows leases of zero"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
@@ -40732,7 +40665,6 @@ old = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0'''
 new = '''False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim after a year with leases reads zero"
-
 
 [[mutation]]
 task = "UB3"
@@ -40742,7 +40674,6 @@ new = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) >= 0'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a judged zero of leases makes a gap in the interim"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
@@ -40751,7 +40682,6 @@ old = '''
 new = '''):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the sign the interim has of its own is replaced"
-
 
 [[mutation]]
 task = "UB3"
@@ -44436,8 +44366,8 @@ note = "an unknown lease decides over a sum of zero or less"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "if total is not None and total - covered > 0:"
-new = "if total is not None and total > 0:"
+old = "covered = sum((Decimal(e[\"amounts\"][\"carrying\"]) - Decimal(e[\"amounts\"].get(\"less\", \"0\"))\n                       for e in of_kind if e[\"line\"] == where), ZERO)"
+new = "covered = ZERO"
 tests = ["tests/test_parts_formulas.py"]
 note = "what the valued parts cover said to stay in the books"
 
@@ -44452,8 +44382,8 @@ note = "more than twelve rows"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "keep, rest = sorted(order[:MAX_ROWS - 1]), sorted(order[MAX_ROWS - 1:])"
-new = "keep, rest = sorted(order[1 - MAX_ROWS:]), sorted(order[:1 - MAX_ROWS])"
+old = "keep, rest = sorted([*unknown, *known[:slots]]), sorted(known[slots:])"
+new = "keep, rest = sorted([*unknown, *known[-slots:]]), sorted(known[:-slots])"
 tests = ["tests/test_parts_formulas.py"]
 note = "the largest parts joined instead of the smallest"
 
@@ -44468,16 +44398,16 @@ note = "another class inside the joined row not said"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "(\"financial\", \"financial\", financial_line(signs)),"
-new = "(\"financial\", \"financial\", None),"
+old = "(\"financial\", \"financial\", \"noncurrent\", financial_line(signs)),"
+new = "(\"financial\", \"financial\", \"noncurrent\", None),"
 tests = ["tests/test_parts_formulas.py"]
 note = "the financial assets left in the books not named"
 
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "- Decimal(e[\"amounts\"].get(\"less\", \"0\"))\n                       for e in valued"
-new = "\n                       for e in valued"
+old = "- Decimal(e[\"amounts\"].get(\"less\", \"0\"))\n                       for e in of_kind"
+new = "\n                       for e in of_kind"
 tests = ["tests/test_parts_formulas.py"]
 note = "what a part takes off its line not left in the books"
 
@@ -44572,8 +44502,8 @@ note = "the subsidiaries taken out not named"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "if block[\"shows_discount\"]:\n        rows += [[\"Suma de las partes\""
-new = "if True:\n        rows += [[\"Suma de las partes\""
+old = "if block[\"shows_discount\"]:\n        premium"
+new = "if True:\n        premium"
 tests = ["tests/test_parts_acceptance.py"]
 note = "a discount printed over a large rest"
 
@@ -44604,15 +44534,15 @@ note = "the name of a subsidiary raw inside a reason"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "return spanish(value, 1 if 0 < value < 1 or 99 < value < 100 else 0)"
-new = "return spanish(value, 0)"
+old = "return 1 if 0 < value < 1 or 99 < value < 100 else 0"
+new = "return 0"
 tests = ["tests/test_parts_report.py"]
 note = "a share rounded to none or to all"
 
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "places = max(2, -value.as_tuple().exponent)"
+old = "places = max(0 if currency in NO_DECIMALS else 2, -value.as_tuple().exponent)"
 new = "places = 2"
 tests = ["tests/test_parts_report.py"]
 note = "a price cut to two decimals"
@@ -44636,8 +44566,8 @@ note = "two subsidiaries called the two reports"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "if not block[\"shows_discount\"]:\n        lines += _rest_profit_lines(block, notes)"
-new = "if True:\n        lines += _rest_profit_lines(block, notes)"
+old = "    else:\n        lines += _rest_profit_lines(block, notes)"
+new = "    lines += _rest_profit_lines(block, notes)"
 tests = ["tests/test_parts_report.py"]
 note = "lines on a profit the table does not print"
 
@@ -44800,6 +44730,1174 @@ old = '"required": [name for name in REQUIRED_TABLES if name in tables],'
 new = '"required": list(REQUIRED_TABLES),'
 tests = ["tests/test_parts_acceptance.py"]
 note = "the table of the parts asked of a run without parts"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/judgements.py"
+old = "and found.value != LENDER_VALUE[lender]):"
+new = "and False):"
+tests = ["tests/test_parts_note.py"]
+note = "a note that says the group does not lend, against the record"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/judgements.py"
+old = "LENDER_VALUE = {\"none\": \"no_material\", \"unknown\": UNKNOWN}"
+new = "LENDER_VALUE = {\"none\": \"no_material\"}"
+tests = ["tests/test_parts_note.py"]
+note = "an unknown answer about lenders stated as known"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/judgements.py"
+old = "return found + (PARTS_KEYS if _parts_of(run) else ())"
+new = "return found"
+tests = ["tests/test_parts_note.py"]
+note = "a note with parts not asked for its two judgements"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/judgements.py"
+old = "if found.key == \"partes.valoracion\" and found.key not in theirs:"
+new = "if False:"
+tests = ["tests/test_parts_note.py"]
+note = "a judgement of the parts in a note with none"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/judgements.py"
+old = "\"partes.valoracion\": ASSESSMENT,"
+new = "\"partes.valoracion\": PRESENCE,"
+tests = ["tests/test_parts_note.py"]
+note = "the judgement of the parts with other values"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "if not _prints_parts_heading(live):"
+new = "if False:"
+tests = ["tests/test_parts_note.py"]
+note = "the parts with no heading"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "if not live.in_comment(at):"
+new = "if True:"
+tests = ["tests/test_parts_note.py"]
+note = "the heading of the parts hidden in a comment"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "if not (run.get(\"judgements\") or {}).get(\"group_parts\"):"
+new = "if False:"
+tests = ["tests/test_parts_note.py"]
+note = "the heading of the parts asked of a note with none"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "    _parts_heading(live, run, result)\n"
+new = ""
+tests = ["tests/test_parts_note.py"]
+note = "check-note does not look for the heading"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/printrefs.py"
+old = "\"partes.valoracion\": \"Valoración de las partes\""
+new = "\"partes.valoracion\": \"Partes\""
+tests = ["tests/test_parts_note.py"]
+note = "the judgement of the parts printed with another subject"
+
+[[mutation]]
+task = "sotp-10"
+file = "plugin/skills/value-analyst/contract.toml"
+old = "\"parts_heading_missing\", "
+new = ""
+tests = ["tests/test_skill_contract.py"]
+note = "a code of check-note the contract does not list"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:por|cada|en\\s+cada)\\s+(?:cada\\s+)?){_SHARE}"
+new = "(?:xpor|cada|en\\s+cada)\\s+(?:cada\\s+)?){_SHARE}"
+tests = ["tests/test_value_verdicts.py"]
+note = "a value per share gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?:\\s{{0,4}}/\\s{{0,4}}|"
+new = "(?:(?:\\s{{0,4}}//\\s{{0,4}}|"
+tests = ["tests/test_value_verdicts.py"]
+note = "a value per share written with a slash gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|\\s+por\\s+cada\\s+una\\s+de\\s+(?:sus|las)\\s+acciones\\b)\""
+new = ")\""
+tests = ["tests/test_value_verdicts.py"]
+note = "«por cada una de sus acciones»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"(?!\\s+(?:de|en)\\s+(?:dividendos?|beneficios?|nominal|prima)\\b)\")"
+new = "r\"\")"
+tests = ["tests/test_value_verdicts.py"]
+note = "an amount per share of dividend refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "la\\s+acci[óo]n|el\\s+t[íi]tulo)\\b)\""
+new = "xa\\s+acci[óo]n|xl\\s+t[íi]tulo)\\b)\""
+tests = ["tests/test_value_verdicts.py"]
+note = "«3 € la acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:y|a|o|-|–)\\s{{0,4}})?\""
+new = "(?:x)\\s{{0,4}})?\""
+tests = ["tests/test_value_verdicts.py"]
+note = "a range of values per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:unos|casi)\\b)?\\s{0,4})?\")"
+new = "(?:unos|casi)\\b)?\\s{0,4}){0}\")"
+tests = ["tests/test_value_verdicts.py"]
+note = "a total said first and then per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "netos?\\b|brutos?\\b"
+new = "netxs?\\b|brutos?\\b"
+tests = ["tests/test_value_verdicts.py"]
+note = "a word between the amount and the share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "_MARK = r\"(?:✓!?|"
+new = "_MARK = r\"(?:x!?|"
+tests = ["tests/test_value_verdicts.py"]
+note = "the mark of the engine hides a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "valdr(?:[íi]an?|[áa]n?)|(?:deber"
+new = "valdr(?:[íi]an?)|(?:deber"
+tests = ["tests/test_value_verdicts.py"]
+note = "«valdrá» gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|podr[íi]an?|pueden?\""
+new = "\""
+tests = ["tests/test_value_verdicts.py"]
+note = "«podría valer» gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:19|20)\\d\\d(?!\\d|[.,]\\d)\""
+new = "(?:18)\\d\\d(?!\\d|[.,]\\d)\""
+tests = ["tests/test_value_verdicts.py"]
+note = "a date between the verb and the amount"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\n(?![ \\t]*(?:\\n|"
+new = "\\n(?![ \\t]*(?:XX|"
+tests = ["tests/test_value_verdicts.py"]
+note = "a sentence that runs into the next paragraph"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\.(?![\\s\\\"'”’»)\\]\\[])"
+new = "\\.(?!\\s)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a sentence that ends inside a quotation mark"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:la\\s+pena|para\\s(?!m[íi]\\b)|es\\b))\""
+new = "(?:xx))\""
+tests = ["tests/test_value_verdicts.py"]
+note = "«vale la pena» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return BLANKS.sub(\" \", MARKS.sub(\"\", EMPHASIS.sub(\"\", LINK.sub(r\"\\1\", prose))))"
+new = "return prose"
+tests = ["tests/test_value_verdicts.py"]
+note = "an anchored figure hides a value"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return BLANKS.sub(\" \", MARKS.sub(\"\", EMPHASIS.sub(\"\", LINK.sub(r\"\\1\", prose))))"
+new = "return BLANKS.sub(\" \", MARKS.sub(\"\", LINK.sub(r\"\\1\", prose)))"
+tests = ["tests/test_value_verdicts.py"]
+note = "bold hides a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "line = tight.count(\"\\n\", 0, at) + 1"
+new = "line = at"
+tests = ["tests/test_value_verdicts.py"]
+note = "a verdict on the wrong line"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "not NOT_A_SHARE.search(text, max(0, m.start() - 80), m.start()) and "
+new = ""
+tests = ["tests/test_value_verdicts.py"]
+note = "what an option or a bid is worth refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return bool(PRESENT.match(found[0])) and bool("
+new = "return False and bool("
+tests = ["tests/test_value_verdicts.py"]
+note = "the market price of a share refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return bool(PRESENT.match(found[0])) and bool("
+new = "return bool("
+tests = ["tests/test_value_verdicts.py"]
+note = "«debería valer» freed by the market price beside it"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "MARKET_IN.search(found[0]) or "
+new = ""
+tests = ["tests/test_value_verdicts.py"]
+note = "«vale en bolsa» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"(?im)(?:^|[.;:]\\s)[ \\t]*"
+new = "rf\"(?im)(?:^|[.;:,]?\\s)[ \\t]*"
+tests = ["tests/test_value_verdicts.py"]
+note = "the market's clause frees the opinion after it"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "if \"razonable\" not in found[0].lower() or STATED"
+new = "if STATED"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares frees «valor intrínseco»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return at < len(paid)"
+new = "return False and at < len(paid)"
+tests = ["tests/test_value_verdicts.py"]
+note = "the fair value at the grant of a payment in shares refused as a verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "at = bisect_left(paid, ends[before - 1] if before else 0)"
+new = "at = 0"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares of an earlier sentence frees a verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(ends[after] if after < len(ends) else len(text))"
+new = "len(text)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares of a later sentence frees a verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:fecha|momento)\\s+de\\s+(?:la\\s+)?concesi[óo]n"
+new = "concesi[óo]n"
+tests = ["tests/test_value_verdicts.py"]
+note = "the concession of a motorway frees a verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = ",\\s*por\\s+{_SHARE}\\s*,"
+new = ",\\s*xor\\s+{_SHARE}\\s*,"
+tests = ["tests/test_value_verdicts.py"]
+note = "«vale, por acción, 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?-i:\\bPor)"
+new = "(?-i:\\bXor)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«Por acción, vale 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\b(?:(?:la|cada|una)\\s+acci[óo]n|"
+new = "rf\"\\b(?:(?:xa|xada|xna)\\s+acci[óo]n|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«la acción valdría 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"|vale,?\\s+(?:en\\s+realidad"
+new = "r\"|vale,?|vale,?\\s+(?:en\\s+realidad"
+tests = ["tests/test_value_verdicts.py"]
+note = "the price of a share refused as its value"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?!\\s+de\\s+(?:valor\\s+)?nominal)\","
+new = "\","
+tests = ["tests/test_value_verdicts.py"]
+note = "the nominal of a share refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:estar\\s+cotizando|cotizar)"
+new = "(?:xx)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«debería cotizar a 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\b(?:en|a)\\s+(?:(?:unos"
+new = "\\b(?:xn)\\s+(?:(?:unos"
+tests = ["tests/test_value_verdicts.py"]
+note = "«la valoramos en 3 € por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\b{_OWN}\\s+(?:la\\s+acci[óo]n|"
+new = "rf\"\\b{_OWN}\\s+(?:xa\\s+acci[óo]n|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«valoro la acción en 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|partes\\s+(?:[^\\W\\d]+\\s+){0,2}?suman?\\b)\""
+new = "|partes\\s+(?:[^\\W\\d]+\\s+){0,2}?xuman?\\b)\""
+tests = ["tests/test_value_verdicts.py"]
+note = "«las partes suman 3 € por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "partes\\s+por\\s+{_SHARE}"
+new = "partes\\s+xor\\s+{_SHARE}"
+tests = ["tests/test_value_verdicts.py"]
+note = "«suma de las partes por acción: 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\s+de\\s+valor\\s+(?:por|en\\s+cada)"
+new = "\\s+de\\s+xalor\\s+(?:por|en\\s+cada)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«3 € de valor por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|del\\s+t[íi]tulo|por\\s+{_SHARE})\\b\","
+new = "|del\\s+t[íi]tulo)\\b\","
+tests = ["tests/test_value_verdicts.py"]
+note = "«valor justo por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\s+(?:ser[íi]an?|es|est[áa])\\s+"
+new = "\\s+(?:xs)\\s+"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el precio justo serían 3 € por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:ser[íi]a|parecer[íi]a|parece)"
+new = "(?:xs)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«3 € por acción sería razonable»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\s+es\\s+lo\\s+que\\s+"
+new = "\\s+xs\\s+lo\\s+que\\s+"
+tests = ["tests/test_value_verdicts.py"]
+note = "«3 € por acción es lo que vale»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "merec(?:e|er[íi]a)"
+new = "xerec(?:e|er[íi]a)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«merece 3 € por acción»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:llegar|subir)"
+new = "(?:xx)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«la acción podría llegar a 3 €»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:alcistas?|de\\s+revalorizaci[óo]n)"
+new = "(?:xx)"
+tests = ["tests/test_value_verdicts.py"]
+note = "the room left to the price"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|revalorizaci[óo]n\\s+potencial|upside"
+new = "|upside"
+tests = ["tests/test_value_verdicts.py"]
+note = "«revalorización potencial»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:al\\s+alza|de\\s+subida)"
+new = "(?:xx)"
+tests = ["tests/test_value_verdicts.py"]
+note = "«recorrido al alza» of the share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "margen\\s+de\\s+subida"
+new = "xargen\\s+de\\s+subida"
+tests = ["tests/test_value_verdicts.py"]
+note = "«margen de subida» of the share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "(?:[^\\W\\d]+\\s+){{0,3}}$"
+tests = ["tests/test_value_verdicts.py"]
+note = "«las partes dicen que» after the market"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,30}}$"
+tests = ["tests/test_value_verdicts.py"]
+note = "a long stretch between the market and «vale»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "$"
+tests = ["tests/test_value_verdicts.py"]
+note = "a short subject after the market refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "or MARKET_AFTER.match(text, found.end())"
+new = ""
+tests = ["tests/test_value_verdicts.py"]
+note = "a market figure dated after it refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "al\\s{1,4}(?:cierre|"
+new = "al\\s{1,4}(?:xierre|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«por acción al cierre» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?<![\\d.,])\\d[\\d.,]{0,20} ?%)"
+new = ")"
+tests = ["tests/test_value_verdicts.py"]
+note = "a percentage between the verb and the amount"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "equivalentes?\\s+a|casi|unos)\\b,?|,)\""
+new = "equivalentes?\\s+a|casi|unos)\\b,?)\""
+tests = ["tests/test_value_verdicts.py"]
+note = "a total and a comma and then per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|que\\s+son|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«que son»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|y\\s+eso\\s+son|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«y eso son»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|equivalentes?\\s+a|casi|unos)\\b"
+new = "|casi|unos)\\b"
+tests = ["tests/test_value_verdicts.py"]
+note = "«equivalentes a»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:\\s{0,4}(?:unos|casi)\\b)?"
+new = "(?:\\s{0,4}(?:xx)\\b)?"
+tests = ["tests/test_value_verdicts.py"]
+note = "«, o casi» before the amount per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "o\\s+lo\\s+que\\s+es\\s+lo\\s+mismo|o|"
+new = "o|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«o lo que es lo mismo»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = " or STATED.match(text, found.end()):"
+new = ":"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares frees «el valor razonable es de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "for end in (SENTENCE_END, BLOCK_LINE)"
+new = "for end in (SENTENCE_END,)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares of a heading frees the next line"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?m)^ ?(?:#{1,6} [^\\n]*\\n|"
+new = "(?m)^ ?(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "a heading does not end the exemption"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?:[-*+]|\\d{1,3}[.)]) [^\\n]*\\n(?! "
+new = "|(?:xx) [^\\n]*\\n(?! "
+tests = ["tests/test_value_verdicts.py"]
+note = "a list item does not end the exemption"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "[^\\n]*\\n(?! (?!(?:[-*+]|\\d{1,3}[.)]) )))"
+new = "[^\\n]*\\n)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a list item that goes on in the next line"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"(?im)(?:^|[.;:]\\s)[ \\t]*"
+new = "rf\"(?i)(?:[.;:]\\s)[ \\t]*"
+tests = ["tests/test_value_verdicts.py"]
+note = "a market figure that opens the note refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:^|[.;:,(\\\"“]\\s?|"
+new = "(?:^|[.;:(\\\"“]\\s?|"
+tests = ["tests/test_value_verdicts.py"]
+note = "an option named after a comma refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"(?im)(?:^|[.;:,(\\\"“]\\s?|\\b(?:y|pero|aunque|mientras|porque|que|si|cuando|como)\\s)[ \\t]*"
+new = "r\"(?im)[ \\t]*"
+tests = ["tests/test_value_verdicts.py"]
+note = "a word that goes by frees the verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\b(?:y|pero|aunque|mientras|porque|que|si|cuando|como)\\s"
+new = "\\b(?:xx)\\s"
+tests = ["tests/test_value_verdicts.py"]
+note = "an option named after «y» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|\\s+(?:extraordinari[oa]s?|"
+new = "|\\s+(?:xx|"
+tests = ["tests/test_value_verdicts.py"]
+note = "the adjective of a dividend"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?:el|la|los|las)\\s+)?[\\w&\\-]{1,30}|\\s+a\\s+cuenta"
+new = "[\\w&\\-]{1,30}|\\s+a\\s+cuenta"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el dividendo de la compañía» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\bvalor\\s+por\\s+acci"
+new = "rf\"\\bxalor\\s+por\\s+acci"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el valor por acción es de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\b(?:arrojan?|dan?)\\s+un"
+new = "rf\"\\b(?:xx)\\s+un"
+tests = ["tests/test_value_verdicts.py"]
+note = "«arroja un valor de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\blas\\s+acciones(?:"
+new = "rf\"\\bxas\\s+acciones(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "«las acciones valdrían»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = " and not of_an_asset(m):"
+new = ":"
+tests = ["tests/test_value_verdicts.py"]
+note = "room for the rents refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return bool(ROOM.match(found[0])) and bool("
+new = "return bool("
+tests = ["tests/test_value_verdicts.py"]
+note = "a portfolio beside the value of the share frees it"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "OF_ASSET.match(text, found.end())\n"
+new = "False\n"
+tests = ["tests/test_value_verdicts.py"]
+note = "«de la cartera» after the room"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "or ASSET_HAS.search(text, max(0, found.start() - 100), found.start()))"
+new = ")"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el suelo tiene» before the room"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:precios?\\s+del?\\s+(?:(?:la|el|las|los)\\s+)?)?{_ASSET}"
+new = "{_ASSET}"
+tests = ["tests/test_value_verdicts.py"]
+note = "the price of a land or a metal"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|petr[óo]leo|crudo|gas|oro|plata|cobre|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "the room of a commodity refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"(?i)\\s+(?:de|del|en|para)\\s+{_DET}"
+new = "rf\"(?i)\\s+(?:de|del|en|para)\\s+"
+tests = ["tests/test_value_verdicts.py"]
+note = "«de su cartera»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "LINK.sub(r\"\\1\", prose)"
+new = "prose"
+tests = ["tests/test_value_verdicts.py"]
+note = "a link hides a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "MARKS = re.compile(r\"`+|"
+new = "MARKS = re.compile(r\""
+tests = ["tests/test_value_verdicts.py"]
+note = "code marks hide a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?<![^\\W_])_|_(?![^\\W_])\")"
+new = "\")"
+tests = ["tests/test_value_verdicts.py"]
+note = "underscores hide a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?:\\s{{0,4}}/\\s{{0,4}}|"
+new = "(?:(?:\\s*/\\s*|"
+tests = ["tests/test_value_verdicts.py"]
+note = "a slash many lines below"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"\\s{0,4}(?:[(:]|,?\\s{0,4}(?:"
+new = "r\"\\s*(?:[(:]|,?\\s{0,4}(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "a bracket many lines below"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "if found and found[1][0] == fence[0]"
+new = "if False and found[1][0] == fence[0]"
+tests = ["tests/test_parts_note.py"]
+note = "a fence that never closes"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "elif found and not (found[1][0]"
+new = "elif False and not (found[1][0]"
+tests = ["tests/test_parts_note.py"]
+note = "a heading inside a fence"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "if line not in LINES.get(held, (None,)):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "any line taken for any way of holding"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "most = _line_ceiling(grid, signs, year, line_of_balance)"
+new = "most = None"
+tests = ["tests/test_parts_record.py"]
+note = "a part measured against every line when its own is known"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "and line in (None, \"unknown\", p.line)]"
+new = "]"
+tests = ["tests/test_parts_record.py"]
+note = "the parts of another line added to this one"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "sum(found(\"marketable_noncurrent\"), of_tags)"
+new = "of_tags"
+tests = ["tests/test_parts_record.py"]
+note = "the securities left out of the non-current line"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "*(x for x in ev_cash_lines() if x != CASH))"
+new = ")"
+tests = ["tests/test_parts_record.py"]
+note = "the liquid lines left out of the current ones"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "line=line,\n"
+new = "line=None,\n"
+tests = ["tests/test_parts_record.py"]
+note = "the line not stored"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "\"line\", \"value\","
+new = "\"value\","
+tests = ["tests/test_parts_record.py"]
+note = "--line not passed by the command"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if liquid_outside.value == 0:"
+new = "if True:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake among the liquid assets taken off twice"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if any(e[\"line\"] == \"unknown\" for e, _ in stakes):"
+new = "if False:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake of no known line given a figure"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "net + min(held, sum(booked, ZERO))"
+new = "net + sum(booked, ZERO)"
+tests = ["tests/test_parts_formulas.py"]
+note = "more taken out of the liquid assets than they hold"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "max(own - sum(inside, ZERO), ZERO)"
+new = "own"
+tests = ["tests/test_parts_formulas.py"]
+note = "the liquid assets of a subsidiary counted again"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if e[\"held\"] == \"financial\" and e[\"line\"] != \"noncurrent\"]"
+new = "if e[\"held\"] == \"financial\"]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a non-current stake taken out of the liquid assets"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "entry[\"maybe\"] = True"
+new = "pass"
+tests = ["tests/test_parts_formulas.py"]
+note = "a line that may hold a part given as if it did not"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "entry[\"with_associates\"] = True"
+new = "pass"
+tests = ["tests/test_parts_formulas.py"]
+note = "the total not said to hold the associates"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "and TOTAL_FINANCIAL in signs and total == Decimal(signs[TOTAL_FINANCIAL])):"
+new = "):"
+tests = ["tests/test_parts_formulas.py"]
+note = "a line that is no total said to hold the associates"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "total - covered <= covered * (FIT - 1)"
+new = "total - covered <= 0"
+tests = ["tests/test_parts_formulas.py"]
+note = "a rounding listed as left"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "left.append({\"line\": \"associates\", \"amount\": None})"
+new = "pass"
+tests = ["tests/test_parts_formulas.py"]
+note = "associates nobody read unsaid"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "or associates.reason.startswith(\"conflict:\")"
+new = "or False"
+tests = ["tests/test_parts_formulas.py"]
+note = "associates in conflict unsaid"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "g.v(\"associates_share\", y).value != 0"
+new = "bool(g.v(\"associates_share\", y).value)"
+tests = ["tests/test_parts_formulas.py"]
+note = "no warning on associates when their result is not known"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "unknown = [i for i, value in enumerate(values) if value.value is None]"
+new = "unknown = []"
+tests = ["tests/test_parts_formulas.py"]
+note = "a part of unknown value hidden"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if len(rest) < 2:"
+new = "if False:"
+tests = ["tests/test_parts_formulas.py"]
+note = "one part called the others"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "\"method\": methods.pop() if len(methods) == 1 else \"several\""
+new = "\"method\": \"several\""
+tests = ["tests/test_parts_formulas.py"]
+note = "the method the others share not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "from_total and equity.value is not None"
+new = "from_total"
+tests = ["tests/test_parts_formulas.py"]
+note = "an equity with no figure called total"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if parts_value.value is None else []),"
+new = "if False else []),"
+tests = ["tests/test_parts_formulas.py"]
+note = "another class unsaid with no total"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if amount.startswith(\"<\"):"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "a remainder that prints as nothing listed"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if line[\"amount\"] is None:"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "a line of unknown amount not worded"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if line.get(\"maybe\"):"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "the doubt about a line unsaid"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if line.get(\"with_associates\"):"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "the doubt about the total unsaid"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if Decimal(by_method[method])]"
+new = "if True]"
+tests = ["tests/test_parts_report.py"]
+note = "a method at zero named"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if not places and sum(Decimal(spanish(value, 0)) for value, _ in given) != 100:"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "percentages that do not add up"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "return \"más del 99,9 %\""
+new = "return \"el 100,0 %\""
+tests = ["tests/test_parts_report.py"]
+note = "nearly all called all"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "return \"menos del 0,1 %\" if shown.startswith(\"<\") else f\"el {shown} %\""
+new = "return f\"el {shown} %\""
+tests = ["tests/test_parts_report.py"]
+note = "nearly none worded as a figure"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if spanish(abs(gap), 1) not in (\"0,0\", \"<0,1\"):"
+new = "if True:"
+tests = ["tests/test_parts_report.py"]
+note = "taxes on a difference of nothing"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if gap > 0 else"
+new = "if True else"
+tests = ["tests/test_parts_report.py"]
+note = "a value below the books called taxable"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "lines.append(\"La suma es el valor de las partes"
+new = "str(\"La suma es el valor de las partes"
+tests = ["tests/test_parts_report.py"]
+note = "the sum not explained"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "(\"+\" if premium else \"\") + "
+new = ""
+tests = ["tests/test_parts_report.py"]
+note = "a premium with no sign"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "\"Valor o precio\""
+new = "\"Valor\""
+tests = ["tests/test_parts_report.py"]
+note = "a column of prices headed as values"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "elif block[\"other_class_parts\"]:"
+new = "elif False:"
+tests = ["tests/test_parts_report.py"]
+note = "the parts of another class not named"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "return \"Valor a precio de cierre\""
+new = "return PART_METHODS[\"market\"]"
+tests = ["tests/test_parts_report.py"]
+note = "an amount called a price"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "NO_DECIMALS = (\"JPY\", \"KRW\")"
+new = "NO_DECIMALS = ()"
+tests = ["tests/test_parts_report.py"]
+note = "decimals in a currency that has none"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "notes = Notes(first_stored_year(analysis))\n    currency, outside"
+new = "notes = Notes(analysis[\"fiscal_years\"][0])\n    currency, outside"
+tests = ["tests/test_parts_report.py"]
+note = "the years of the footnotes counted from the window"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "and part[\"id\"] is not None"
+new = "and True"
+tests = ["tests/test_parts_report.py"]
+note = "a sum of parts given as an amount"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/references.py"
+old = "        else:\n            quoted.append((\"times\""
+new = "        if True:\n            quoted.append((\"times\""
+tests = ["tests/test_parts_report.py"]
+note = "times quotable where the table prints none"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "r for r in group_parts if block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "r for r in group_parts if block]"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the parts of every year as judgements"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "sorted({currency, *(r.currency for r in used)})"
+new = "sorted({currency})"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the rate of the currency of a part not loaded"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "of_tags = financial_ceiling(signs)"
+new = "of_tags = __import__(\"valor.stakes\").stakes.financial_line(signs)"
+tests = ["tests/test_parts_record.py"]
+note = "the non-current line measured by the prudent one"
 
 [[mutation]]
 task = "sotp-11"

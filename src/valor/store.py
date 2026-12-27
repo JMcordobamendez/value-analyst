@@ -287,6 +287,7 @@ CREATE TABLE IF NOT EXISTS group_part (
     fiscal_year INTEGER NOT NULL, name TEXT NOT NULL, own INTEGER NOT NULL DEFAULT 0,
     method TEXT NOT NULL CHECK (method IN ('market','appraised','stated','book')),
     held TEXT CHECK (held IN ('consolidated','associate','financial','property')),
+    line TEXT CHECK (line IN ('noncurrent','current','investment_property','plant','unknown')),
     value TEXT, currency TEXT NOT NULL, figures TEXT NOT NULL, quotes TEXT NOT NULL,
     definition TEXT, definition_page INTEGER, other_class TEXT, other_class_page INTEGER,
     from_company TEXT REFERENCES company(company_id), created_by_group TEXT, created_by_group_page INTEGER,

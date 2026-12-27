@@ -91,6 +91,7 @@ options `--fiscal-year`, `--pdf`, `--page`, `--quote`, `--scale`, `--currency` a
 | `--name` | The part, as the report calls it. The date is the close of the fiscal year: a figure of another day is refused |
 | `--method` | `market`, `appraised`, `stated` or `book` (below) |
 | `--held` | `consolidated`, `associate`, `financial` or `property` |
+| `--line` | Where the balance sheet has it, asked and never guessed. With `financial`, required: `noncurrent` (non-current financial assets), `current` (current financial assets) or `unknown`. With `property`, required: `investment_property`, `plant` or `unknown`. Refused with the others |
 | `--share` | Share of the capital owned, with its page. Required for `consolidated` |
 | `--value`, or `--shares` with `--price` | Printed amount, or both factors. With all three, they must agree to the rounding of the digits printed |
 | `--carrying`, `--less` | What the balance sheet has for it, with its page, and a printed amount to take off it. Not for `consolidated`: the engine computes it |
@@ -145,6 +146,10 @@ in the table, with every cost that the group does not allocate.
 - **`D` = financial debt + lease liabilities − liquid assets**, by one function for the owner, the subsidiary and the
   peer: `blocks.net_debt` + `blocks.leases`, the terms of `ev_with_leases`. Liquid are `cash`, `liquid_investments`
   (deposits, money market funds) and `marketable_current`, and nothing else. A printed net debt is never used.
+- **A stake is not taken off twice.** A `financial` part with a value, said to be `current`, may be among the liquid
+  lines that `D` subtracts besides cash: its carrying amount comes out of them, up to what they hold outside the
+  subsidiaries taken with `--from`. With `unknown` and such a line holding something, `D` is a gap
+  (`part_liquid_may_hold`). A subsidiary's own records are never read, so they cannot do this.
 - **A debt or a lease that nobody tagged is a gap, never zero.** Today `blocks.leases` gives a judged 0 there, and
   `financial_debt` for one of its halves: `D` does not take them. The way out is a record: `total_debt`, which exists
   and wins over the tags, and **`total_leases`, new**, read by `blocks.leases` in the same way ("current and non-current
@@ -170,10 +175,17 @@ in the table, with every cost that the group does not allocate.
   rest of 4, that is 7.4 % of the sum of 54, and no discount is printed. Above the limit the sum holds an operating
   business at book, so "discount" would be a claim with no support; the rows of the rest are printed instead.
 
-**What the engine checks.** The carrying amounts, one by one and together, fit in the balance line of their `--held`.
+**What the engine checks.** The carrying amounts, one by one and together, fit in the balance line of their `--held`
+and `--line`; with `unknown`, or when no figure says what that line holds, in all the lines that could hold them.
 The subsidiary has the same closing date and currency. If a part that is not consolidated also has a result in the
 group's total, a closing line says so. **Every balance line that could hold a part and is not covered by records is
 named with its amount in a closing line**: a session that records only the parts worth more than their books shows it.
+A part is taken off only the line it is said to be in; with `unknown` the line is given whole, «inversiones
+inmobiliarias, 49,4 en balance (parte de lo valorado puede estar dentro)». When the financial line is the total of the
+non-current ones and is not below `associates_investments`, it says «(esta línea puede incluir las participaciones por
+puesta en equivalencia)». A remainder within `FIT` (0.5 %) of what the parts cover, or that prints below 0.1, is not
+listed. A line that was not read (`not_read_in_pdf`, conflict) is named as unknown; one nobody tagged says nothing.
+The warning on the associates stays when `associates_share` has no value.
 
 **Not in the figures, and said**: tax on the difference between value and book, if it is not in the balance; the
 parent's costs; premiums for control; loans between group and subsidiary (Prosegur Cash owes 12, net); pensions.
@@ -270,12 +282,14 @@ unknown.
 
 ## E. What is printed
 In section 4, under «### Las partes y lo que paga el precio», one table, `sum_of_parts`, and a paragraph. Twelve parts
-at most: the smallest are joined. **Nothing on the first page** for a `general` company. For Prosegur:
+at most: the smallest are joined, under their method when they share it; a part of unknown value keeps its own row.
+**Nothing on the first page** for a `general` company. A price has no decimals in a currency that has none (JPY, KRW);
+a part at market recorded by its amount says «Valor a precio de cierre»; a premium carries its «+». For Prosegur:
 
-| 31-12-2025, M EUR | Cómo se valora | En libros | Valor |
+| 31-12-2025, M EUR | Cómo se valora | En libros | Valor o precio |
 |---|---|---|---|
 | Prosegur Cash (81,45 %) | Precio de cierre, 0,63 € | 143,2 | 762,0 |
-| Telefónica (0,87 %) | Precio de cierre | 172,8 | 172,8 |
+| Telefónica (0,87 %) | Valor a precio de cierre | 172,8 | 172,8 |
 | Inmuebles de Buenos Aires | Tasación independiente | 49,4 | 67,8 |
 | **Partes con un valor de fuera** | | **365,4** | **1.002,5** |
 | Capitalización de Prosegur | Precio de cierre, 2,60 € | | 1.385,1 |
@@ -316,21 +330,32 @@ Closing lines, always, written by the engine:
 
 > Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale la acción ni lo que debería
 > valer. El descuento de una sociedad de cartera puede durar siempre.
-> De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación; el 0 % con valor declarado por la
-> empresa.
+> De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación.
 > Siguen en libros, dentro del resto: participaciones por puesta en equivalencia, 260,7; otros activos financieros,
 > 47,3.
 > No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2.
 > Resultado del resto: las cifras de los dos informes, antes de eliminar las operaciones entre ellos. Con el resultado
 > ajustado de la empresa (EBITA ajustado) sería de 118,5.
 
+The sentence of the methods leaves out those at zero; a share that would round to 100 or to 0 reads «más del 99,9 %»
+or «menos del 0,1 %», and whole percentages that would not add up to 100 take one decimal. With no total of the parts,
+the sentence on another class of share names the parts. No sentence on taxes when value and book print the same; with
+the value below the book, «El valor de las partes queda N por debajo de su importe en libros». A table with a discount
+adds: «La suma es el valor de las partes, menos la deuda neta y los minoritarios, más el resto a su valor en libros».
+«El patrimonio es el total» is said only when the equity has a figure. The note may quote what the table prints and
+nothing else: `parts.paid_rest` and `parts.book_rest`; `parts.sum` and `parts.discount` with a discount; `parts.times`
+without one.
+
 The first line changes with the case. With peers: «precios del cierre de cada empresa; los de los comparables van del
 28-12-2025 al 31-03-2026». With phase 4: «precios de dos días, el del cierre y el que dice la columna».
 
 **How it differs from a price target.** There is **no value per share** and no row that a price "should" reach. In
 `delivery.py`, `VERDICT` gains, for the prose only: «vale(n)», «valdría(n)» or «debería(n) valer» with an amount «por
-acción»; «potencial» or «recorrido» «alcista» or «de revalorización»; «upside»; «valor justo/razonable/intrínseco de la
-acción».
+acción»; «potencial» or «recorrido» «alcista» or «de revalorización», and «upside», when they are about the share, the
+title, the quotation, the price or the company, or do not say about what (about rents, buildings, land, a portfolio or a
+commodity they are free); «valor justo/razonable/intrínseco de la acción»; «el valor por acción es/sería de N» (book and
+nominal value per share are free); «arroja/da un valor de N por acción»; «las acciones valdrían/deberían valer N». The
+phrases are a net for the plain cases, not a judge of the prose.
 
 ## F. The interrogation and the checks
 A fourth group, `parts`, at the end of `GROUPS`, asked once, if there are records. Three mandatory questions, and a
