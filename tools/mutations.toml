@@ -19662,10 +19662,8 @@ note = "the column is not checked: a figure of any column of the row passes"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''            if is_label(own):
-                found.append(i)'''
-new = '''            if True:
-                found.append(i)'''
+old = '        if says(own) or (i and not _row_figures'
+new = '        if True or (i and not _row_figures'
 tests = ["tests/test_pdf_check0.py"]
 note = "the row is not checked: every row of the page is searched for the value"
 
@@ -19725,8 +19723,8 @@ note = "a heading with more than two accepted years takes its first two (a quart
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '            if value == want:'
-new = '            if value.startswith(want):'
+old = 'return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'
+new = 'return value.startswith(want)'
 tests = ["tests/test_pdf_check0.py"]
 note = "a row whose label only starts with the cited label is taken for that label"
 
@@ -46857,16 +46855,16 @@ note = "an environment given by position is not cleaned"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/checks.py"
-old = 'return search(NOTE_REF, _label_of) or search(NOTE_FORMS, _with_last_note)'
-new = 'return search(NOTE_REF, _label_of)'
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _label_of, plain)'
 tests = ["tests/test_pdf_rows.py"]
 note = "the other note forms are never read"
 
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/checks.py"
-old = 'return search(NOTE_REF, _label_of) or search(NOTE_FORMS, _with_last_note)'
-new = 'return search(NOTE_FORMS, _with_last_note)'
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _with_last_note, formed)'
 tests = ["tests/test_pdf_rows.py"]
 note = "a row read as printed is joined with a row of a note form"
 
@@ -46881,8 +46879,8 @@ note = "a column figure is taken for the last note number"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/checks.py"
-old = '|\s{_LETTER}\))?"'
-new = '|\s{_LETTER}\)?)?"'
+old = '|\s[a-z]\))?"'
+new = '|\s[a-z]\)?)?"'
 tests = ["tests/test_pdf_rows.py"]
 note = "a letter a space apart needs no bracket"
 
@@ -46959,8 +46957,8 @@ note = "any equal row, not the last, proves a balance"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/checks.py"
-old = 'if i > halves.at]'
-new = 'if i > halves.at][:1]'
+old = "if i > at]\n    terms"
+new = "if i > at][:1]\n    terms"
 tests = ["tests/test_pdf_rows.py"]
 note = "a label in both halves is read in the first alone"
 
@@ -46975,32 +46973,32 @@ note = "a unit in the heading of the other half is never read"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/importer.py"
-old = "    if ends:\n        ref = shlex.quote(company_id)"
-new = "    if False:\n        ref = shlex.quote(company_id)"
+old = 'return {"next": " ".join(said)} if said else {}'
+new = 'return {}'
 tests = ["tests/test_pdf_cli.py"]
 note = "the answer gives no command for a label with no line"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/checks.py"
-old = '_LETTER = r"[a-jln-xz]"'
-new = '_LETTER = r"[a-z]"'
+old = '_UNIT_LETTERS = "dwmqyk"'
+new = '_UNIT_LETTERS = "z"'
 tests = ["tests/test_pdf_rows.py"]
 note = "m, k and y are read as letters of a note"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/checks.py"
-old = 'return bare == want and not (note is NOTE_FORMS and _term(bare))'
-new = 'return bare == want'
+old = 'return not _term(before)'
+new = 'return True'
 tests = ["tests/test_pdf_rows.py"]
 note = "a number of months or years is taken as a note"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/checks.py"
-old = 'return UNCOUNTED.search(before) is not None and COUNTED.search(before) is None'
-new = 'return UNCOUNTED.search(before) is not None'
+old = 'return UNSAID.search(before) is not None and SAID.search(before) is None'
+new = 'return UNSAID.search(before) is not None'
 tests = ["tests/test_pdf_rows.py"]
 note = "a note after a counted period is taken as a term"
 
@@ -47039,31 +47037,111 @@ note = "a row of two dashes is not seen"
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/assemble.py"
-old = '"period": _row_period(header, cand), "marked": marked})'
-new = '"period": _row_period(header, cand), "marked": False})'
+old = "\"marked\": marked,\n"
+new = "\"marked\": False,\n"
 tests = ["tests/test_pdf_cli.py"]
 note = "a label marked as no line is offered for mapping"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/importer.py"
-old = 'theirs = {e["report_id"] for e in unmapped if normalise(e["label"]) not in held}'
-new = 'theirs = {e["report_id"] for e in unmapped}'
+old = 'plain = {row["report_id"] for row in theirs if normalise(row["label"]) not in marked}'
+new = 'plain = {row["report_id"] for row in theirs}'
 tests = ["tests/test_pdf_cli.py"]
 note = "the command is given for a marked label alone"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/importer.py"
-old = '"stores positive needs `--sign -1`; an override'
-new = '"stores positive; an override'
+old = '"printed in brackets that the plan stores positive needs `--sign -1`; an override "'
+new = '"printed in brackets that the plan stores positive; an override "'
 tests = ["tests/test_pdf_cli.py"]
 note = "the answer does not say the sign"
 
 [[mutation]]
 task = "pdf-rows-r"
 file = "src/valor/pdf/importer.py"
-old = '"first, with `valor override remove <id>`. No override'
-new = '"first. No override'
+old = 'is taken off first, with `valor override remove <id>`. No'
+new = 'is taken off first. No'
 tests = ["tests/test_pdf_cli.py"]
 note = "the answer does not say to take an override off"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if terms and len(places) + len(terms) > 1:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term beside the label is ignored'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if i > at and (side, i) not in places]'
+new = 'if (side, i) not in places and False]'
+tests = ["tests/test_pdf_rows.py"]
+note = 'no row is seen as a term'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'lettered = any(_lettered(side, header) for side, _ in sides)'
+new = 'lettered = False'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a unit letter is never a note beside another note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if (letter or apart) in _UNIT_LETTERS and not (lettered and mark in ("-", "\u2013")):'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term is read as a note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "if _NAMED.search(tail):\n        return True"
+new = "if False:\n        return True"
+tests = ["tests/test_pdf_rows.py"]
+note = 'a named note with a unit letter is refused'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "r\"l['\u2019]ann?\u00e9e)$\")"
+new = "r\"l['\u2019]xx)$\")"
+tests = ["tests/test_pdf_rows.py"]
+note = "l'ann\u00e9e is not a period already said"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = '|{_ARTICLE}\s+(?:(?:financial|fiscal)\s+)?){_PERIOD}|"'
+new = '){_PERIOD}|"'
+tests = ["tests/test_pdf_rows.py"]
+note = 'an article does not say the period'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'if any(other[0] <= end <= other[-1] for end in marked[held]):'
+new = 'if False:'
+tests = ["tests/test_pdf_cli.py"]
+note = 'a command reaches a marked row by its dates'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'marked.setdefault(normalise(row["label"]), set()).add(row["end"])'
+new = 'marked.setdefault(normalise(row["label"]), set())'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the dates of a mark are lost'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/assemble.py"
+old = '"end": end.isoformat()})'
+new = '"end": ""})'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the row does not say its date'

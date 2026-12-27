@@ -338,7 +338,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         if why is not None:
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
-                               "period": _row_period(header, cand), "marked": marked})
+                               "period": _row_period(header, cand), "marked": marked,
+                               "end": end.isoformat()})
             if mapped is None and (row := _listed(rep, cand)) is not None:
                 listed.append(row)
             continue
@@ -1052,5 +1053,6 @@ def _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, ou
                                     for e in not_mapped
                                     if not e.get("conflict") and not e.get("refused")),
                                    key=lambda e: (e["report_id"], e["cid"])),
-        "marked_no_line": sorted({e["label"] for e in not_mapped if e.get("marked")}),
+        "unmapped_rows": [{k: e[k] for k in ("report_id", "label", "end", "marked")} for e in not_mapped
+                          if not e.get("conflict") and not e.get("refused")],
     }

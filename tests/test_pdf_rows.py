@@ -273,7 +273,7 @@ def test_the_rule_of_the_empty_cell_is_of_the_balance(tmp_path):
 
 
 @pytest.mark.parametrize("row_text", [
-    "Revenue 12-m", "Revenue 12.m", "Revenue 12 m)", "Revenue 5-y", "Revenue 10-k", "Revenue 12-m and 14-a"])
+    "Revenue 12-m", "Revenue 12.m", "Revenue 12 m)", "Revenue 5-y", "Revenue 10-k"])
 def test_a_term_is_not_a_note(tmp_path, row_text):
     pdf, header, base = one_row(tmp_path, row_text)
     verdict, _ = looked_up(pdf, header, base, "Revenue", "348,273")
@@ -282,7 +282,7 @@ def test_a_term_is_not_a_note(tmp_path, row_text):
 
 @pytest.mark.parametrize(("row_text", "label"), [
     ("Losses over months 12-a", "Losses over months"), ("Losses of year 3-b", "Losses of year"),
-    ("Pérdidas en meses 12-a", "Pérdidas en meses"), ("Saldo del año 3-b", "Saldo del año")])
+    ("Pérdidas en meses 12-a", "Pérdidas en meses"), ("Saldo de años 3-b", "Saldo de años")])
 def test_a_number_after_a_word_of_months_or_years_is_no_note(tmp_path, row_text, label):
     pdf, header, base = one_row(tmp_path, row_text)
     verdict, _ = looked_up(pdf, header, base, label, "348,273")
@@ -298,3 +298,73 @@ def test_a_note_after_a_period_already_counted_is_a_note(tmp_path, row_text, lab
     pdf, header, base = one_row(tmp_path, row_text)
     verdict, _ = looked_up(pdf, header, base, label, "348,273")
     assert verdict.ok, verdict
+
+
+# ---------------------------------------------------------------------------- the table of the review
+# Each case: the rows of a statement (label, this year, the year before), the label asked, and what check 0
+# says: "read" (the figures of the first row) or the reason of the refusal.
+OTHER = ("Other assets", 7, 6)
+AMBIGUOUS, ABSENT = "label_ambiguous", "label_not_on_page"
+
+
+def case(label, *rows, asked="Loans", says="read"):
+    return pytest.param(rows or ((label, 100, 90),), asked, says, id=label)
+
+
+def one(row_label, asked, says="read"):
+    return pytest.param(((row_label, 100, 90),), asked, says, id=row_label)
+
+
+CASES = [
+    # a term beside the label asked makes it ambiguous, never ignored
+    case("30-d beside 12-m", ("Loans 30-d", 100, 90), ("Loans 12-m", 200, 190), says=AMBIGUOUS),
+    case("the label beside 12-m", ("Loans", 100, 90), ("Loans 12-m", 200, 190), says=AMBIGUOUS),
+    case("the label beside 30-d", ("Loans", 100, 90), ("Loans 30-d", 200, 190), says=AMBIGUOUS),
+    case("18-a beside 12-m", ("Loans 18-a", 100, 90), ("Loans 12-m", 200, 190), says=AMBIGUOUS),
+    case("the label beside over days", ("Loans", 100, 90), ("Loans over days 30-a", 200, 190),
+         says=AMBIGUOUS),
+    case("the label beside a counted term", ("Loans", 100, 90), ("Loans due within one year", 200, 190),
+         says=AMBIGUOUS),
+    case("the label beside over 90 days", ("Loans", 100, 90), ("Loans over 90 days", 200, 190),
+         says=AMBIGUOUS),
+    case("a heading with a term and no figure", ("Loans", 100, 90), ("Loans 30-d", None, None)),
+    case("the label beside a longer name", ("Loans", 100, 90), ("Loans to associates", 200, 190)),
+    case("the label beside for the year", ("Profit", 100, 90), ("Profit for the year", 200, 190),
+         asked="Profit"),
+    # a hyphen with d, w, m, q, y or k: a note only with «Note», or beside a note of another letter
+    *(one(f"Loans 30-{letter}", "Loans", ABSENT) for letter in "dwmqyk"),
+    one("Loans over days 30-a", "Loans", ABSENT),
+    case("18-d beside 18-a", ("Loans 18-d", 100, 90), ("Goodwill 18-a", 7, 6)),
+    case("18-m beside 18-l", ("Loans 18-l and 18-m", 100, 90), OTHER),
+    case("18-d beside a term only", ("Loans 18-d", 100, 90), ("Debt over days 30-a", 7, 6), says=ABSENT),
+    one("Loans 12-m and 14-a", "Loans"),
+    one("Loans Nota 18-m", "Loans"), one("Loans Note 30-d", "Loans"), one("Loans Note 5 y)", "Loans"),
+    one("Loans Nota 18-d and 18-k", "Loans"),
+    # a period already said: what follows is a note
+    one("Profit for the year 12 and 14", "Profit for the year"),
+    one("Profit for the year 18-a", "Profit for the year"),
+    one("Depreciation for the year 8-a", "Depreciation for the year"),
+    one("Resultado del año 12 y 14", "Resultado del año"),
+    one("Résultat de l'année 12 et 14", "Résultat de l'année"),
+    one("Debt after five years 18-a", "Debt after five years"),
+    one("Deudas a más de cinco años 18-a", "Deudas a más de cinco años"),
+    one("Deposits within twelve months 12 and 14", "Deposits within twelve months"),
+    one("Due within one year 18-a", "Due within one year"),
+    one("Losses over months 12-a", "Losses over months", ABSENT),
+]
+
+
+@pytest.mark.parametrize(("rows", "asked", "says"), CASES)
+def test_the_table_of_note_references_and_terms(tmp_path, rows, asked, says):
+    pdf = make_pdf(tmp_path / "t.pdf", [Page("Consolidated balance sheet", rows)])
+    header, base = loaded(tmp_path, pdf)
+    figure = str(next(current for _, current, _ in rows if current is not None))
+    verdict, _ = looked_up(pdf, header, base, asked, figure, statement="balance")
+    assert verdict.why == (None if says == "read" else f"text_lookup:{says}"), verdict
+
+
+def test_a_term_in_the_other_half_makes_the_label_ambiguous(tmp_path):
+    left = (("Loans", None, "100", "90"), ("TOTAL ASSETS", None, "950", "947"))
+    right = (("Loans 30-d", None, "200", "190"), ("TOTAL LIABILITIES AND EQUITY", None, "950", "947"))
+    verdict = on_balance(halves(tmp_path, left=left, right=right), "Loans", "100")
+    assert verdict.why == "text_lookup:label_ambiguous", verdict

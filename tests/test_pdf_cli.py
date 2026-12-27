@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from esef_support import ISIN as ESEF_ISIN
@@ -809,7 +810,7 @@ def test_the_answer_says_how_to_map_a_label_no_line_names(capsys, tmp_path):
     out = imported(capsys, tmp_path, 2024)
     assert out["next"].startswith("a label of label_not_mapped that no line names: ")
     assert (f'`valor override {COMPANY} "<label>" <line_item> --from 2023-12-31 --to 2024-12-31 '
-            '--reason "<why>"`, then `valor pdf-recheck ' + COMPANY + "`") in out["next"]
+            '--reason "<why>"`. Then `valor pdf-recheck ' + COMPANY + "`") in out["next"]
     code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
     assert again["next"] == out["next"]
 
@@ -860,3 +861,48 @@ def test_the_answer_says_the_sign_of_a_cost_and_to_take_an_override_off_first(ca
     said = imported(capsys, tmp_path, 2024)["next"]
     assert "`--sign -1`" in said and "brackets" in said
     assert "`valor override remove <id>`" in said and "first" in said
+
+
+def unmapped_row(label, end, *, marked=False):
+    return {"report_id": "r", "label": label, "end": end, "marked": marked}
+
+
+def how(*rows):
+    header = {"period_end": "2024-12-31", "comparative_end": "2023-12-31"}
+    return importer._how_to_map(COMPANY, [SimpleNamespace(report_id="r", header=header)], list(rows),
+                                {"r"}).get("next", "")
+
+
+def test_the_mark_of_no_line_is_of_its_dates(capsys):
+    said = how(unmapped_row("Debt", "2023-12-31", marked=True), unmapped_row("Debt", "2024-12-31"))
+    assert 'valor override ' + COMPANY + ' "Debt" <line_item> --from 2024-12-31 --to 2024-12-31' in said
+    assert '"<label>"' not in said
+
+
+def test_no_command_when_the_dates_of_a_row_are_those_of_a_marked_one(capsys):
+    """An override names no statement: it would reach the marked row too."""
+    said = how(unmapped_row("Debt", "2024-12-31", marked=True), unmapped_row("Debt", "2024-12-31"))
+    assert "valor override" not in said and "statement" in said
+
+
+def test_no_command_over_dates_that_would_cover_a_marked_year(capsys):
+    said = how(unmapped_row("Debt", "2023-12-31", marked=True), unmapped_row("Debt", "2022-12-31"),
+               unmapped_row("Debt", "2024-12-31"))
+    assert "valor override" not in said
+
+
+def test_the_other_labels_keep_their_command(capsys):
+    said = how(unmapped_row("Debt", "2024-12-31", marked=True), unmapped_row("Levy", "2024-12-31"))
+    assert '"<label>" <line_item> --from 2023-12-31 --to 2024-12-31' in said and "«Debt»" in said
+
+
+def test_the_rows_of_the_summary_carry_their_dates(capsys, tmp_path, monkeypatch):
+    held = marked("Operating expenses")
+    monkeypatch.setattr(importer, "label_table", lambda chart: held)
+    seen = []
+    real = importer._how_to_map
+    monkeypatch.setattr(importer, "_how_to_map",
+                        lambda *args: (seen.extend(args[2]), real(*args))[1])
+    imported(capsys, tmp_path, 2024)
+    assert {(r["label"], r["end"], r["marked"]) for r in seen if r["label"] == "Operating expenses"} == {
+        ("Operating expenses", "2024-12-31", True), ("Operating expenses", "2023-12-31", True)}
