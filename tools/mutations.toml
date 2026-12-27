@@ -41776,3 +41776,683 @@ old = "After a refusal,\n  never change `company.country` to make the report go 
 new = ""
 tests = ["tests/test_skill_pdf.py"]
 note = "the guide lets the country be changed to get a report in"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if lender is None:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part recorded before the lender answer"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if computed is not None and not agree("
+new = "if False and not agree("
+tests = ["tests/test_parts_record.py"]
+note = "a value that is not shares by price is taken"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if other.name.casefold() == name.casefold() or (own and other.own) or same:"
+new = "if other.name.casefold() == name.casefold():"
+tests = ["tests/test_parts_record.py"]
+note = "one stake recorded twice under two names"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if method != \"book\":\n        _check_date("
+new = "if False:\n        _check_date("
+tests = ["tests/test_parts_record.py"]
+note = "a price of another day is taken"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if most is not None and sum(booked, mine) > most * FIT:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part larger than its balance line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return month == end.month and day in (None, end.day) and year in (None, end.year)"
+new = "return month == end.month"
+tests = ["tests/test_parts_record.py"]
+note = "a date of the year before passes as the close"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return filed or company.accounting_standard == \"us-gaap\""
+new = "return filed"
+tests = ["tests/test_parts_record.py"]
+note = "US GAAP accounts from a PDF get the section"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if not taken_away and _only_negative("
+new = "if False and _only_negative("
+tests = ["tests/test_parts_record.py"]
+note = "a figure in parentheses recorded above zero"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_check_definition(definition, quotes, [p.figure for p in figures.values()])"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "the quotation of the figure passes as its definition"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_check_typed_text(option, text)"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "a reason of many lines is stored"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if other.company_id not in own and ("
+new = "if False and ("
+tests = ["tests/test_parts_record.py"]
+note = "the report of another company backs a part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "tagged = financial_ceiling(signs)"
+new = "tagged = __import__(\"valor.stakes\").stakes.financial_line(signs)"
+tests = ["tests/test_parts_record.py"]
+note = "the ceiling of a financial part is the prudent line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/stakes.py"
+old = "return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))\n    if OTHER_FINANCIAL"
+new = "return Decimal(signs[TOTAL_FINANCIAL])\n    if OTHER_FINANCIAL"
+tests = ["tests/test_parts_record.py", "tests/test_holding.py"]
+note = "the ceiling takes a total smaller than the stakes at fair value"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/stakes.py"
+old = "held.append(Decimal(signs[OTHER_FINANCIAL]))"
+new = "pass"
+tests = ["tests/test_parts_record.py", "tests/test_holding.py"]
+note = "the ceiling leaves out the other financial assets"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/stakes.py"
+old = "[max(fvtpl)] if fvtpl"
+new = "[fvtpl[0]] if fvtpl"
+tests = ["tests/test_parts_record.py", "tests/test_holding.py"]
+note = "the ceiling takes the smaller fair value tag"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return line(\"associates_investments\")"
+new = "return None"
+tests = ["tests/test_parts_record.py"]
+note = "an associate has no ceiling"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return Decimal(signs[INVESTMENT_PROPERTY])"
+new = "return None"
+tests = ["tests/test_parts_record.py"]
+note = "a property has no ceiling"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return tagged + sum(map("
+new = "return tagged + 0 * sum(map("
+tests = ["tests/test_parts_record.py"]
+note = "current financial assets hold no financial part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "\"inventories\", \"rou_assets\", \"goodwill\", "
+new = "\"inventories\", \"rou_assets\", "
+tests = ["tests/test_parts_record.py"]
+note = "goodwill can hold an untagged part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "not_holders = (*NOT_A_HOLDER, *((\"ppe_net\",) if held == \"financial\" else ()))"
+new = "not_holders = NOT_A_HOLDER"
+tests = ["tests/test_parts_record.py"]
+note = "plant can hold a financial part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if held != \"consolidated\":"
+new = "if True:"
+tests = ["tests/test_parts_record.py"]
+note = "a subsidiary is measured against a balance line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "for p in in_year if p.held == held and"
+new = "for p in in_year if"
+tests = ["tests/test_parts_record.py"]
+note = "the parts of every way of holding are added in one line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "(amount(\"less\", p.figures[\"less\"]) if \"less\" in p.figures else 0)"
+new = "0"
+tests = ["tests/test_parts_record.py"]
+note = "what was taken off a part in force counts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "amount(\"less\", figures[\"less\"]) if \"less\" in figures else 0"
+new = "0"
+tests = ["tests/test_parts_record.py"]
+note = "what is taken off the new part counts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "FIT = Decimal(\"1.005\")"
+new = "FIT = Decimal(\"1\")"
+tests = ["tests/test_parts_record.py"]
+note = "the rounding of printed figures refuses a part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if (\",\" if role in TYPED else \".\") in part.figure:"
+new = "if role in TYPED and \",\" in part.figure:"
+tests = ["tests/test_parts_record.py"]
+note = "172.812 typed as money is read as a decimal"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if (\",\" if role in TYPED else \".\") in part.figure:"
+new = "if role not in TYPED and \".\" in part.figure:"
+tests = ["tests/test_parts_record.py"]
+note = "3,488 typed as a price is read as thousands"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "(amount(r, other.figures[r]), other.figures[r].page)\n                == (amount(r, figures[r]), figures[r].page)"
+new = "other.figures[r] == figures[r]"
+tests = ["tests/test_parts_record.py"]
+note = "one figure typed two ways is two parts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if Decimal(part.figure.replace(\",\", \"\")) <= 0:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a figure of zero is recorded"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if page is None or page < 1:"
+new = "if page is None:"
+tests = ["tests/test_parts_record.py"]
+note = "page 0 is a page"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_ORDINAL = r\"(?:st|nd|rd|th|er|\\.|º)?\""
+new = "_ORDINAL = r\"(?:\\.|º)?\""
+tests = ["tests/test_parts_record.py"]
+note = "the 1st of December passes as December"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "{_ORDINAL}(?:-|"
+new = "{_ORDINAL}(?:"
+tests = ["tests/test_parts_record.py"]
+note = "a date with hyphens is not read"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_year(m[3] or m[4])"
+new = "_year(m[3])"
+tests = ["tests/test_parts_record.py"]
+note = "31-Dec-24 passes as the close"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "|-(\\d{{4}}|\\d{{2}}))\\b"
+new = "|-(NEVER))\\b"
+tests = ["tests/test_parts_record.py"]
+note = "Dec-24 is no date"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "take(_SHORT, lambda m: _numeric(m[1], m[3], m[4]))"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "31.12.24 is no date"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "(2000 if len(text) == 2 else 0)"
+new = "0"
+tests = ["tests/test_parts_record.py"]
+note = "a two-digit year is read as it is written"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if day <= 12 and month > 12:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "12/31/2025 is refused as another day"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "elif day <= 12 and month <= 12 and day != month:"
+new = "elif False:"
+tests = ["tests/test_parts_record.py"]
+note = "a date that may be two days passes as the close"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return [all(int(y) == end.year for y in m.groups() if y) for m in"
+new = "return [True for m in"
+tests = ["tests/test_parts_record.py"]
+note = "the year-end of another year passes as the close"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "not all(_close_words(text, end))"
+new = "False"
+tests = ["tests/test_parts_record.py"]
+note = "a quotation of another year-end names no other day"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "for role in (\"price\", \"value\") if role in figures"
+new = "for role in (\"price\",) if role in figures"
+tests = ["tests/test_parts_record.py"]
+note = "a printed value of another day is taken"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "(*quotes, definition)"
+new = "quotes"
+tests = ["tests/test_parts_record.py"]
+note = "a value in use told by the definition is taken"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "check_on_page(pdf, on, [passage], BACKS)"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "a passage is not looked for on its page"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "taken_away = role in (\"less\", \"treasury\")"
+new = "taken_away = False"
+tests = ["tests/test_parts_record.py"]
+note = "an amount to take off in parentheses is refused"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "max(MAX_QUOTES, len(figures) + 1)"
+new = "MAX_QUOTES"
+tests = ["tests/test_parts_record.py"]
+note = "a part with many figures runs out of quotations"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if not name or not reason.strip():"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part with no name or reason"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/printed.py"
+old = "\"--name\": 120,"
+new = "\"--name\": 1200,"
+tests = ["tests/test_parts_record.py"]
+note = "a name of any length"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if held not in HELD:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part held in no known way"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if carrying is None:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part with no carrying amount"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if method == \"book\" and {\"value\", \"shares\", \"price\"} & set(figures):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a book part with a value"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if method == \"market\" and \"value\" not in figures and not {\"shares\", \"price\"} <= set(figures):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a market part with no price"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if \"value\" not in figures or definition is None or definition_page is None:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "an appraisal with no definition"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "or (other_class is None) != (other_class_page is None)):"
+new = "or False):"
+tests = ["tests/test_parts_record.py"]
+note = "a passage with no page"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return amount(\"value\", printed)"
+new = "return computed if computed is not None else amount(\"value\", printed)"
+tests = ["tests/test_parts_record.py"]
+note = "the printed value does not win"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "currency = currency or reporting_currency"
+new = "currency = reporting_currency"
+tests = ["tests/test_parts_record.py"]
+note = "--currency is ignored"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if reporting_currency is None or not (currency and len(currency) == 3 and currency.isupper()):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "any text is a currency"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if fiscal_year not in years:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a year that is not stored"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if p.fiscal_year == fiscal_year]"
+new = "]"
+tests = ["tests/test_parts_record.py"]
+note = "a name is taken for every year at once"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if kind.candidate is not None:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "parts of an undecided kind"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if kind.kind != GENERAL:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "parts of a property company"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if lender[\"answer\"] == \"material\":"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a part of a company that consolidates a lender"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if answer == \"material\" and group_parts_for(store, company_id):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "material is taken over parts in force"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "INSERT OR REPLACE INTO group_lender"
+new = "INSERT OR IGNORE INTO group_lender"
+tests = ["tests/test_parts_record.py"]
+note = "a second answer about lenders is dropped"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_check_owner(store, pdf, {company_id, *own_companies})\n    try:\n        check_quotes([quote]"
+new = "try:\n        check_quotes([quote]"
+tests = ["tests/test_parts_record.py"]
+note = "the answer about lenders is read in another company's report"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "any(r.report_id == digest for r in store.pdf_reports(other.company_id))\n                or "
+new = ""
+tests = ["tests/test_parts_record.py"]
+note = "an imported report of another company backs a part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "return filed or company.accounting_standard"
+new = "return company.accounting_standard"
+tests = ["tests/test_parts_record.py"]
+note = "an SEC filer gets the section"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/store.py"
+old = "SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]"
+new = "SCHEMA_V9, SCHEMA_V10]"
+tests = ["tests/test_parts_record.py"]
+note = "no migration for the two tables"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "query += \" AND removed_at IS NULL\""
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "a removed part is still in force"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "AND company_id = ? AND \""
+new = "AND ? IS NOT NULL AND \""
+tests = ["tests/test_parts_record.py"]
+note = "a part is removed by another company"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if cur.rowcount != 1:"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "removing nothing says nothing"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "parts.check_filer(company)\n"
+new = "pass\n"
+tests = ["tests/test_parts_record.py"]
+note = "the command takes an SEC filer"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "kind = realestate.kind_in(company)\n        other = _linked(ctx, company)"
+new = "kind = Kind(\"general\", None, None, {}, None)\n        other = _linked(ctx, company)"
+tests = ["tests/test_parts_record.py"]
+note = "the stored kind does not reach the command"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "signs=detail.get(\"balance_signs\", {}).get(str(args.fiscal_year), {}), own_companies=linked,"
+new = "signs={}, own_companies=linked,"
+tests = ["tests/test_parts_record.py"]
+note = "the balance signs do not reach the command"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "currency = other.currency or currency\n        created"
+new = "pass\n        created"
+tests = ["tests/test_parts_record.py"]
+note = "the currency of the source the analysis reads is lost"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "linked = [other.company_id] if other is not None else []"
+new = "linked = []"
+tests = ["tests/test_parts_record.py"]
+note = "the cross-check's report is another company's"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "args.quote is None or len(args.quote) != 1:"
+new = "args.quote is None:"
+tests = ["tests/test_parts_record.py"]
+note = "a second quotation about lenders is dropped"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):\n                raise CliError(\"usage\", GROUP_PART_USAGE)"
+new = "if False:\n                raise CliError(\"usage\", GROUP_PART_USAGE)"
+tests = ["tests/test_parts_record.py"]
+note = "an id that is no number"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "needed = (args.fiscal_year, args.pdf, args.quote, args.reason)"
+new = "needed = ()"
+tests = ["tests/test_parts_record.py"]
+note = "a record with options missing"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "of_parts[\"may_hold_a_part\"] = lines"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "gaps does not list what may hold a part"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "of_parts[\"group_parts\"] = [p.as_entry() for p in recorded]"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "gaps does not list the parts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "of_parts[\"lender\"] = lender[\"answer\"]"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "gaps does not say the lender answer"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "and not parts.sec_filer(company) "
+new = ""
+tests = ["tests/test_parts_record.py"]
+note = "gaps offers parts to an SEC filer"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "and realestate.kind_in(company).kind == realestate.GENERAL:\n        of_parts"
+new = ":\n        of_parts"
+tests = ["tests/test_parts_record.py"]
+note = "gaps offers parts to a property company"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "**({\"associates_investments\": str(held)} if held else {})"
+new = "**({\"associates_investments\": str(held)})"
+tests = ["tests/test_parts_record.py"]
+note = "gaps names a line of zero"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "**signs.get(str(year), {})}"
+new = "}"
+tests = ["tests/test_parts_record.py"]
+note = "gaps names no tagged line"

@@ -58,6 +58,19 @@ def financial_line(signs: Mapping[str, str]) -> Decimal | None:
     return at_fair_value if held else None
 
 
+def financial_ceiling(signs: Mapping[str, str]) -> Decimal | None:
+    """The most the tagged financial assets leave room for; ``None`` when no tag says. A part is refused
+    only when it surely does not fit, so unlike ``financial_line`` it is generous: the larger of the two
+    fair value tags through profit or loss counts, also the mandatory one, and "other" is added whole."""
+    fvtpl = [Decimal(signs[c]) for c in FVTPL if c in signs]
+    held = ([Decimal(signs[OCI_EQUITY])] if OCI_EQUITY in signs else []) + ([max(fvtpl)] if fvtpl else [])
+    if TOTAL_FINANCIAL in signs:
+        return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
+    if OTHER_FINANCIAL in signs:
+        held.append(Decimal(signs[OTHER_FINANCIAL]))
+    return sum(held, Decimal(0)) if held else None
+
+
 @cache
 def _question_labels() -> dict[tuple[str, str], str]:
     text = resources.files("valor.data").joinpath("not_stakes_pdf.toml").read_text(encoding="utf-8")

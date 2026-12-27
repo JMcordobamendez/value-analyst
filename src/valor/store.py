@@ -279,8 +279,32 @@ SCHEMA_V10 = """
 ALTER TABLE printed_measure ADD COLUMN at_most TEXT;
 """
 
+# The parts of a general company (sum of the parts, B): one row per part and year, plus the owner's own market
+# value (own = 1), and the answer about lenders (A). The columns Task 6 fills are here from the start.
+SCHEMA_V11 = """
+CREATE TABLE IF NOT EXISTS group_part (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, company_id TEXT NOT NULL REFERENCES company(company_id),
+    fiscal_year INTEGER NOT NULL, name TEXT NOT NULL, own INTEGER NOT NULL DEFAULT 0,
+    method TEXT NOT NULL CHECK (method IN ('market','appraised','stated','book')),
+    held TEXT CHECK (held IN ('consolidated','associate','financial','property')),
+    value TEXT, currency TEXT NOT NULL, figures TEXT NOT NULL, quotes TEXT NOT NULL,
+    definition TEXT, definition_page INTEGER, other_class TEXT, other_class_page INTEGER,
+    from_company TEXT REFERENCES company(company_id), created_by_group TEXT, created_by_group_page INTEGER,
+    settled_by TEXT, adjusted_name TEXT, pdf_sha256 TEXT NOT NULL, pdf_path TEXT NOT NULL,
+    reason TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS group_part_active ON group_part (company_id, fiscal_year, name)
+    WHERE removed_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS group_part_own ON group_part (company_id, fiscal_year)
+    WHERE own = 1 AND removed_at IS NULL;
+CREATE TABLE IF NOT EXISTS group_lender (
+    company_id TEXT PRIMARY KEY REFERENCES company(company_id),
+    answer TEXT NOT NULL CHECK (answer IN ('none','material','unknown')),
+    quote TEXT NOT NULL, page INTEGER NOT NULL, pdf_sha256 TEXT NOT NULL, pdf_path TEXT NOT NULL,
+    created_at TEXT NOT NULL);
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
 
 
 def _code(value: str | None) -> str | None:

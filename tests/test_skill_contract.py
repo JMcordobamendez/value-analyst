@@ -434,9 +434,10 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # ``share-count`` needs a PDF page and a count that cross-checks: test_share_count_cli runs it;
     # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it;
     # ``printed-measure`` needs a PDF page and a property company: test_printed_cli runs it
+    # ``group-part`` needs a PDF page: test_parts_record runs it
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-text", "pdf-rasterise", "pdf-import",
                 "pdf-recheck",
-                "share-count", "own-cash", "printed-measure"}
+                "share-count", "own-cash", "printed-measure", "group-part"}
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name

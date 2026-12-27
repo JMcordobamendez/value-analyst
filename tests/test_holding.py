@@ -173,6 +173,25 @@ def test_the_financial_line_counts_nothing_twice(signs, held):
     assert stakes.financial_line(signs) == held
 
 
+# the ceiling of a part refuses only what surely does not fit, so it is generous where the line is prudent
+@pytest.mark.parametrize(("signs", "most"), [
+    ({"ifrs-full:NoncurrentFinancialAssets": "220", OCI: "172", FVTPL: "10"}, Decimal(220)),
+    # the mandatory tag counts: the line leaves it out
+    ({"ifrs-full:NoncurrentFinancialAssets": "100", MANDATORY: "300"}, Decimal(300)),
+    ({"ifrs-full:NoncurrentFinancialAssets": "100", OCI: "172", MANDATORY: "8"}, Decimal(180)),
+    # without the total, the whole of "other" is added, also when it is the larger
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "87400000", OCI: "5000000"}, Decimal(92400000)),
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "172", OCI: "172"}, Decimal(344)),
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "5"}, Decimal(5)),
+    ({OCI: "172", FVTPL: "10", MANDATORY: "8"}, Decimal(182)),
+    ({FVTPL: "10", MANDATORY: "25"}, Decimal(25)),
+    ({MANDATORY: "8"}, Decimal(8)),
+    ({"ifrs-full:InvestmentProperty": "49"}, None),
+    ({}, None)])
+def test_the_financial_ceiling_is_the_most_the_tags_leave_room_for(signs, most):
+    assert stakes.financial_ceiling(signs) == most
+
+
 @pytest.mark.parametrize(("args", "code"), [
     (("holding", None, "it holds listed stakes"), "kind_not_ready"),
     (("holding", "developer", "r"), "kind_refused"),

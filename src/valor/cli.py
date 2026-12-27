@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__, discontinued, realestate
+from valor import __version__, discontinued, parts, realestate
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -905,6 +905,21 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     unread.sort(key=lambda u: u["period_end"])
     printed = [m.as_entry() | {"removed_at": m.removed_at} for m in printed_measures_for(
         ctx.store, company.company_id, include_removed=True)]
+    signs = (company.detail or {}).get("balance_signs", {})
+    of_parts: dict[str, Any] = {}
+    latest = latest_year(_facts(ctx, company))
+    lines = {}
+    if latest is not None:
+        grid = Grid(_facts(ctx, company))
+        year = latest[0]  # ``(fiscal year, period end)``
+        held = grid.v("associates_investments", year).value
+        lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
+    if lines and not parts.sec_filer(company) and realestate.kind_in(company).kind == realestate.GENERAL:
+        of_parts["may_hold_a_part"] = lines
+    if recorded := parts.group_parts_for(ctx.store, company.company_id):
+        of_parts["group_parts"] = [p.as_entry() for p in recorded]
+    if lender := parts.lender_for(ctx.store, company.company_id):
+        of_parts["lender"] = lender["answer"]
     _emit({
         "company": company.name,
         "unavailable_or_disputed": problems,
@@ -935,6 +950,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "own_cash": [c.as_entry() | {"removed_at": c.removed_at} for c in own_cash_for(
             ctx.store, company.company_id, include_removed=True)],
         **({"printed_measures": printed} if printed else {}),
+        **of_parts,
         "source": _source_of(company).value,
         "cross_check": (company.detail or {}).get("sources"),
         # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
@@ -1210,6 +1226,62 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor printed-measure {name} remove {created.id}`"})
+
+
+GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-year <Y> '
+                    '--method market|appraised|stated|book --held consolidated|associate|financial|property '
+                    '[--value <N>] [--shares <N> --price <N>] [--share <N>] --carrying <N> [--less <N>] '
+                    '--page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" [...] '
+                    '--reason "<text>" [--definition "<text>" --definition-page <N>] '
+                    '[--other-class "<text>" --other-class-page <N>]; '
+                    'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
+                    '--quote "<text>"; or: valor group-part <company> remove <id>')
+GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
+                      "scale", "page", "currency", "definition", "definition_page", "other_class",
+                      "other_class_page")
+
+
+def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record a part of the sum of the parts, the answer about lenders, or remove a part."""
+    rest = args.rest
+    given = {name: getattr(args, name) for name in GROUP_PART_OPTIONS}
+    try:
+        company = _resolve_stored(ctx, rest[0])
+        if len(rest) == 3 and rest[1] == "remove":
+            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", GROUP_PART_USAGE)
+            removed = parts.remove_group_part(ctx.store, company.company_id, int(rest[2]))
+            _emit({**removed.as_entry(), "removed_at": removed.removed_at})
+            return
+        parts.check_filer(company)
+        kind = realestate.kind_in(company)
+        other = _linked(ctx, company)
+        linked = [other.company_id] if other is not None else []
+        if len(rest) == 3 and rest[1] == "lender":
+            if args.pdf is None or args.page is None or args.quote is None or len(args.quote) != 1:
+                raise CliError("usage", GROUP_PART_USAGE)
+            _emit(parts.set_lender(ctx.store, company_id=company.company_id, answer=rest[2],
+                                   pdf=Path(args.pdf), page=args.page, quote=args.quote[0], kind=kind,
+                                   own_companies=linked))
+            return
+        needed = (args.fiscal_year, args.pdf, args.quote, args.reason)
+        if len(rest) != 1 or any(v is None for v in needed):
+            raise CliError("usage", GROUP_PART_USAGE)
+        detail = company.detail or {}
+        currency = company.currency
+        if other is not None and detail["sources"]["primary"] != _source_of(company).value:
+            currency = other.currency or currency
+        created = parts.add_group_part(
+            ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
+            quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=currency,
+            grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
+            signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
+            **given)
+    except parts.PartError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    name = company.ticker or company.company_id
+    _emit({**created.as_entry(), "next": "recorded; `valor report-tables` uses it; undo with "
+                                         f"`valor group-part {name} remove {created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -2473,6 +2545,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
     s.set_defaults(func=cmd_printed_measure)
+    s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
+    s.add_argument("rest", nargs="+",
+                   help="<company> | <company> lender none|material|unknown | <company> remove <id>")
+    for option in ("--name", "--method", "--held", "--value", "--shares", "--price", "--share", "--carrying",
+                   "--less", "--scale", "--definition", "--other-class", "--reason", "--pdf"):
+        s.add_argument(option)
+    s.add_argument("--currency", help="of --value and --price, when not that of the accounts; --carrying, "
+                                      "--less and --adjusted are always in the reporting currency")
+    for option in ("--fiscal-year", "--page", "--definition-page", "--other-class-page"):
+        s.add_argument(option, type=int)
+    s.add_argument("--quote", action="append")
+    s.set_defaults(func=cmd_group_part)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")

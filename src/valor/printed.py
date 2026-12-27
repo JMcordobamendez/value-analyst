@@ -205,7 +205,8 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
 
 # The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
 MIN_DEFINITION_WORDS = 5
-MAX_TYPED = {"--reason": 1000, "--appraiser": 120, "--definition": 1000}
+MAX_TYPED = {"--reason": 1000, "--appraiser": 120, "--definition": 1000, "--name": 120,
+             "--adjusted-name": 120}
 TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
               "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
               "share_count_document_conflict": "printed_measure_document_conflict",
