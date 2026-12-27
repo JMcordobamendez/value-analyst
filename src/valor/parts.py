@@ -800,6 +800,18 @@ def line_figure(grid: Grid, signs: Mapping[str, str], year: int, line: str) -> D
     return _line_ceiling(grid, signs, year, line)
 
 
+def crowded(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None, carried: Decimal,
+            theirs: Sequence[tuple[str, Grid, Mapping[str, str]]]) -> list[str]:
+    """The subsidiaries with whose own lines counted the ``carried`` of the parts held that way would not fit
+    in that line of the group (``_check_fits`` lets it pass outside the equity method)."""
+    most, lines = _ceiling_in(grid, signs, year, held, line or "unknown")
+    inside = [(name, sum((line_figure(sub, sub_signs, year, one) or 0 for one in lines), Decimal(0)))
+              for name, sub, sub_signs in theirs]
+    if most is None or carried + sum(found for _, found in inside) <= most * FIT:
+        return []
+    return [name for name, found in inside if found]
+
+
 def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
             line_of_balance: str = "unknown") -> Decimal | None:
     """What the balance sheet can hold of parts ``held`` that way: in the line they are said to be in, or in
@@ -988,8 +1000,10 @@ def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line
                 theirs: Sequence[Sub] = ()) -> None:
     """The parts held one way fit in the line each is said to be in, and all of them in the lines that could
     hold them: whatever the order they are recorded in. ``theirs``: the consolidated subsidiaries with a value
-    of their own; what they hold in a line, whole, leaves less of it for a part. With ``figures`` as ``None``,
-    the check is of the parts already recorded alone."""
+    of their own. What they hold by the equity method, whole, leaves less of that line for a part; in the
+    financial assets and the property it does not, since what a company of the group holds there may be of
+    another one of it (a loan), which goes away consolidating: there the block says so (``crowded``). With
+    ``figures`` as ``None``, the check is of the parts already recorded alone."""
     others = [(p.line, _booked(p.figures)) for p in in_year if p.held == held and "carrying" in p.figures]
     new = [] if figures is None else [_booked(figures)]
     every = [*new, *(booked for _, booked in others)]
@@ -1001,8 +1015,9 @@ def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line
                                               "the balance sheet holds {}"))
     for where, carried, said in checks:
         most, lines = _ceiling_in(grid, signs, year, held, where)
-        inside = sum((line_figure(sub.grid, sub.signs, year, one) or 0
-                      for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
+        inside = Decimal(0) if held != "associate" else sum(
+            (line_figure(sub.grid, sub.signs, year, one) or 0
+             for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
         if most is not None and carried + inside > most * FIT:
             raise PartError("group_part_too_large", said.format(carried, most) + (
                 f", {inside} of it in the accounts of the subsidiaries of --from, which are consolidated in "

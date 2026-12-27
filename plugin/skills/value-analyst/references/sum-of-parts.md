@@ -150,8 +150,10 @@ How it is held:
 - `--held associate`, `--held financial` or `--held property`: `--carrying <N>`, what the balance sheet has
   for it. `--less <N>` takes a printed amount off that.
 - What a `--from` subsidiary holds is the group's only through it: its value holds it already, so record no
-  part of its own. The engine takes what the subsidiary has in each balance line off what the group has
-  there, and refuses a part that does not fit in the rest (`group_part_too_large`). Where the subsidiary's
+  part of its own. By the equity method, the engine takes what the subsidiary has off what the group has, and
+  refuses a part that does not fit in the rest (`group_part_too_large`). In the financial assets and the
+  property it does not refuse, since what the subsidiary has there may be with another company of the group
+  (a loan to the parent): a closing line says that the part could be the subsidiary's. Check it. Where the subsidiary's
   accounts give no figure for that line, the part is accepted and a closing line says that it could be the
   subsidiary's: check it in the subsidiary's report.
 - With `--held financial`, also `--line noncurrent|liquid|current|unknown`: the line of the balance sheet

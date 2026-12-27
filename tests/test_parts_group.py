@@ -376,3 +376,53 @@ def test_it_is_not_said_where_it_changes_little(case):
 
 def test_nor_of_a_subsidiary_the_group_created():
     assert block_of([OWN, FILIAL], sub=sub_grid(goodwill=100))["own_goodwill"] == []
+
+
+# ---- re-review: a loan inside the group is no reason to refuse a part ---------------------------
+
+LOAN = {"ifrs-full:NoncurrentFinancialAssets": "80000"}  # the subsidiary lends to its parent
+OWN_STAKE = {"ifrs-full:NoncurrentFinancialAssets": "80000"}  # the parent's: the loan goes consolidating
+ITS_STAKE = [("Own stake value at the year end of 31 December 2025", "90,000"),
+             ("Own stake carrying amount", "80,000")]
+
+
+def lending_sub():
+    return subsidiary(signs=LOAN, associates_investments=None)
+
+
+def add_own_stake(store, tmp_path, held="financial", line="noncurrent", **more):
+    pdf = make_pdf(tmp_path / "stake.pdf", [page("Stake", (NONE_LENDS, None), *ITS_STAKE)])
+    return add(store, pdf, name="Participada", held=held, line=line, method="market", value="90,000",
+               carrying="80,000", scale="units", signs=OWN_STAKE,
+               group=group_grid(investment_property=None, associates_investments=None),
+               quotes=[" ".join(row) for row in ITS_STAKE], **more)
+
+
+def test_a_loan_of_the_subsidiary_to_its_parent_does_not_refuse_a_stake(store, pdf, tmp_path):
+    add_sub(store, pdf, sub=lending_sub())
+    add_own_stake(store, tmp_path, taken={"lei:SUB": lending_sub()})  # refused: group_part_too_large
+
+
+def test_nor_in_the_other_order_of_recording(store, pdf, tmp_path):
+    add_own_stake(store, tmp_path)
+    add_sub(store, pdf, sub=lending_sub(), signs=OWN_STAKE,
+            group=group_grid(investment_property=None, associates_investments=None))
+
+
+def test_what_does_not_fit_in_the_group_line_alone_is_still_refused(store, tmp_path):
+    with pytest.raises(parts.PartError) as caught:
+        pdf = make_pdf(tmp_path / "stake.pdf", [page("Stake", (NONE_LENDS, None), *ITS_STAKE)])
+        add(store, pdf, name="Participada", held="financial", line="noncurrent", method="market",
+            value="90,000", carrying="80,000", scale="units",
+            signs={"ifrs-full:NoncurrentFinancialAssets": "70000"},
+            quotes=[" ".join(row) for row in ITS_STAKE])
+    assert caught.value.code == "group_part_too_large"
+
+
+def test_a_part_that_only_fits_with_the_subsidiary_counted_gets_a_closing_line():
+    stake = part("Participada", 90000, held="financial", carrying=80000, ident=3, line="noncurrent")
+    block = block_of([OWN, FILIAL, stake], signs=OWN_STAKE, sub_signs=LOAN)
+    assert block["crowded"] == [{"part": "Participada", "of": ["Filial"]}]
+    silent = block_of([OWN, FILIAL, stake], signs={"ifrs-full:NoncurrentFinancialAssets": "300000"},
+                      sub_signs=LOAN)
+    assert silent["crowded"] == []

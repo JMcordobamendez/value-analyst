@@ -30,7 +30,7 @@ from valor.metrics.blocks import (
 )
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
 from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
-from valor.parts import FIT, line_figure
+from valor.parts import FIT, crowded, line_figure
 from valor.stakes import INVESTMENT_PROPERTY, TOTAL_FINANCIAL, financial_line
 
 VALUED = ("market", "appraised", "stated")
@@ -306,6 +306,24 @@ def _maybe_theirs(valued: Sequence[Mapping[str, Any]], theirs: Sequence[tuple[st
     return found
 
 
+def _crowded(g: Grid, y: int, year: Sequence[Mapping[str, Any]], valued: Sequence[Mapping[str, Any]],
+             signs: Mapping[str, str], theirs: Sequence[tuple[str, Grid, Mapping]]) -> list[dict]:
+    """The stakes and properties that fit in their line of the group only if what the subsidiaries hold there
+    is not counted: they may be theirs, or theirs may be between companies of the group."""
+    found = []
+    for entry in valued:
+        if entry["held"] not in ("financial", "property"):
+            continue
+        for where in dict.fromkeys((entry["line"] or "unknown", "unknown")):
+            carried = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
+                           for e in year if e["held"] == entry["held"] and "carrying" in e["amounts"]
+                           and where in ("unknown", e["line"])), ZERO)
+            if of := crowded(g, signs, y, entry["held"], where, carried, theirs):
+                found.append({"part": entry["name"], "of": of})
+                break
+    return found
+
+
 def _own_goodwill(valued: Sequence[Mapping[str, Any]], books: Sequence[Val], subs: Mapping[str, Grid], y: int,
                   total: Val) -> list[dict]:
     """The subsidiaries whose book value takes off, whole, a goodwill of their own that a share of less than
@@ -471,6 +489,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "outside": [e["name"] for e in consolidated],
             "left": _left(g, y, valued, signs, theirs),
             "maybe_theirs": _maybe_theirs(valued, theirs, y),
+            "crowded": _crowded(g, y, year, valued, signs, theirs),
             "own_goodwill": _own_goodwill(valued, books, subs, y, total),
             # neither a line of financial assets nor one of investment property: nothing to name them by
             "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,

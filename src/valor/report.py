@@ -1088,6 +1088,11 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         are = "puede ser" if len(names) == 1 else "pueden ser"
         lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: las cuentas de {of} no dicen "
                      "cuánto tiene en esa línea del balance.")
+    for of, names in _by_subsidiaries(block.get("crowded", ())):
+        are = "puede ser" if len(names) == 1 else "pueden ser"
+        lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: con lo que {of} tiene en esa "
+                     f"línea del balance no cabe en la del grupo. Si lo de {of} es con otra empresa del "
+                     "grupo, como un préstamo a la matriz, no se cuenta dos veces.")
     if block["unnamed"]:
         lines.append(UNNAMED_LINES)
     if block["other_class_share"]:
