@@ -125,6 +125,11 @@ not so, keep the meaning and say it in the task's report.
    a developer. It is the proof that no other company changes a byte: it must stay green in every task.
 10. The store ends at `SCHEMA_V13`. If not, `SCHEMA_V14` of Task 7 takes the next free number.
 
+**Added after the reviews, and written on the branches, not in this plan.** `claude/banks-task-3` (catalogue:
+`credit_provisions` and `coverage_printed` ask `--base`) and `claude/banks-task-4` (block: base and rules of
+each year with a note when they change, the published CET1 ratio with a note when an amount is missing, whose
+the coverage is, `held_for_sale` out if no table reads it). The later tasks take what those branches end with.
+
 ## Before the first task
 
 - [ ] The base plan is merged into `main`; this branch starts from that `main` (or merges it).
@@ -4503,27 +4508,47 @@ git commit -m "feat: register-print, a register's tagged page printed to a PDF"
 A printed page is ours, not the company's; an individual report of the parent also prints group figures; a
 Pillar 3 is republished. Each is a mark of the document's hash, and every figure read in it says so.
 
+**Where to start.** On the commit of Task 6.
+
+**Decided here.**
+
+- **A printed page keeps its address with its mark** (finding 6 of the plan's review). `printed-measure`
+  without `--url` takes it as the address of the document. The first address given for a hash stays.
+- **A record remembers the page of its group passage** (`group_page`). Without it there is no telling, once a
+  document is marked, whether a record was made with the passage or before the mark.
+- **Marking a document as the parent's revises what was recorded from it** (review, minor): a record that says
+  `perimeter = group`, has no group passage and comes from a marked document is a gap,
+  `record_of_parent_document`, and `pdf-mark` answers with those records (`to_record_again`). The rule is in
+  `metrics.blocks.unqualified`, so every reader of a record has it.
+- **The schema takes the next free version** (`SCHEMA_V14` here: the table of marks and the new column). If
+  another plan has taken 14 by then, take 15 and keep the text.
+
 **Files:**
 - Modify: `plugin/skills/value-analyst/contract.toml`
 - Modify: `src/valor/cli.py`
 - Create: `src/valor/docmarks.py`
+- Modify: `src/valor/metrics/blocks.py`
 - Modify: `src/valor/printed.py`
+- Modify: `src/valor/reasons.py`
 - Modify: `src/valor/report.py`
 - Modify: `src/valor/store.py`
 - Test (modify): `tests/test_bank_cli.py`
 - Test (create): `tests/test_bank_marks.py`
+- Test (modify): `tests/test_parts_record.py`
 - Test (modify): `tests/test_skill_contract.py`
 - Test (modify): `tests/test_store.py`
 - Modify: `tools/mutations.toml` (rows `bank-7`)
 
 **Interfaces:**
-- Consumes: `add_printed_measure`, `pdf.register.MARK`, `pagequotes.check_quotes` / `check_on_page`,
-  `store.transaction`.
-- Produces: `SCHEMA_V14` (`document_mark`); `docmarks.add_mark(store, digest, mark)`, `marks_of(store, digest)
-  -> tuple[str, ...]`, `printed_from_register(pdf) -> bool`, `REGISTER_PAGE`, `PARENT_ONLY`, `REPLACED`,
-  `MARKS_ES`; `PrintedMeasure.marks`; `add_printed_measure(..., group_quote=None, group_page=None)`; error
-  `printed_measure_no_group_passage`; `report.document_notes(entry)`; `valor pdf-mark <pdf> parent|replaced`;
-  `--accounts parent` of `pdf-fetch` and `register-print`.
+- Consumes: `add_printed_measure`, `pdf.register.MARK`, `cmd_register_print`, `pagequote`'s checks,
+  `store.transaction`, `metrics.blocks.unqualified`.
+- Produces: the table `document_mark (pdf_sha256, mark, address, created_at)` and the column
+  `printed_measure.group_page`; `docmarks.add_mark(store, digest, mark, address=None)`, `marks_of`,
+  `address_of`, `unproven(store, digest) -> list[dict]`, `printed_from_register(pdf)`, `REGISTER_PAGE`,
+  `PARENT_ONLY`, `REPLACED`, `MARKS_ES`; `PrintedMeasure.marks`, `.group_page`;
+  `add_printed_measure(..., group_quote=None, group_page=None)`; `report.document_notes(entry)`;
+  `valor pdf-mark <pdf> parent|replaced`; `--accounts parent` of `pdf-fetch` and `register-print`; errors
+  `printed_measure_no_group_passage`; gap `record_of_parent_document`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -4543,8 +4568,11 @@ import pytest
 from pdf_support import Page, make_pdf
 
 from valor import docmarks, printed, report
+from valor.calc import Grid
+from valor.metrics import blocks
 from valor.model import Fact, Source, Status
 from valor.pdf import register
+from valor.realestate import Kind
 from valor.store import Company, Store
 
 LEI = "lei:959800TEST0000000000"
@@ -4613,61 +4641,100 @@ def test_a_pdf_we_printed_marks_its_figures(store, pdf, tmp_path):
 def test_the_marks_are_printed_under_the_figure():
     notes = report.document_notes({"marks": ["register_page", "replaced"]})
     assert notes == ["impreso por nosotros de la página etiquetada", "versión anterior a la corregida"]
+
+
+def figure(store):
+    entries = {2025: {"gross_income": printed.printed_measures_for(store, LEI)[0].as_entry()}}
+    bank = Kind(kind="bank", also=None, candidate=None, evidence={}, set_by_hand=None)
+    g = Grid(facts(), kind=bank, printed=entries)
+    return blocks.recorded(g, "gross_income", 2025, "not_recorded")
+
+
+def test_a_group_figure_recorded_before_the_parents_mark_is_not_used(store, pdf):
+    created = add(store, pdf)
+    assert figure(store).value == Decimal("2237092000")
+    digest = printed.sha256_file(pdf)
+    docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    got = figure(store)
+    assert (got.value, got.reason) == (None, "record_of_parent_document"), got
+    assert [r["id"] for r in docmarks.unproven(store, digest)] == [created.id]
+    printed.remove_printed_measure(store, LEI, created.id)
+    assert docmarks.unproven(store, digest) == []
+    again = add(store, pdf, group_quote=GROUP, group_page=1)
+    assert figure(store).value == Decimal("2237092000") and again.group_page == 1
+    assert docmarks.unproven(store, digest) == []
+
+
+def test_the_address_of_a_printed_page_is_that_of_what_is_recorded_from_it(store, pdf, tmp_path):
+    digest = printed.sha256_file(pdf)
+    docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, "https://register.example/doc?e=1")
+    docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, "https://register.example/other")
+    add(store, pdf, folder=tmp_path / "docs")
+    assert [d.detail["url"] for d in store.documents(LEI)] == ["https://register.example/doc?e=1"]
 ```
 
 Modify `tests/test_bank_cli.py`:
 
 ```diff
-@@ -1,16 +1,28 @@
+@@ -1,4 +1,5 @@
 -"""The banks' doors on the command line: the check of a candidate and the printing of a register's page."""
 +"""The banks' doors on the command line: the check of a candidate, the printing of a register's page and the
 +marks of a document."""
  
  from __future__ import annotations
  
- from pathlib import Path
- 
-+import pytest
- from esef_support import LEI
- from test_bank_register import BLOCK, xhtml
+@@ -10,9 +11,11 @@ from test_bank_register import ADDRESS, NAME, PRINTED, TAX_ID, said
  from test_kind_cli import run
  from test_realestate import property_company
  
 -from valor import kinds
 +from valor import docmarks, kinds
 +from valor.pdf import fetch as pdf_fetch
+ from valor.pdf import register
  from valor.runfile import sha256_file
 +from valor.store import Store
+ 
+ WHOSE = ("--name", NAME, "--tax-id", TAX_ID, "--close", "2025-12-31")
+ 
+@@ -27,6 +30,18 @@ def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeyp
+     assert "dos ejercicios de cuentas" in out["message"], out  # the check ran: one year of accounts
+ 
+ 
++def stored(root, call, digest):
++    store = Store(root / "valor.sqlite")
++    try:
++        return call(store, digest)
++    finally:
++        store.close()
 +
 +
 +def marks(root, digest):
-+    store = Store(root / "valor.sqlite")
-+    try:
-+        return docmarks.marks_of(store, digest)
-+    finally:
-+        store.close()
- 
- 
- def page_file(tmp_path):
-@@ -48,3 +60,34 @@ def test_a_page_that_is_not_a_register_page_is_refused_with_its_code(capsys, tmp
- def test_without_a_file_nothing_is_downloaded_offline(capsys, tmp_path):
-     code, out = run(capsys, tmp_path, "register-print", "https://register.example/doc?e=1")
++    return stored(root, docmarks.marks_of, digest)
++
++
+ def register_print(capsys, tmp_path, *options, raw=None):
+     path = tmp_path / "saved.xhtml"
+     path.write_bytes(said(*PRINTED) if raw is None else raw)
+@@ -54,3 +69,35 @@ def test_without_a_file_nothing_is_downloaded_offline(capsys, tmp_path, monkeypa
+     monkeypatch.setattr(register.fetch, "download", lambda *args, **kwargs: pytest.fail("downloaded"))
+     code, out = run(capsys, tmp_path, "register-print", ADDRESS, *WHOSE)
      assert code == 1 and out["error"] == "register_offline", out
 +
 +
-+def test_a_printed_page_of_the_parents_accounts_is_marked(capsys, tmp_path):
-+    code, out = run(capsys, tmp_path, "register-print", "https://register.example/doc?e=1",
-+                    "--file", str(page_file(tmp_path)), "--accounts", "parent")
-+    assert code == 0, out
-+    assert marks(tmp_path, out["sha256"]) == (docmarks.PARENT_ONLY,)
++def test_a_printed_page_keeps_its_address_and_says_whose_accounts_it_holds(capsys, tmp_path):
++    code, out = register_print(capsys, tmp_path, *WHOSE)
++    assert code == 0 and marks(tmp_path, out["sha256"]) == (docmarks.REGISTER_PAGE,), out
++    assert stored(tmp_path, docmarks.address_of, out["sha256"]) == ADDRESS
++    code, out = register_print(capsys, tmp_path, *WHOSE, "--accounts", "parent")
++    assert code == 0 and docmarks.PARENT_ONLY in marks(tmp_path, out["sha256"]), out
 +
 +
 +def test_a_pdf_is_marked_as_the_parents_or_as_replaced(capsys, tmp_path):
 +    pdf = tmp_path / "a.pdf"
 +    pdf.write_bytes(b"%PDF-1.4 invented")
-+    for said, mark in (("parent", docmarks.PARENT_ONLY), ("replaced", docmarks.REPLACED)):
-+        code, out = run(capsys, tmp_path, "pdf-mark", str(pdf), said)
-+        assert code == 0 and out["mark"] == mark, out
++    for said_of_it, mark in (("parent", docmarks.PARENT_ONLY), ("replaced", docmarks.REPLACED)):
++        code, out = run(capsys, tmp_path, "pdf-mark", str(pdf), said_of_it)
++        assert code == 0 and (out["mark"], out["to_record_again"]) == (mark, []), out
 +    assert marks(tmp_path, sha256_file(pdf)) == (docmarks.PARENT_ONLY, docmarks.REPLACED)
 +
 +
@@ -4698,6 +4765,29 @@ Modify `tests/test_store.py`:
      assert set(after_rows) - set(before_rows) == added  # the only additions
      assert after_rows["share_count"] == []
      assert sorted(f.line_item for f in new.facts("sec:0000320193")) == ["net_income", "revenue"]
+```
+
+Modify `tests/test_parts_record.py`:
+
+```diff
+@@ -339,14 +339,14 @@ def test_a_database_at_schema_10_gets_the_two_tables_and_loses_nothing(tmp_path,
+     assert new.schema_version == len(store_module.MIGRATIONS)
+     after_rows, after_sql = _dump(new.conn)
+     assert rows["company"] and rows["fact"] and rows["printed_measure"]
+-    # V12 adds printed_measure.qualifiers, NULL on what was there; V13 the name of a perimeter
++    # V12 adds printed_measure.qualifiers, V14 group_page, NULL on what was there
+     redefined = {"printed_measure", "basis_reading", "basis_reading_event"}
+-    assert after_rows["printed_measure"] == [(*r, None) for r in rows["printed_measure"]]
++    assert after_rows["printed_measure"] == [(*r, None, None) for r in rows["printed_measure"]]
+     assert {n: r for n, r in after_rows.items() if n in rows and n not in redefined} == {
+         n: r for n, r in rows.items() if n not in redefined}
+     assert {n: s for n, s in after_sql.items() if n in sql and n not in redefined} == {
+         n: s for n, s in sql.items() if n not in redefined}
+-    assert set(after_rows) - set(rows) == {"group_lender", "group_part"}
++    assert set(after_rows) - set(rows) == {"group_lender", "group_part", "document_mark"}
+     assert after_rows["group_part"] == [] and after_rows["group_lender"] == []
+     new.close()
+ 
 ```
 
 Modify `tests/test_skill_contract.py`:
@@ -4734,7 +4824,6 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from valor.pdf.register import MARK
 from valor.store import Store
 
 REGISTER_PAGE = "register_page"
@@ -4745,10 +4834,28 @@ MARKS_ES = {REGISTER_PAGE: "impreso por nosotros de la página etiquetada",
             REPLACED: "versión anterior a la corregida"}
 
 
-def add_mark(store: Store, digest: str, mark: str) -> None:
+def add_mark(store: Store, digest: str, mark: str, address: str | None = None) -> None:
     with store.transaction() as db:
-        db.execute("INSERT OR IGNORE INTO document_mark (pdf_sha256, mark, created_at) VALUES (?, ?, ?)",
-                   (digest, mark, datetime.now().isoformat(timespec="seconds")))
+        db.execute("INSERT INTO document_mark (pdf_sha256, mark, address, created_at) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT (pdf_sha256, mark) DO UPDATE SET "
+                   "address = COALESCE(address, excluded.address)",
+                   (digest, mark, address, datetime.now().isoformat(timespec="seconds")))
+
+
+def address_of(store: Store, digest: str) -> str | None:
+    """Where the register gives the page a PDF of ours was printed from."""
+    row = store.conn.execute("SELECT address FROM document_mark WHERE pdf_sha256 = ? AND mark = ?",
+                             (digest, REGISTER_PAGE)).fetchone()
+    return None if row is None else row[0]
+
+
+def unproven(store: Store, digest: str) -> list[dict[str, object]]:
+    """The records in force, read in this document, that claim to be the group's with no passage saying so."""
+    rows = store.conn.execute(
+        "SELECT id, company_id, measure, fiscal_year FROM printed_measure WHERE pdf_sha256 = ? "
+        "AND removed_at IS NULL AND group_page IS NULL AND json_extract(qualifiers, '$.perimeter') = 'group' "
+        "ORDER BY id", (digest,))
+    return [dict(row) for row in rows]
 
 
 def marks_of(store: Store, digest: str) -> tuple[str, ...]:
@@ -4761,6 +4868,8 @@ def printed_from_register(pdf: Path) -> bool:
     """Whether ``register-print`` made this PDF: it says so in its keywords."""
     import pymupdf  # a second to load: only a PDF needs it
 
+    from valor.pdf.register import MARK
+
     with pymupdf.open(pdf) as doc:
         return MARK in ((doc.metadata or {}).get("keywords") or "")
 ```
@@ -4768,7 +4877,7 @@ def printed_from_register(pdf: Path) -> bool:
 Modify `src/valor/store.py`:
 
 ```diff
-@@ -318,9 +318,18 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
+@@ -319,8 +319,20 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
      WHERE removed_at IS NULL;
  """
  
@@ -4777,20 +4886,22 @@ Modify `src/valor/store.py`:
 +CREATE TABLE document_mark (
 +    pdf_sha256 TEXT NOT NULL,
 +    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
++    address TEXT,  -- of a page we printed: where the register gives it
 +    created_at TEXT NOT NULL,
 +    PRIMARY KEY (pdf_sha256, mark));
++ALTER TABLE printed_measure ADD COLUMN group_page INTEGER;
 +"""
 +
  MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                          SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
--                         SCHEMA_V12, SCHEMA_V13]
+-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
++                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
 +                         SCHEMA_V12, SCHEMA_V13, SCHEMA_V14]
  
  
  def _code(value: str | None) -> str | None:
 ```
 
-- [ ] **Step 4: The record, the report and the commands**
+- [ ] **Step 4: The record and what reads it**
 
 Modify `src/valor/printed.py`:
 
@@ -4801,28 +4912,30 @@ Modify `src/valor/printed.py`:
  
 -from valor import banktags
 +from valor import banktags, docmarks
+ from valor.breaks import crossed_by
  from valor.calc import Grid
  from valor.calc import signed as signed  # its callers import it from here
- from valor.documents import normalise_for_match
-@@ -247,6 +247,7 @@ class PrintedMeasure:
+@@ -272,6 +272,8 @@ class PrintedMeasure:
      removed_at: str | None = None
      at_most: Decimal | None = None  # in units of the currency; the value is then 0
      qualifiers: dict[str, str] | None = None
 +    marks: tuple[str, ...] = ()  # of its document (``docmarks``), read with the record
++    group_page: int | None = None  # of the passage that says a figure in a parent's document is the group's
  
      @property
      def active(self) -> bool:
-@@ -264,7 +265,8 @@ class PrintedMeasure:
+@@ -289,7 +291,9 @@ class PrintedMeasure:
                  "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                  "pdf_path": self.pdf_path, "reason": self.reason,
                  **({} if self.at_most is None else {"at_most": format(self.at_most, "f")}),
 -                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
 +                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {}),
-+                **({"marks": list(self.marks)} if self.marks else {})}
++                **({"marks": list(self.marks)} if self.marks else {}),
++                **({} if self.group_page is None else {"group_page": self.group_page})}
  
  
  def _figure_amounts(entry: Mapping[str, Any]) -> list[tuple[str | None, Decimal, Decimal]]:
-@@ -560,7 +562,8 @@ def add_printed_measure(
+@@ -676,7 +680,8 @@ def add_printed_measure(
          negative: bool | None = None, report: dict[str, str] | None = None,
          at_most: str | None = None, absent: bool | None = None, kind: str = "general",
          qualifiers: Mapping[str, str] | None = None,
@@ -4832,11 +4945,13 @@ Modify `src/valor/printed.py`:
      """Record a measure after every check; nothing is written if one fails (a refused command leaves no
      row, no document and no file)."""
      found = catalogue().get(measure)
-@@ -609,6 +612,15 @@ def add_printed_measure(
+@@ -731,6 +736,17 @@ def add_printed_measure(
          value = at_most
  
      said = _qualified(found, kind, qualifiers or {})
 +    digest = sha256_file(pdf)
++    if url is None and folder is not None:  # a page we printed: the address it was printed from
++        url = docmarks.address_of(store, digest)
 +    parent_only = docmarks.PARENT_ONLY in docmarks.marks_of(store, digest)
 +    if (group_quote is None) != (group_page is None):
 +        raise _usage("--group-quote and --group-page go together")
@@ -4848,7 +4963,7 @@ Modify `src/valor/printed.py`:
  
      # the figure and its pages
      scaled = found.unit in ("money", "shares")
-@@ -733,6 +745,9 @@ def add_printed_measure(
+@@ -892,6 +908,9 @@ def add_printed_measure(
              if Decimal(after.until) not in printed_values(MINUS.sub("(", after.quote)):
                  raise PrintedMeasureError("printed_measure_year_not_quoted",
                                            f"the passage of the event does not print {after.until}")
@@ -4858,7 +4973,7 @@ Modify `src/valor/printed.py`:
          if definition is not None:
              check_quotes([definition], BACKS)
              _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])
-@@ -766,7 +781,8 @@ def add_printed_measure(
+@@ -946,16 +965,19 @@ def add_printed_measure(
  
      row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
             stored_currency, json.dumps([f.as_dict() for f in (*figures, *blanks)]),
@@ -4868,22 +4983,40 @@ Modify `src/valor/printed.py`:
             None if definition is None else " ".join(definition.split()), definition_page, basis,
             None if appraiser is None else appraiser.strip(), holders,
             None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
-@@ -774,8 +790,12 @@ def add_printed_measure(
+                                                  ensure_ascii=False),
             None if bound is None else format(bound, "f"),
-            json.dumps(said, ensure_ascii=False) if said else None)
+-           json.dumps(said, ensure_ascii=False) if said else None)
++           json.dumps(said, ensure_ascii=False) if said else None, group_page)
      stamp = (now or datetime.now()).isoformat(timespec="seconds")
--    return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
--                  folder=folder, companies={company_id, *own_companies}, report=report)
-+    created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url,
-+                     published=published, folder=folder, companies={company_id, *own_companies},
-+                     report=report)
+     created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
+                      folder=folder, companies={company_id, *own_companies}, report=report)
 +    if docmarks.printed_from_register(pdf):
 +        docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)
+     if unread and report is not None:  # recorded as before: the answer asks to look
+         report["minus"] = (f"the page prints a minus sign, or what may be one, next to {unread}, and it "
+                            "was recorded as positive: check it; if it is below zero, remove the record and "
+@@ -964,7 +986,7 @@ def add_printed_measure(
+         report["minus"] = ("some parts are printed with a minus or in parentheses and others are not, and "
+                            "all were added: if one is a refund, remove the record and type it "
+                            "--part=-<figure>@<page>/<place>")
+-    return created
 +    return replace(created, marks=docmarks.marks_of(store, digest))
  
  
  def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
-@@ -884,4 +904,5 @@ def printed_measures_for(store: Store, company_id: str, *,
+@@ -1010,8 +1032,9 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
+                 cur = db.execute(
+                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
+                            currency, printed, quotes, definition, definition_page, basis, appraiser,
+-                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at)
+-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
++                           holders, later, at_most, qualifiers, group_page, pdf_sha256, pdf_path, reason,
++                           created_at)
++                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     (*row, digest, str(pdf.resolve()), *tail))
+         except sqlite3.IntegrityError as exc:
+             raise PrintedMeasureError("printed_measure_exists",
+@@ -1073,4 +1096,5 @@ def printed_measures_for(store: Store, company_id: str, *,
      sql = "SELECT * FROM printed_measure WHERE company_id = ?"
      if not include_removed:
          sql += " AND removed_at IS NULL"
@@ -4892,20 +5025,68 @@ Modify `src/valor/printed.py`:
 +    return [replace(_row(r), marks=docmarks.marks_of(store, r["pdf_sha256"])) for r in rows]
 ```
 
+Modify `src/valor/metrics/blocks.py`:
+
+```diff
+@@ -13,6 +13,7 @@ from dataclasses import replace
+ from decimal import Decimal
+ from typing import Any
+ 
++from valor import docmarks
+ from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing, signed
+ from valor.chart import load_chart
+ from valor.debtsigns import (
+@@ -210,13 +211,19 @@ TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
+ TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
+ PRINTED_NOTE = "printed_measure"
+ UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kind that asks for one
++PARENT_UNPROVEN = "record_of_parent_document"  # of the parent's accounts, nothing saying it is the group's
+ 
+ 
+ def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
+     """Why a record is no figure of this company: it lacks a qualifier its kind asks of every record."""
+     given = entry.get("qualifiers") or {}
+     lacking = next((q for q in g.spec.qualifiers if q not in given), None)
+-    return None if lacking is None else f"{UNQUALIFIED}:{lacking}"
++    if lacking is not None:
++        return f"{UNQUALIFIED}:{lacking}"
++    if (docmarks.PARENT_ONLY in entry.get("marks", ()) and given.get("perimeter") == "group"
++            and entry.get("group_page") is None):
++        return PARENT_UNPROVEN  # recorded before the document was said to hold the parent's accounts
++    return None
+ 
+ 
+ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
+```
+
+Modify `src/valor/reasons.py`:
+
+```diff
+@@ -361,6 +361,8 @@ FAMILIES: tuple[Family, ...] = (
+     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
+     _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
+          "banco: no se usa hasta quitarla y registrarla de nuevo"),
++    _gap("record_of_parent_document", "leída en las cuentas de la matriz sin el pasaje que dice que es la "
++         "del grupo: no se usa hasta quitarla y registrarla de nuevo con ese pasaje"),
+     _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
+     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
+          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
+```
+
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -15,7 +15,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
+@@ -16,7 +16,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
  from decimal import ROUND_HALF_UP, Context, Decimal
  from typing import Any
  
 -from valor import reasons
 +from valor import docmarks, reasons
+ from valor.breaks import PERIMETER, between
  from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
  from valor.chart import load_chart
- from valor.debtsigns import TAGGED_DEBT
-@@ -599,6 +599,11 @@ def _typed(figure: str) -> str:
-     return spanish(value, max(0, -value.as_tuple().exponent))
+@@ -631,6 +631,11 @@ def typed_signs_es(entry: Mapping[str, Any]) -> str:
+     return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
  
  
 +def document_notes(entry: Mapping[str, Any]) -> list[str]:
@@ -4914,9 +5095,9 @@ Modify `src/valor/report.py`:
 +
 +
  def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
-                  cell: Mapping[str, Any]) -> Row:
+                  cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
      entry, currency = cell["entry"], analysis["currency"]
-@@ -633,6 +638,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+@@ -683,6 +688,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
      if bound := entry.get("at_most"):
          footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
      footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
@@ -4926,10 +5107,12 @@ Modify `src/valor/report.py`:
      block = analysis.get(REAL_ESTATE)
 ```
 
+- [ ] **Step 5: The commands**
+
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
+@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
  
  import valor.fx as fx
  import valor.quote as market
@@ -4938,7 +5121,7 @@ Modify `src/valor/cli.py`:
  from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
  from valor.auditcollect import audit_collect
  from valor.auditcopy import AuditCopyError, audit_copy
-@@ -1225,7 +1225,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
+@@ -1240,7 +1240,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
                   '--quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>] '
                   '[--basis nta|nrv|ndv|assets_less_debt --appraiser "<name>"] [--holders parent|all] '
                   '[--later "<N>@<page>" --later-quote "<text>" --later-page <N> --later-until <year>] '
@@ -4947,7 +5130,7 @@ Modify `src/valor/cli.py`:
                   '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
                   'or: valor printed-measure <company> remove <id>')
  # the options of the command that are arguments of ``add_printed_measure`` under the same name
-@@ -1244,6 +1244,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+@@ -1259,6 +1259,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
          removing = len(rest) == 3 and rest[1] == "remove"
          if removing:
              others = (args.pdf, args.part, args.unquantified, args.quote, args.url, args.published,
@@ -4955,7 +5138,7 @@ Modify `src/valor/cli.py`:
                        *given.values(), *answers.values())
              if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                      v is not None for v in others):
-@@ -1269,6 +1270,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+@@ -1284,6 +1285,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
          created = add_printed_measure(
              ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
              parts=args.part or (), unquantified=args.unquantified or (),
@@ -4963,7 +5146,7 @@ Modify `src/valor/cli.py`:
              facts=_facts(ctx, company), today=today, reporting_currency=currency,
              basis_events=detail.get("basis_events", ()), url=url, published=published,
              own_companies=[other.company_id] if other is not None else [],
-@@ -2224,6 +2226,8 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
+@@ -2393,6 +2395,8 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
              raise
          raise CliError(exc.code, f"{exc}; stop here: do not try another way to the PDF, ask Josemi for the "
                                   "file and import the one he gives you") from exc
@@ -4972,39 +5155,43 @@ Modify `src/valor/cli.py`:
      _emit({"path": str(got.path), "sha256": got.sha256, "bytes": got.bytes, "pages": got.pages,
             "text_layer_pages": got.text_layer_pages, "url": got.url})
  
-@@ -2242,8 +2246,29 @@ def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
+@@ -2414,10 +2418,34 @@ def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
          raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page, ask Josemi for the "
                                   "file and give it with --file") from exc
-     path = pdf_register.store_pdf(pdf, config.docs_dir / "pdf")
--    _emit({"path": str(path), "sha256": sha256_file(path), "bytes": len(pdf),
--           "pages": pdf_text.page_count(path), "url": args.address})
+     path = pdf_register.store_pdf(printed.pdf, config.docs_dir / "pdf")
+-    _emit({"path": str(path), "sha256": sha256_file(path), "bytes": len(printed.pdf), "pages": printed.pages,
 +    digest = sha256_file(path)
++    _mark(config, digest, docmarks.REGISTER_PAGE, printed.url)
 +    if args.accounts == "parent":
 +        _mark(config, digest, docmarks.PARENT_ONLY)
-+    _emit({"path": str(path), "sha256": digest, "bytes": len(pdf), "pages": pdf_text.page_count(path),
-+           "url": args.address})
-+
-+
-+def _mark(config: Config, digest: str, mark: str) -> None:
++    _emit({"path": str(path), "sha256": digest, "bytes": len(printed.pdf), "pages": printed.pages,
+            "url": printed.url, "perimeter": printed.perimeter})
+ 
+ 
++def _mark(config: Config, digest: str, mark: str, address: str | None = None) -> list[dict[str, object]]:
++    """Mark a document, and give the records in force that the mark leaves unproven."""
 +    store = Store(config.db_path)
 +    try:
-+        docmarks.add_mark(store, digest, mark)
++        docmarks.add_mark(store, digest, mark, address)
++        return docmarks.unproven(store, digest) if mark == docmarks.PARENT_ONLY else []
 +    finally:
 +        store.close()
 +
 +
 +def cmd_pdf_mark(config: Config, args: argparse.Namespace) -> None:
 +    """Say of a PDF on disk that it holds the parent company's own accounts, or that a later version has
-+    replaced it: every figure recorded from it then says so."""
-+    pdf = Path(args.pdf)
-+    digest = sha256_file(pdf)
++    replaced it: every figure recorded from it then says so, and one that claims to be the group's with no
++    passage saying so is no longer used."""
++    digest = sha256_file(Path(args.pdf))
 +    mark = {"parent": docmarks.PARENT_ONLY, "replaced": docmarks.REPLACED}[args.mark]
-+    _mark(config, digest, mark)
-+    _emit({"sha256": digest, "mark": mark})
- 
- 
++    again = _mark(config, digest, mark)
++    _emit({"sha256": digest, "mark": mark, "to_record_again": again})
++
++
  def _printed_page_arg(value: str) -> pdf_text.Page:
-@@ -2648,6 +2673,9 @@ def build_parser() -> argparse.ArgumentParser:
+     """``12`` is the plain page 12 and ``F-12`` the prospectus's page F-12: two pages that never meet."""
+     label = pdf_text.page_label(value.strip())
+@@ -2822,6 +2850,9 @@ def build_parser() -> argparse.ArgumentParser:
      s.add_argument("--reason", help="why this figure; if the report prints another, say it and its page")
      s.add_argument("--definition", help="the passage where the company defines the measure")
      s.add_argument("--definition-page", type=int, help="the page of that passage")
@@ -5014,7 +5201,7 @@ Modify `src/valor/cli.py`:
      s.add_argument("--basis", help="nta, nrv, ndv or assets_less_debt (nav and nav_per_share)")
      s.add_argument("--appraiser", help="who valued the assets (nav and nav_per_share)")
      s.add_argument("--holders", help="parent or all (nav)")
-@@ -2757,11 +2785,19 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -2931,6 +2962,8 @@ def build_parser() -> argparse.ArgumentParser:
      s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
      s = sub.add_parser("pdf-fetch", help="download a public PDF into the document store")
      s.add_argument("url", help="the address of the PDF (a 403 or a 429 is final: ask Josemi for the file)")
@@ -5023,6 +5210,9 @@ Modify `src/valor/cli.py`:
      s.set_defaults(func=cmd_pdf_fetch, on_files=True)
      s = sub.add_parser("register-print", help="print the tagged page of a register to a PDF, by page blocks")
      s.add_argument("address", help="the address the register gives the page at (recorded with its figures)")
+@@ -2940,7 +2973,13 @@ def build_parser() -> argparse.ArgumentParser:
+     s.add_argument("--name", help="its registered name, as the page prints it (with --tax-id)")
+     s.add_argument("--tax-id", help="its tax number, as the page prints it")
      s.add_argument("--file", help="the page already on disk: nothing is downloaded")
 +    s.add_argument("--accounts", choices=["parent"],
 +                   help="the page holds the parent company's own accounts, not the group's")
@@ -5039,21 +5229,21 @@ Modify `src/valor/cli.py`:
 Modify `plugin/skills/value-analyst/contract.toml`:
 
 ```diff
-@@ -66,7 +66,7 @@ modules = ["owncash.py"]
- [commands.printed-measure]
+@@ -67,7 +67,7 @@ modules = ["owncash.py"]
  reads = ["id", "next"]
- optional_reads = ["checks"]  # only when the page and the tagged accounts disagree
--errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier",
-+errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "printed_measure_no_group_passage",
-           "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
+ # only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
+ optional_reads = ["checks", "warnings"]
+-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
++errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "printed_measure_no_group_passage", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
  modules = ["printed.py"]
  
-@@ -193,6 +193,10 @@ errors = ["register_not_a_page", "register_no_blocks", "register_text_outside_bl
-           "pdf_offline", "io"]
+ [commands.group-part]
+@@ -196,6 +196,10 @@ errors = ["register_address", "register_not_a_page", "register_no_blocks", "regi
+           "pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "usage", "io"]
  modules = ["pdf/register.py", "pdf/fetch.py"]
  
 +[commands.pdf-mark]
-+reads = ["sha256", "mark"]
++reads = ["sha256", "mark", "to_record_again"]
 +errors = ["io"]
 +
  [commands.pdf-locate]
@@ -5061,13 +5251,13 @@ Modify `plugin/skills/value-analyst/contract.toml`:
  errors = ["pdf_unreadable", "page_out_of_range", "io"]
 ```
 
-- [ ] **Step 5: Run the tests and ruff**
+- [ ] **Step 6: Run the tests and ruff**
 
-Run: `$T tests/test_bank_marks.py tests/test_bank_cli.py tests/test_store.py tests/test_skill_contract.py tests/test_printed_cli.py tests/test_printed_checks.py tests/test_no_commands_printed.py tests/test_reasons.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_bank_marks.py tests/test_bank_cli.py tests/test_store.py tests/test_skill_contract.py tests/test_printed*.py tests/test_parts_record.py tests/test_reasons.py tests/test_no_raw_codes.py tests/test_report_baseline.py && .venv/bin/ruff check src tests`
 
-Expected: PASS.
+Expected: PASS, ruff clean.
 
-- [ ] **Step 6: Mutation rows**
+- [ ] **Step 7: Mutation rows**
 
 Append to `tools/mutations.toml`:
 
@@ -5078,7 +5268,7 @@ file = "src/valor/printed.py"
 old = 'if parent_only and "perimeter" in said and group_quote is None:'
 new = 'if False:'
 tests = ["tests/test_bank_marks.py"]
-note = "a group figure in the parent's document needs its passage"
+note = '''a group figure in the parent's document needs its passage'''
 
 [[mutation]]
 task = "bank-7"
@@ -5086,7 +5276,7 @@ file = "src/valor/printed.py"
 old = 'check_on_page(pdf, group_page, [group_quote], BACKS)'
 new = 'pass'
 tests = ["tests/test_bank_marks.py"]
-note = "the passage is on its page"
+note = 'the passage is on its page'
 
 [[mutation]]
 task = "bank-7"
@@ -5094,7 +5284,7 @@ file = "src/valor/printed.py"
 old = 'docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)'
 new = 'pass'
 tests = ["tests/test_bank_marks.py"]
-note = "our own print says so"
+note = 'our own print says so'
 
 [[mutation]]
 task = "bank-7"
@@ -5102,14 +5292,46 @@ file = "src/valor/cli.py"
 old = '_mark(config, got.sha256, docmarks.PARENT_ONLY)'
 new = 'pass'
 tests = ["tests/test_bank_cli.py", "tests/test_bank_marks.py"]
-note = "pdf-fetch --accounts parent marks"
+note = 'pdf-fetch --accounts parent marks'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/metrics/blocks.py"
+old = 'and entry.get("group_page") is None):'
+new = 'and False):'
+tests = ["tests/test_bank_marks.py"]
+note = '''a record made before the parent's mark is not used'''
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'url = docmarks.address_of(store, digest)'
+new = 'url = None'
+tests = ["tests/test_bank_marks.py"]
+note = 'a printed page gives its address to what is recorded from it'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = 'AND removed_at IS NULL AND group_page IS NULL'
+new = 'AND removed_at IS NULL'
+tests = ["tests/test_bank_marks.py"]
+note = 'a record with its passage is not asked again'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '_mark(config, digest, docmarks.REGISTER_PAGE, printed.url)'
+new = 'pass'
+tests = ["tests/test_bank_cli.py"]
+note = 'a printed page keeps its address'
 ```
 
-Run: `.venv/bin/python tools/mutate.py --task bank-7`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-7`
 
-Expected: 4 of 4 rows KILLED.
+Expected: 8 of 8 rows KILLED.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add src plugin tests tools/mutations.toml
