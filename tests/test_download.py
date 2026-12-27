@@ -132,3 +132,14 @@ def test_a_pdf_is_recorded_under_the_address_that_served_it(tmp_path):
 
     transport, _ = server("https://cdn.example.org/real.pdf", body=make_pdf([WORDS]))
     assert fetch.fetch_pdf(URL, tmp_path, transport=transport).url == "https://cdn.example.org/real.pdf"
+
+
+@pytest.mark.parametrize("address", ["64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b:1::1", "fec0::1",
+                                     "2002:7f00:1::1"])
+def test_an_address_that_leads_inside_is_not_public(address):
+    assert not fetch._public(address)
+
+
+@pytest.mark.parametrize("address", ["64:ff9b::5db8:d822", "2606:2800:220:1::1", "93.184.216.34"])
+def test_a_public_address_stays_public(address):
+    assert fetch._public(address)

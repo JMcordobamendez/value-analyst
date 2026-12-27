@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+from dataclasses import replace
 from datetime import date
 
 import httpx
@@ -50,7 +51,7 @@ def xhtml(*blocks, outside="", hidden="hidden facts"):
     return ('<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" '
             'xmlns:ix="http://www.xbrl.org/2013/inlineXBRL" xmlns:xbrli="http://www.xbrl.org/2003/instance">'
             "<head><title>Cuentas anuales</title><style>p { font-size: 10pt }</style></head><body>"
-            f'<div style="display:none">{hidden}</div>'
+            f'<div style="display:none"><ix:header>{hidden}</ix:header></div>'
             f'{"".join(blocks)}{outside}</body></html>').encode()
 
 
@@ -104,10 +105,12 @@ def test_one_page_for_each_block_at_the_size_of_the_block():
 
 
 def test_nothing_is_fetched_while_printing(monkeypatch):
-    block = BLOCK.format(w=842, h=595, n=1).replace("block 1", '<img src="https://example.org/x.png"/>ok')
+    style, [block] = register.page_blocks(xhtml(BLOCK.format(w=842, h=595, n=1)))
+    block = replace(block, html=block.html.replace("block 1", '<img src="https://example.org/x.png">ok'),
+                    text="ok", images=0)  # past the reading, which refuses it: the printing fetches nothing
     asked_for: list[str] = []
     monkeypatch.setattr(URLFetcher, "fetch", lambda self, url, headers=None: asked_for.append(url))
-    out = register.print_blocks(*register.page_blocks(xhtml(block)))
+    out = register.print_blocks(style, [block])
     with pymupdf.open(stream=out, filetype="pdf") as doc:
         assert not doc[0].get_images()
     assert asked_for == []
@@ -162,9 +165,7 @@ def test_the_company_and_the_close_as_a_page_may_say_them(tmp_path, raw):
     said(f"{NAME} NIF A-11111111", "31 de diciembre de 2025"),
     said("Informe", "31 de diciembre de 2025", hidden=context(OTHER_LEI, "2025-12-31")),
     said(*PRINTED, hidden=context(OTHER_LEI, "2025-12-31")),
-    said(f"{NAME}<div style='display: none'>{LEI}</div>", "Balance a 31 de diciembre de 2025"),
-], ids=["name-alone", "tax-alone", "another-tax", "another-lei-tagged", "tagged-lei-contradicts",
-        "hidden-inside-a-block"])
+], ids=["name-alone", "tax-alone", "another-tax", "another-lei-tagged", "tagged-lei-contradicts"])
 def test_the_page_of_another_company_is_refused(tmp_path, monkeypatch, raw):
     monkeypatch.setattr(register, "print_blocks", lambda *a, **k: pytest.fail("printed before the check"))
     code, message = refused(tmp_path, raw)
@@ -367,22 +368,17 @@ def test_the_covers_of_the_company_that_files(tmp_path, cover):
 
 @pytest.mark.parametrize("style", [
     ".gone { display: none }", "#x { visibility: hidden }", "div.gone p, p.gone { display:none !important }",
-    "@media print { .gone { display: none } }"])
-def test_text_hidden_by_the_stylesheet_counts_for_nothing(tmp_path, style):
+    "@media all { .gone { display: none } }"])
+def test_text_hidden_by_the_stylesheet_refuses_the_page(tmp_path, style):
     hidden = '<p class="gone" id="x">Balance a 31 de diciembre de 2025</p>'
     raw = said(HEAD, hidden, "Balance a 31 de diciembre de 2024").replace(
         b"p { font-size: 10pt }", style.encode())
-    assert asked(tmp_path, raw, close=date(2024, 12, 31)).pages == 1
-
-
-def test_the_hidden_attribute_counts_for_nothing(tmp_path):
-    raw = said(HEAD, '<p hidden="">Balance a 31 de diciembre de 2025</p>')
-    assert refused(tmp_path, raw)[0] == "register_close_unknown"
+    assert refused(tmp_path, raw, close=date(2024, 12, 31))[0] == "register_hidden"
 
 
 @pytest.mark.parametrize(("cover", "perimeter"), [
     ((f"Cuentas anuales consolidadas de {NAME}",), "group"),
-    ((NAME, "y sociedades dependientes"), "group"),
+    ((NAME, "y sociedades dependientes"), None),
     ((f"Cuentas anuales individuales de {NAME}",), "solo"),
     ((NAME, "Balance individual"), "solo"),
     ((NAME,), None),
@@ -415,7 +411,7 @@ def test_loose_text_in_the_body_is_refused(outside):
 
 
 @pytest.mark.parametrize("style", ["p { margin: 0 } /* open", "p { margin: 0", "p::after { content: \"",
-                                   "@media print { p {"])
+                                   "@media all { p {"])
 def test_an_open_style_does_not_change_the_size_of_the_pages(style):
     raw = xhtml(BLOCK.format(w=842, h=595, n=1)).replace(b"p { font-size: 10pt }", style.encode())
     out = register.print_blocks(*register.page_blocks(raw))
@@ -455,3 +451,206 @@ def test_the_register_is_not_followed_to_another_host():
 def test_a_name_that_goes_on_is_another_company(tmp_path, cover):
     raw = said(cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
     assert refused(tmp_path, raw, name="Banco Inventado")[0] == "register_wrong_company"
+
+
+# ---- the second review: what it does not understand is refused ----------------------------------------
+
+PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwM"
+       "AAAA0dAQPdfmeaAAAAAElFTkSuQmCC")
+OUTSIDE = "https://elsewhere.example/a.png"
+ONE = '<div class="pageView" style="width:595pt;height:842pt">{}</div>'
+GOOD = f"<div>{PRINTED[0]}</div><div>{PRINTED[1]}</div>"
+
+
+def page(inside="", style="", sibling=""):
+    raw = xhtml(ONE.format(GOOD + inside), sibling)
+    return raw.replace(b"p { font-size: 10pt }", style.encode()) if style else raw
+
+
+def test_the_page_these_cases_start_from_is_accepted(tmp_path):
+    assert asked(tmp_path, page(f'<img src="{PNG}" style="width:20pt;height:20pt"/>',
+                                "@media all { p { margin: 0 } }", "<div></div>")).pages == 1
+
+
+@pytest.mark.parametrize(("raw", "code", "says"), [
+    (page(sibling=f'<div class="other"><img src="{PNG}"/></div>'), "register_text_outside_blocks", "outside"),
+    (page(sibling=f'<div style="display:none"><img src="{PNG}"/></div>'), "register_text_outside_blocks",
+     "outside"),
+    (page(f'<img src="{OUTSIDE}"/>'), "register_not_understood", "image"),
+    (page('<img src="pictures/a.png"/>'), "register_not_understood", "image"),
+    (page(f'<img srcset="{OUTSIDE} 2x" src="{PNG}"/>'), "register_not_understood", "srcset"),
+    (page('<img src="data:image/png;base64,AAAA"/>'), "register_not_understood", "image"),
+    (page(style=f".a {{ background-image: url({OUTSIDE}) }}"), "register_not_understood", "not inside"),
+    (page('<div style="background:url(back.png)">x</div>'), "register_not_understood", "not inside"),
+    (page(style="@import 'other.css';"), "register_not_understood", "@import"),
+    (page(style="@media screen { .a { display: block } }"), "register_not_understood", "screen"),
+    (page(style="@media print { .a { display: none } }"), "register_not_understood", "print"),
+    (page(style="p::after { content: 'a 30 de junio de 2025' }"), "register_not_understood", "adds"),
+    (page('<object data="x.svg">table</object>'), "register_not_understood", "<object>"),
+    (page('<svg xmlns="http://www.w3.org/2000/svg"><text>9</text></svg>'), "register_not_understood",
+     "<svg>"),
+    (page('<script>fill()</script>'), "register_not_understood", "<script>"),
+    (page('<p style="visibility:hidden">1.234</p>'), "register_hidden", "1.234"),
+    (page('<p style="display: none">1.234</p>'), "register_hidden", "1.234"),
+    (page('<p hidden="">1.234</p>'), "register_hidden", "1.234"),
+    (page('<p class="a">1.234</p>', ".a { display: none }"), "register_hidden", "1.234"),
+    (page(style=".pageView { display: none }"), "register_hidden", "block 1"),
+    (page(f'<div style="visibility:hidden"><img src="{PNG}"/></div>'), "register_hidden", "image"),
+], ids=["sibling-image", "hidden-sibling-image", "outside-image", "relative-image", "srcset", "broken-image",
+        "css-outside", "attribute-relative", "import", "screen-rule", "print-rule", "added-text", "object",
+        "svg", "script", "invisible", "no-display", "hidden-attribute", "hidden-by-class",
+        "blank-block-by-class", "hidden-image"])
+def test_what_it_does_not_understand_is_refused_with_its_reason_and_place(tmp_path, raw, code, says):
+    got, message = refused(tmp_path, raw)
+    assert got == code and says in message, message
+    assert any(where in message for where in ("block 1", "outside", "style", "the page has")), message
+
+
+@pytest.mark.parametrize(("raw", "says"), [
+    (page('<div style="position:absolute;left:-2000pt;top:10pt">1.234</div>'), "outside the page"),
+    (page('<div style="position:absolute;left:10pt;top:2000pt">1.234</div>'), "page"),
+    (page('<div style="height:12pt;overflow:hidden"><div>seen</div><div style="margin-top:30pt">1.234</div>'
+          "</div>"), "cannot be seen"),
+    (page('<div style="color:#ffffff">1.234</div>'), "cannot be seen"),
+    (page('<div style="opacity:0">1.234</div>'), "cannot be seen"),
+    (page('<div style="transform:translate(-2000pt,0)">1.234</div>'), "page"),
+    (page('<div style="font-size:0">1.234</div>'), "did not come out"),
+    (page(f'<img src="{PNG}" style="position:absolute;left:-2000pt;width:20pt;height:20pt"/>'), "image"),
+    (page(f'<div style="height:5pt;overflow:hidden"><img src="{PNG}" style="margin-top:30pt;width:20pt;'
+          'height:20pt;display:block"/></div>'), "image"),
+], ids=["left-of-the-page", "below-the-page", "cut-by-a-fixed-height", "white", "transparent", "moved-away",
+        "no-size", "image-outside", "image-cut"])
+def test_what_does_not_come_out_is_refused(tmp_path, raw, says):
+    got, message = refused(tmp_path, raw)
+    assert got in ("register_not_printed", "register_page_count") and says in message, message
+    assert "block 1" in message or got == "register_page_count", message
+
+
+@pytest.mark.parametrize("hidden", [
+    '<p style="visibility:hidden">Balance a 31 de diciembre de 2025</p>',
+    '<p style="position:absolute;left:-2000pt">Balance a 31 de diciembre de 2025</p>'])
+def test_a_date_that_is_not_printed_does_not_make_the_close(tmp_path, hidden):
+    assert refused(tmp_path, said(HEAD, "Balance", hidden))[0] in ("register_hidden", "register_not_printed",
+                                                                   "register_close_unknown")
+
+
+@pytest.mark.parametrize("later", [
+    ["30/06/2025"], ["30-06-25"], ["30 jun 2025"], ["30 jun. 2025"], ["30-jun-25"],
+    ["(miles de euros)", "Nota", "Activo", "30 de junio de 2025"], ["Activo 30/06/2025 31/12/2024"],
+], ids=["slashes", "short-year", "short-month", "dotted-month", "dashed-month", "four-lines-below",
+        "among-words"])
+def test_a_later_close_in_a_heading_refuses(tmp_path, later):
+    lines = (HEAD, "Balance a 31 de diciembre de 2024", *later)
+    code, message = refused(tmp_path, said(*lines), close=date(2024, 12, 31))
+    assert code == "register_close_unknown", message
+
+
+@pytest.mark.parametrize("after", [
+    "Las cuentas anuales fueron formuladas el 31 de marzo de 2025",
+    "Deuda con vencimiento 30/06/2025", "Madrid, 25 de febrero de 2025"])
+def test_a_later_date_that_is_no_close_does_not_refuse(tmp_path, after):
+    raw = said(HEAD, "Balance a 31 de diciembre de 2024", after)
+    assert asked(tmp_path, raw, close=date(2024, 12, 31)).pages == 1
+
+
+@pytest.mark.parametrize("lines", [
+    ("La sociedad no formula cuentas consolidadas",),
+    ("Véanse las cuentas anuales consolidadas",),
+    ("Inversiones en sociedades dependientes",),
+    ("y sociedades dependientes",),
+    ("Cuentas anuales consolidadas: véase la nota 3 de la memoria.",),
+], ids=["not-drawn-up", "see-the-group-s", "a-line-of-the-balance", "subsidiaries-alone", "a-reference"])
+def test_the_perimeter_is_not_taken_from_beside_the_title(tmp_path, lines):
+    raw = said(NAME, "Balance a 31 de diciembre de 2025", *lines, f"NIF {TAX_ID}")
+    assert asked(tmp_path, raw).perimeter is None
+
+
+def member(name):
+    return context(LEI, "2025-12-31").replace(
+        "</xbrli:identifier>", "</xbrli:identifier><xbrli:segment><xbrldi:explicitMember "
+        'xmlns:xbrldi="http://xbrl.org/2006/xbrldi" dimension="ifrs-full:'
+        f'ConsolidatedAndSeparateFinancialStatementsAxis">ifrs-full:{name}</xbrldi:explicitMember>'
+        "</xbrli:segment>").replace('id="c', f'id="{name}')
+
+
+@pytest.mark.parametrize(("title", "tags", "perimeter"), [
+    ("Balance", member("SeparateMember"), "solo"),
+    ("Balance", member("ConsolidatedMember"), "group"),
+    ("Balance consolidado", member("SeparateMember"), None),
+    ("Consolidated balance sheet", context(LEI, "2025-12-31"), "group"),
+], ids=["tag-separate", "tag-consolidated", "tag-against-title", "title-alone"])
+def test_the_perimeter_of_the_tag(tmp_path, title, tags, perimeter):
+    assert asked(tmp_path, said(NAME, title, hidden=tags)).perimeter == perimeter
+
+
+@pytest.mark.parametrize("cover", [
+    ("Banco Inventado en Portugal, S.A.",), ("Banco Inventado y Asociados, S.A.",),
+    ("Informe anual de Inventado Leasing", NAME), ("Cuentas anuales de Inventado Leasing", NAME),
+    ("Banco Inventado", "en Portugal, S.A."),
+], ids=["in-portugal", "and-associates", "cover-of-another", "accounts-of-another", "on-two-lines"])
+@pytest.mark.parametrize("name", [NAME, "Banco Inventado"], ids=["with-form", "without"])
+def test_the_name_is_the_whole_name_of_the_company(tmp_path, cover, name):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert refused(tmp_path, raw, name=name)[0] == "register_wrong_company"
+
+
+@pytest.mark.parametrize("cover", [
+    ("Cuentas anuales del ejercicio 2025", NAME), ("Informe de gestión", NAME),
+    ("Cuentas anuales consolidadas del Banco Inventado, S.A.",),
+    (NAME, "Balance de situación a 31 de diciembre de 2025"),
+], ids=["of-the-year", "management-report", "of-the", "balance-de-situacion"])
+def test_a_cover_of_ours_that_says_more_still_passes(tmp_path, cover):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert asked(tmp_path, raw).pages == 1
+
+
+def test_a_tagged_period_that_ends_after_the_close_does_not_move_it(tmp_path):
+    periods = duration(LEI, "2025-01-01", "2025-12-31") + duration(LEI, "2026-01-01", "2026-03-31").replace(
+        'id="d', 'id="e')
+    raw = said("Balance", hidden=periods)
+    assert asked(tmp_path, raw).pages == 1
+    assert refused(tmp_path, raw, close=date(2026, 3, 31))[0] == "register_wrong_close"
+
+
+def test_tagged_periods_of_less_than_a_year_say_no_close(tmp_path):
+    raw = said("Balance", hidden=duration(LEI, "2025-01-01", "2025-06-30"))
+    assert refused(tmp_path, raw, close=date(2025, 6, 30))[0] == "register_close_unknown"
+
+
+@pytest.mark.parametrize("cover", [("Sociedad filial de", NAME), ("Memorando del grupo", NAME)])
+def test_a_line_above_that_ends_in_of_makes_it_another_s_parent(tmp_path, cover):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert refused(tmp_path, raw)[0] == "register_wrong_company"
+
+
+@pytest.mark.parametrize(("inside", "says"), [
+    ('<div style="position:absolute;left:580pt;top:50pt;white-space:nowrap">1.234.567</div>',
+     "outside the page"),
+    (f'<img src="{PNG}" style="width:0;height:0"/>', "an image did not come out")],
+    ids=["half-off-the-page", "image-of-no-size"])
+def test_what_comes_out_by_halves_is_refused(tmp_path, inside, says):
+    got, message = refused(tmp_path, page(inside))
+    assert got == "register_not_printed" and says in message, message
+
+
+@pytest.mark.parametrize("line", [
+    "Las comisiones se cobran al grupo consolidado", "Cuentas anuales consolidadas (véase la nota 3)",
+    "Balance consolidado: la sociedad no formula este estado"])
+def test_a_line_that_is_no_title_says_no_perimeter(tmp_path, line):
+    raw = said(NAME, "Balance a 31 de diciembre de 2025", line, f"NIF {TAX_ID}")
+    assert asked(tmp_path, raw).perimeter is None
+
+
+BACKGROUND = f".logo {{ width: 20pt; height: 20pt; background-image: url({PNG}) }}"
+
+
+@pytest.mark.parametrize(("raw", "code"), [
+    (page('<input value="1.234"/>'), "register_not_understood"),
+    (page('<video src="a.mp4"/>'), "register_not_understood"),
+    (page(sibling='<div class="logo"></div>', style=BACKGROUND), "register_text_outside_blocks"),
+    (page(sibling='<div class="other"><ix:header/>loose</div>'), "register_text_outside_blocks"),
+    (page().replace(b"</body>", b"</body><div>1.234</div>"), "register_text_outside_blocks"),
+], ids=["value-of-a-field", "video", "background-of-a-sibling", "after-the-hidden-header", "after-the-body"])
+def test_nothing_is_dropped_with_no_word(tmp_path, raw, code):
+    got, message = refused(tmp_path, raw)
+    assert got == code, message

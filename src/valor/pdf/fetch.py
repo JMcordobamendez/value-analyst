@@ -76,12 +76,23 @@ def _number(host: str) -> str:
         return host
 
 
+# an IPv4 address inside an IPv6 one, for a translator to take it out (RFC 6052): the last 32 bits
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")  # a site's own translator: never public
+
+
 def _public(address: str) -> bool:
     try:
         ip = ipaddress.ip_address(address.split("%")[0])
     except ValueError:
         return True  # not an address: a name
-    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.is_site_local or ip in NAT64_LOCAL:
+            return False
+        if ip in NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        else:
+            ip = ip.ipv4_mapped or ip.sixtofour or ip
     return ip.is_global and not ip.is_multicast
 
 
