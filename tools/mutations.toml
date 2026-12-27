@@ -48922,8 +48922,8 @@ note = "combined_ratio says nothing of how it is counted"
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"insurance_finance_result\"\nlabel_es = \"Intereses de los pasivos por seguro en resultados\"\nunit = \"money\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nnegative = true\nsigned_parts = true\nqualifiers = [\"rates\"]\nread_by = \"metric float_cost\"\nscope = \"in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure\""
-new = "id = \"insurance_finance_result\"\nlabel_es = \"Intereses de los pasivos por seguro en resultados\"\nunit = \"money\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nnegative = true\nsigned_parts = true\nqualifiers = [\"rates\"]\nread_by = \"metric float_cost\"\nscope = \"in profit and loss\""
+old = "id = \"insurance_finance_result\"\nlabel_es = \"Intereses de los pasivos por seguro en resultados\"\nunit = \"money\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nnegative = true\nsigned_parts = true\nsign_asked = true\nqualifiers = [\"rates\"]\nread_by = \"metric float_cost\"\nscope = \"in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure\""
+new = "id = \"insurance_finance_result\"\nlabel_es = \"Intereses de los pasivos por seguro en resultados\"\nunit = \"money\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nnegative = true\nsigned_parts = true\nsign_asked = true\nqualifiers = [\"rates\"]\nread_by = \"metric float_cost\"\nscope = \"in profit and loss\""
 tests = ["tests/test_insurer_catalogue.py"]
 note = "the scope no longer says which sign is which"
 
@@ -49174,3 +49174,59 @@ old = "if any(one != other for one in said.values() for other in said.values()):
 new = "if False:"
 tests = ["tests/test_insurer_block.py"]
 note = "the block says when two perimeters differ"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = 'found.places or found.sign_asked else'
+new = 'found.places else'
+tests = ["tests/test_insurer_catalogue.py"]
+note = "one figure of the finance result cannot be typed with its sign"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if found.sign_asked:\n"
+new = "if False:\n"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "unsigned parts of the finance result are added as printed"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = 'True in _certain_signs(f.figure, quotes, seen) or '
+new = ''
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a printed minus still asks for every sign"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = ' or _printed_plus(f.figure, quotes, seen):'
+new = ':'
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a printed plus still asks for every sign"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = 'missing = [] if negative else ['
+new = 'missing = [] if True else ['
+tests = ["tests/test_insurer_catalogue.py"]
+note = "one value of the finance result goes in with no sign"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = 'missing = [text for text, sign in given if not sign]'
+new = 'missing = [text for text, sign in given if not sign][:0 if any(s for _, s in given) else None]'
+tests = ["tests/test_insurer_catalogue.py"]
+note = "one typed part answers for the others"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "for f in figures:\n        quotes, seen"
+new = "for f in figures[:0]:\n        quotes, seen"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a printed sign is not looked for"
