@@ -54,6 +54,18 @@ and marks them as printed.
 `epra_earnings`, `shareholder_distributions` and `diluted_shares` need no definition; `diluted_shares` goes in
 the scale the page prints its count in.
 
+A row of a table that names itself in one or two words is quoted with what stands just before it, to reach three words that are
+not numbers. «FFO 96,400 91,200» alone is refused; with the row above it passes:
+
+    valor printed-measure ACME --measure company_ffo --fiscal-year 2025 --value 96400 --scale thousands \
+      --pdf /path/to/accounts.pdf --page 120 --quote "Current taxes (2,100) (1,800) FFO 96,400 91,200" \
+      --definition "FFO is the recurring result of the rented business after tax and minorities." --definition-page 119 \
+      --reason "the company's own FFO, before works"
+
+    valor printed-measure ACME --measure epra_earnings --fiscal-year 2025 --value 84300 --scale thousands \
+      --pdf /path/to/accounts.pdf --page 122 --quote "EPRA Earnings (company-specific pre-adjustments) 84,300 79,100" \
+      --reason "the line before the company's own adjustments"
+
 Two examples, of an invented company:
 
     valor printed-measure ACME --measure total_debt --fiscal-year 2025 --value 812300 --scale thousands \
@@ -120,9 +132,14 @@ For the FFO the sign is that of the profit: `--effect raises` when the profit st
 when the item took from it, as a tax charged on a revaluation does. A line that an EPRA table subtracts is `--effect raises`; one
 that it adds is `--effect lowers`.
 
-- `impairments`: impairment and changes of value of goodwill, holdings, property carried at cost and, where the company does not
-  develop, buildings held for sale; never of receivables.
-- `financial_value_change`: changes of value of derivatives and other instruments, with the cost of cancelling debt.
+- `impairments`: only what is in neither `fair_value_change` nor `trading_margin`: impairment of goodwill, holdings and property
+  carried at cost and, where the company does not develop, of buildings held for sale; never of receivables. The change of value
+  of the income statement usually includes that of buildings held for sale already: look before recording it, or it is taken off
+  twice. Nor a write-down of inventories already inside `trading_margin`. With nothing left, `absent`.
+- `financial_value_change`: changes of value of derivatives and other instruments, with the cost of cancelling debt. First, line
+  (vi) of the company's EPRA table; only without it, the income statement. Interest collected on derivatives is not a change of
+  value and does not count, whatever line holds it: Colonial 2024 prints 6,073 thousand of it under «Gains/(losses) on derivative
+  financial instruments».
 - `tax_on_adjustments`: the tax tied to what is taken off. First, the lines (iv) and (x) of the company's EPRA table. Only without
   them, the deferred tax of the year in the tax note, plus any tax on sales or on entry into an exempt regime that the note prints.
   Never all the deferred tax in a year with an entry tax: much of it offsets current tax that stays in the profit.
@@ -131,12 +148,18 @@ that it adds is `--effect lowers`.
   above it: add nothing for the margin of buildings sold.
 - `hybrid_coupon`: the coupon of hybrid or perpetual instruments booked in equity; with none, `absent` with the passage of equity
   that shows it. The tax credited on that coupon is not added.
+- `minority_adjustments` and `jv_adjustments` are asked unless the accounts show there are none: minorities at 0, or a
+  consolidated profit equal to the parent's (up to 5 % of total equity the whole adjustment is the parent's); associates tagged
+  at 0 and no result of them other than 0. A missing tag is not a 0: with none to show, `absent` with the passage.
 - `trading_margin`: what the buildings sold from inventories left, before tax and with any write-down of them. Take it from the
   income statement, never from line (ii) of the EPRA table, which also holds sales of investment property and would count them
   twice. With sales and cost printed but no margin, record `trading_sales` and `trading_cost` instead: both forms in one year are
   refused as a gap. If what was in inventories are not buildings, or none was sold, `--effect absent` with the passage that says
   so. A building bought and sold within one year leaves both closes of inventories at 0 and the engine does not ask: look at the
   income statement and, if there was such a sale, record it.
+- `epra_earnings`: the line **before** the company's own adjustments, which EPRA asks to print. Colonial 2024 titles «EPRA Net
+  Profit» the 193 million that come after them; the right figure is the 188 million of «EPRA Earnings (company-specific
+  pre-adjustments)».
 - `company_ffo`: the company's own figure, under the names FFO, FFO I or II, recurring net income or «resultado recurrente», the
   one before works, with its definition. AFFO takes off works: it goes in the prose, not here.
 
@@ -161,3 +184,7 @@ that it adds is `--effect lowers`.
   when the effect you typed is the one the page shows, change nothing.
 - A total of debt due that is larger than `total_debt` of the same year stops as `due_exceeds_total`: one of
   the two was read from another perimeter or year.
+- It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
+  of the FFO, or a part of minorities is recorded where the accounts show none. Read the page again and remove what is wrong.
+  `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
+  check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the note.

@@ -107,7 +107,7 @@ def commands_of(path: Path) -> list[list[str]]:
 def test_the_worked_examples_of_the_guide_are_taken_by_the_engine(tmp_path, capsys):
     """Each example, on a small PDF that prints its quotations, for a synthetic property company."""
     examples = commands_of(REFERENCES["printed-measures"])
-    assert len(examples) == 2 and sum("--part" in e for e in examples) == 1
+    assert len(examples) == 4 and sum("--part" in e for e in examples) == 1
     property_company(tmp_path)
     assert kind_run(capsys, tmp_path, "fetch", LEI)[0] == 0
     for number, argv in enumerate(examples):
@@ -116,7 +116,10 @@ def test_the_worked_examples_of_the_guide_are_taken_by_the_engine(tmp_path, caps
         pages = [int(part.split("@")[1].split(":")[0]) for part in given("--part")]
         pages += [int(n) for n in given("--page")]
         rows = [row for quote in given("--quote") for row in re.split(r" (?=20\d\d )", quote)]
-        pdf = document(tmp_path / f"example{number}.pdf", {page: rows for page in pages})
+        sheets = {page: rows for page in pages}
+        sheets |= {int(page): [text] for page, text in zip(given("--definition-page"), given("--definition"),
+                                                           strict=True)}
+        pdf = document(tmp_path / f"example{number}.pdf", sheets)
         argv = [LEI if word == "ACME" else word for word in argv]
         argv[argv.index("--pdf") + 1] = str(pdf)
         code, out = kind_run(capsys, tmp_path, *argv)
