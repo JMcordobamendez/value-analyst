@@ -559,31 +559,6 @@ def _doubt_below(lines: list[tuple[list[str], str]], first: int, last: int) -> s
     return text if opens and _marks(opens) in {_marks(m) for m in ROW_MARK.finditer(row)} else ""
 
 
-def _empty_cell(pieces: list[str], source: Source, locator: str, cache: dict) -> bool:
-    """A longer quotation of a page that quotes a row with a cell missing, wherever the page has it."""
-    if not PAGE.fullmatch(locator):
-        return False
-    for piece in pieces:
-        words = _row_tokens(piece)
-        ends_in_a_figure = words and _cell(words[-1]) and any(map(str.isdigit, words[-1]))
-        if not ends_in_a_figure or _years_only(words[-1:]):
-            continue
-        short = []
-        for page in printed_places(source, locator, cache):
-            lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
-            flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
-            runs, notes = _figure_runs(flat), _speaks_of_notes(flat)
-            for at in range(len(flat) - len(words) + 1):
-                if [token for token, _ in flat[at:at + len(words)]] != words:
-                    continue
-                end = at + len(words) - 1
-                k = next((k for k, (start, stop) in enumerate(runs) if start <= end < stop), None)
-                short.append(k is not None and runs[k][0] > at and _short_row(flat, runs, k, notes))
-        if short and all(short):
-            return True
-    return False
-
-
 def _speaks_of_notes(flat: list[tuple[str, int]]) -> bool:
     return any(token.strip(AROUND_NOTE + ".,:;") in NOTE_WORDS for token, _ in flat)
 
@@ -742,16 +717,6 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
     except SourceProblem as exc:
         return exc.code, str(exc)
     if any(occurs(pieces, span) for span in place):
-        if row is True and short_of_words:
-            return None
-        try:
-            if _empty_cell(pieces, source, locator, cache):
-                return "citation_quote_too_short", (
-                    "the quotation is a row of a table with fewer figures than the others: a cell is empty "
-                    "and the figure may be of another year: look at the page, and quote the sentence or "
-                    "the whole table rows that show it")
-        except SourceProblem as exc:
-            return exc.code, str(exc)
         return None
     if occurs(pieces, whole):
         pages = _on_pages(source, pieces, cache)

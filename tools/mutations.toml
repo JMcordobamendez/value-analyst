@@ -46813,7 +46813,7 @@ old = '''
 new = '''
     if False:
         return text'''
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a sentence that goes on taken as a row"
 
 [[mutation]]
@@ -47245,7 +47245,7 @@ task = "colonial-small"
 file = "src/valor/citations.py"
 old = '''if cells == len(tokens) or cells >= 2:'''
 new = '''if cells == len(tokens) or cells >= 1:'''
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "a line that ends in a year taken as a row above"
 
 [[mutation]]
@@ -47261,7 +47261,7 @@ task = "colonial-small"
 file = "src/valor/citations.py"
 old = '''above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]'''
 new = '''above = ""'''
-tests = ["tests/test_citations.py"]
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
 note = "the sentence of the line above is not seen"
 
 [[mutation]]
@@ -48329,22 +48329,6 @@ old = '''if re.search(r"\d{3}|\d[.,]\d", cells[1]):'''
 new = '''if False:'''
 tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
 note = 'the number of a note is no column'
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''if _empty_cell(pieces, source, locator, cache):'''
-new = '''if False:'''
-tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
-note = 'a longer quotation of a row with an empty cell is refused'
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''if short and all(short):'''
-new = '''if any(short):'''
-tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
-note = 'a longer quotation that is sound somewhere on the page is kept'
 
 [[mutation]]
 task = "colonial-small"

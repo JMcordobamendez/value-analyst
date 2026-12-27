@@ -98,7 +98,7 @@ has a column or a mention of notes and the figure quoted is a whole number of on
 cells after it («101», and also «396 377»); when the line below holds a word of exclusion (se excluye,
 excluding, sin incluir, no incluye, net of, except, salvo…) or is the footnote of a mark the row carries; and
 when the line above ends in a figure and is a sentence or has no label. The refusal says which: quote a
-longer passage, or look at the page. A longer quotation of a page that quotes such a short row is refused too.
+longer passage, or look at the page.
 
 What that check does not see, so read the lines around before quoting a row: a sentence below that opens with
 a capital or a number and uses no such word, or a sentence above that is short and uses none («… por un total
@@ -110,7 +110,8 @@ sentence.
 
 **Look at the page before quoting a row that has fewer cells than the heading has years.** The text of a
 PDF keeps no gap for an empty cell: the figure of the year before then stands first. The check refuses the
-rows it can count as short, and a table with no heading of years whose rows are all short passes it.
+short quotations of the rows it can count as short: a table with no heading of years whose rows are all
+short passes it, and so does a longer quotation, of five words or more, which it does not check for this.
 
 The definition of `printed-measure` is no row of a table either. Beside the figures of another column of the
 page it is read as a sentence only if it ends with its full stop and has eight words or more, a colon or a

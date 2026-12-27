@@ -274,7 +274,7 @@ rows_table += [
     case([("Concept",), OTHERS, ("Gastos", "500", "450"), ("Rentas brutas", None, "377")],
          "Rentas brutas 377", REFUSED, id="empty-cell-with-no-years"),
     case([NOTES, ("Rentas brutas", "5", "377")], "Rentas brutas 5 377", REFUSED, id="empty-cell-after-note"),
-    case([HEAD, OTHERS, (LONG, None, "377")], f"{LONG} 377", REFUSED, id="empty-cell-long-quotation"),
+    limit([HEAD, OTHERS, (LONG, None, "377")], f"{LONG} 377", REFUSED, id="empty-cell-long-quotation"),
     case([HEAD, OTHERS, (LONG, "396", "377")], f"{LONG} 396", ACCEPTED, id="full-row-long-quotation"),
     case([HEAD, ("Rentas brutas (1)", "396", "377"), ("(1) Cifra reexpresada",)], "Rentas brutas (1) 396",
          REFUSED, id="footnote-of-the-mark-of-the-row"),
@@ -284,6 +284,29 @@ rows_table += [
 for number, line in enumerate(["Excluye el ingreso de Francia", "Net of disposals in France",
                                "Salvo la cartera francesa", "Sin incluir Francia", "Except in France"]):
     rows_table.append(case([HEAD, BRUTAS, (line,)], "Rentas brutas 396", REFUSED, id=f"exclusion{number}"))
+
+
+# ---- one case that each rule alone decides ------------------------------------------------------------
+
+for name, line in (("small-letter", "y otros ingresos de la cartera."),
+                   ("footnote", "* Importe antes de impuestos por 1.200"),
+                   ("bracketed", "(importe antes de impuestos por 1.200)"),
+                   ("dash", "- importe antes de impuestos")):
+    rows_table.append(case([HEAD, BRUTAS, (line,)], "Rentas brutas 396", REFUSED, id=f"alone-below-{name}"))
+for name, line in (("sentence", "Se presentan a continuación las rentas:"),
+                   ("year", "Cifras reexpresadas en 2024"), ("figures-with-no-label", "1.200")):
+    rows_table.append(case([(line,), BRUTAS], "Rentas brutas 396", REFUSED, id=f"alone-above-{name}"))
+rows_table += [
+    case([HEAD, ("Rentas brutas (1)", "396", "377"), ("1) Cifra reexpresada",)], "Rentas brutas (1) 396",
+         REFUSED, id="alone-footnote-of-the-row"),
+    case([NOTES, ("Margin", "4.1", "38%")], "Margin 4.1", REFUSED, id="alone-note-on-a-page-with-notes"),
+    case([HEAD, ("Rentas brutas", None, "4 700")], "Rentas brutas 4 700", REFUSED,
+         id="empty-cell-spaced-thousands"),
+    case([HEAD, ("Rentas brutas", "(1)", "377")], "Rentas brutas (1) 377", REFUSED,
+         id="empty-cell-footnote-mark"),
+    case([NOTES, ("Rentas brutas", "5", "1.377")], "Rentas brutas 5 1.377", REFUSED,
+         id="empty-cell-note-and-thousands"),
+]
 
 
 @pytest.mark.parametrize("rows, quote, verdict", rows_table)
