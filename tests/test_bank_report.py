@@ -276,9 +276,12 @@ def test_graham_does_not_ask_a_bank_its_size_nor_its_liquidity():
     assert "no aplicables 2" in report.graham_table(checked)
 
 
-def test_a_solo_record_is_not_read_nor_listed():
+def test_a_solo_record_is_not_read():
     solo = [e for e in records() if e["measure"] != "customer_loans"]
     solo.append(record("customer_loans", 2025, thousands=1, group=False))
     analysis, _ = answers(company(entries=solo))
-    assert sorted(analysis["recorded"]["customer_loans"]) == ["2023", "2024"]
+    listed = analysis["recorded"]["customer_loans"]["2025"]  # listed as «no se usa», never with a figure
+    assert listed["value"] is None and listed["reason"] == "record_without_qualifier:perimeter"
     assert analysis["bank"]["series"]["cost_of_risk"]["2025"]["value"] is None
+    table = "\n".join(tables(company(entries=solo)).values())
+    assert re.search(r"Préstamos[^|]*\| 2025 \| no se usa", table)
