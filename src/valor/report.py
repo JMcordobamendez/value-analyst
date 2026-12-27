@@ -644,7 +644,7 @@ def image_note(entry: Mapping[str, Any], label: str | None = None) -> str:
     fraction = catalogue()[entry["measure"]].unit == "fraction"
     low, high = (spanish_printed(Decimal(v)) for v in image["range"])
     said = IMAGE_NOTE.format(page=image["page"], equations="; ".join(image["equations"]), low=low,
-                             high=high + (" %" if fraction else ""))
+                             high=high + (" %" if fraction else SCALE_NAMES.get(image.get("scale"), "")))
     if image["anchor"] is None:
         said += f". {IMAGE_NO_ANCHOR}"
     if image["notes"]:
@@ -865,7 +865,7 @@ DISCOUNT_UNKNOWN_MINORITIES = ("No consta si hay socios minoritarios: si los hay
 
 
 DISCOUNT_TAKEN_OUT = ("De los inmuebles del balance se han quitado {amount} millones de {currency} "
-                      "({share} %), la parte de los socios minoritarios")
+                      "({share} %){read}, la parte de los socios minoritarios")
 DISCOUNT_UNCHECKED = ("La escala del valor neto de los activos no se ha podido comprobar: no consta el "
                       "número de acciones con el que compararlo")
 
@@ -899,7 +899,8 @@ def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
     if taken := found.get("minorities_removed"):
         said.append(DISCOUNT_TAKEN_OUT.format(
             amount=spanish(Decimal(taken["amount"]) / MILLION, 1), currency=currency,
-            share=spanish(Decimal(taken["share"]) / PERCENT, 1)))
+            share=spanish(Decimal(taken["share"]) / PERCENT, 1),
+            read=" (leído en una imagen)" if taken.get("image") else ""))
     if found.get("scale_unchecked"):
         said.append(DISCOUNT_UNCHECKED)
     return said

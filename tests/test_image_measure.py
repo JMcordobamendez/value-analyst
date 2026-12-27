@@ -410,3 +410,15 @@ def test_a_group_figure_of_a_picture_in_the_parents_document_is_refused(world, t
     command = minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE))
     status, out = run(env, *command, "--perimeter", "group")
     assert (status, out["error"]) == (1, "printed_measure_no_group_passage"), out
+@pytest.mark.parametrize("altered", [b"another picture", b""])
+def test_a_stored_picture_that_was_altered_is_written_again(world, tmp_path, altered):
+    env, pdf = world
+    folders = readers(tmp_path, env, pdf, 3, BALANCE)
+    status, out = run(env, *minority(pdf, folders))
+    assert status == 0, out
+    stored = Path(out["image"]["path"])
+    stored.write_bytes(altered)
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    status, again = run(env, *minority(pdf, folders))
+    assert status == 0, again
+    assert hashlib.sha256(stored.read_bytes()).hexdigest() == again["image"]["png_sha256"]

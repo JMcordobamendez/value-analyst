@@ -159,7 +159,7 @@ errors = ["note_check_failed", "run_file", "template_version_unknown", "io"]
 
 [commands.audit-copy]
 reads = ["folder", "files", "read_only_commands"]
-errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check", "audit_copy_bad_id", "run_changed_since_check", "audit_copy_no_audited"]
+errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check", "audit_copy_bad_id", "run_changed_since_check", "audit_copy_no_audited", "audit_copy_picture_failed", "not_fetched"]
 modules = ["auditcopy.py"]
 
 [commands.audit-return]
@@ -249,7 +249,7 @@ modules = ["pdf/text.py"]
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
 optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
-errors = ["bank_check_pending", "insurer_check_pending", "not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
+errors = ["bank_check_pending", "insurer_check_pending", "not_deliverable", "io", "run_file", "internal", "template_version_unknown", "not_fetched"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that
@@ -273,8 +273,8 @@ modules = ["pdfcheck.py"]
 codes = ["summary_page_two_sparse", "table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "passages_annex_missing", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
 
 [findings.check-delivery]
-modules = ["delivery.py", "pdfpages.py"]
-codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name", "review_shape", "verdict_in_note", "audited_note_missing", "audited_note_changed", "interrogation_not_held"]
+modules = ["delivery.py", "pdfpages.py", "imagemeasure.py", "imagecheck.py", "imageread.py"]
+codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name", "review_shape", "verdict_in_note", "audited_note_missing", "audited_note_changed", "interrogation_not_held", "image_anchor_ambiguous_year", "image_anchor_differs", "image_anchor_is_figure", "image_anchor_not_checked", "image_anchor_not_tagged", "image_anchor_too_short", "image_cell_ambiguous", "image_cell_not_amount", "image_cell_not_found", "image_cell_not_percent", "image_check_fails", "image_check_invalid", "image_check_not_about_figure", "image_check_term_blank", "image_check_too_weak", "image_column_is_change", "image_figure_two_ways", "image_figure_zero", "image_needs_anchor", "image_needs_check", "image_page_text_changed", "image_picture_changed", "image_picture_gone", "image_reading_changed", "image_reading_invalid", "image_readings_differ", "image_record_changed", "image_row_refused", "image_source_changed", "image_value_not_cell", "image_year_mismatch", "image_year_not_named"]
 
 # What `valor pdf-import` (and `pdf-recheck`) quarantine a candidate for: its `quarantine[].check`, and the same
 # in the `pdf.quarantine[].check` of `valor gaps`. The reasons a check gives (`why`) are words of the vocabulary.
