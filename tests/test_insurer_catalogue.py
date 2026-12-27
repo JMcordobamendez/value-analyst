@@ -94,6 +94,12 @@ def test_gross_past_claims_say_why_the_reinsurers_part_is_left_out():
     assert error.value.code == "usage"
 
 
+def test_an_absent_record_takes_no_reinsurers_part_with_no_reinsurance():
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        qualified("past_claims_estimate", {"reinsurers_part": "not_given"}, absent=True)
+    assert error.value.code == "usage"
+
+
 def test_an_absent_record_asks_for_no_qualifier_of_its_figure():
     assert qualified("past_claims_estimate", {}, absent=True) == {}
     assert qualified("solvency_ratio_unadjusted", {}, absent=True) == {}
@@ -156,13 +162,35 @@ def test_what_each_measure_of_an_insurer_takes():
     assert read == TABLE
 
 
+def test_no_measure_of_an_insurer_takes_a_zero_a_ceiling_or_a_place():
+    mine = {m: catalogue()[m] for m in MINE}
+    assert not [m for m, d in mine.items() if d.zero or d.at_most or d.place_required or d.places]
+    assert [m for m, d in mine.items() if d.sign_asked] == ["insurance_finance_result"]
+
+
+@pytest.mark.parametrize("measure", MINE)
+def test_a_figure_of_an_insurer_is_of_no_other_company(measure):
+    """Refused before anything else is looked at, as a figure of a bank is."""
+    for kind in ("general", "bank", "property_owner", "developer"):
+        with pytest.raises(printed.PrintedMeasureError) as error:
+            qualified(measure, {}, kind)
+        assert error.value.code == "printed_measure_of_another_kind"
+        assert f"{measure} is a figure of an insurer" in str(error.value)
+
+
+@pytest.mark.parametrize("measure", ["insurance_liabilities", "hybrid_capital", "hybrid_coupon",
+                                     "shares_outstanding", "dividends_paid", "share_repurchases"])
+def test_a_figure_that_banks_and_insurers_share_is_of_any_company(measure):
+    assert qualified(measure, {}, "general") == {}
+
+
 def test_the_scope_of_the_finance_result_says_which_sign_is_which():
     assert "+ adds to the result, - takes from it" in catalogue()["insurance_finance_result"].scope
 
 
 def test_a_solvency_figure_is_that_of_the_close_of_the_year_and_of_no_other_date():
     """Mapfre prints a ratio of September beside the one of December: only the close is taken."""
-    assert {m for m, d in catalogue().items() if d.as_of_close} == {
+    assert {m for m, d in catalogue().items() if d.as_of_close and m in MINE} == {
         "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted",
         "scr_deferred_tax_adjustment"}
 

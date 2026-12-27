@@ -102,6 +102,12 @@ def test_no_text_of_the_printed_measures_names_the_engine():
 CODE_WORD = re.compile(r"(?<![\w{.:-])[a-z]+(?:_[a-z0-9]+)+(?![\w}])|\b[A-Z][A-Z0-9_]{2,}\b")
 # the words all in capitals that are Spanish accounting or names of the trade, one by one
 ACRONYMS = {
+    "AT1": "additional tier 1, the perpetual instruments of a bank",
+    "CET1": "the core capital of a bank",
+    "EBITDA": "the profit before interest, tax and depreciation, as the trade writes it",
+    "LCR": "the liquidity coverage ratio",
+    "NSFR": "the net stable funding ratio",
+    "ROTE": "return on tangible equity",
     "ASC": "the US revenue standard, ASC 606",
     "BPA": "earnings per share, in Spanish",
     "CAGR": "compound annual growth, as the trade writes it",
@@ -164,6 +170,8 @@ def test_no_fixed_text_of_the_report_says_a_word_of_the_code(module):
 def test_no_label_or_legend_says_a_word_of_the_code():
     found = tomllib.loads((SRC / "data" / "printed_measures.toml").read_text(encoding="utf-8"))
     said = [m["label_es"] for m in found["measure"]] + list(marks.LEGEND_ES_V2.values())
+    said += [text for m in found["measure"] for text in m.get("place_labels", {}).values()]
+    said += [text for q in found["qualifier"] for text in q.get("choices", {}).values()]
     assert not [text for text in said if code_words(text)]
 
 

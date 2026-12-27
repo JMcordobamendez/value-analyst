@@ -32,8 +32,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from valor import banktags, kinds, realestate, stakes
 from valor import insurer as filed
-from valor import kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -45,7 +45,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind, insurance_tags, small_activity
+from valor.esef.scope import financial_kind, insurance_tags, let_through, refusal, small_activity
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -207,12 +207,13 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
     stored = realestate.kind_in(before) if before is not None else None
-    # What a person answers, now or in an earlier fetch, lets in the financial company the tags show: it waits
-    # as a candidate of that kind, and of no other.
-    asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
+    # what a person answers, now or in an earlier fetch, lets in the financial company the tags show
     financial = financial_kind(latest)
     beside = None  # the tags of another kind that a person's answer lets through, in words
-    if financial is not None and financial[0] != asked:
+    recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)
+    asked = choice.kind if choice is not None else recorded_as
+    if financial is not None and not let_through(financial[0], None if choice is None else choice.kind,
+                                                 recorded_as):
         shown, evidence = financial
         insurer = asked in kinds.SPECS and kinds.SPECS[asked].insurance  # then the filing says bank
         # a small activity is let through only for what a person says: an insurer, or a general company
@@ -234,8 +235,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
             if general and kinds.is_open(shown):
                 hints += ('. If it is one, `valor fetch <company> --kind insurer --kind-reason "why"` '
                           "analyses it")
-            raise OutOfScope(f"{name or lei} is a financial company ({shown}: {evidence}): banks "
-                             f"and insurers are out of scope in phase 1{hints}")
+            raise OutOfScope(refusal(name or lei, shown, evidence) + hints)
         beside = small_activity_sentence(shown, tags)
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
@@ -370,6 +370,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
         notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
+    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,
@@ -393,6 +394,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            **(dict(zip(("bank", "bank_reports"), banktags.tagged(
+                [r.facts for r in reports_read], result.currency,
+                {(c.row.filing_id, d["concept"], d["start"], d["end"])
+                 for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",

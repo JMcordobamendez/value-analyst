@@ -3,6 +3,7 @@ company says so, and a record without the qualifier its company now needs is not
 
 from __future__ import annotations
 
+import tomllib
 from dataclasses import replace
 from decimal import Decimal
 
@@ -83,8 +84,9 @@ def test_an_absent_answer_takes_no_currency(record):
 
 
 def none_takes_absent(monkeypatch):
-    for name in [m for m, d in printed.catalogue().items() if d.absent]:
-        monkeypatch.delitem(printed.catalogue(), name)
+    """On a copy: a measure taken out of the catalogue itself would come back at its end, out of order."""
+    left = {m: d for m, d in printed.catalogue().items() if not d.absent}
+    monkeypatch.setattr(printed, "catalogue", lambda: left)
 
 
 def test_with_no_measure_that_takes_absent_the_message_says_so(record, monkeypatch):
@@ -223,3 +225,10 @@ def test_the_brackets_of_an_item_that_lowers_are_no_minus_to_check(tmp_path, mon
                effect="lowers", report=report_of)
     made.close()
     assert "minus" not in report_of
+
+
+def test_the_catalogue_keeps_its_order_after_these_tests():
+    """``none_takes_absent`` ran above: the groups of the catalogue are read in its order."""
+    ids = [m for m, d in printed.catalogue().items() if d.absent]
+    data = tomllib.loads(printed.CATALOGUE.read_text(encoding="utf-8"))["measure"]
+    assert ids == [row["id"] for row in data if row.get("absent")]

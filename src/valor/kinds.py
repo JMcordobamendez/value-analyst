@@ -117,6 +117,7 @@ class KindSpec:
     # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
     # figures of that account; its analysis has the insurer block, and Graham asks it its own way
     insurance: bool = False
+    bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -130,7 +131,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
-             intangibles_total=True),
+             intangibles_total=True, bank_tags=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
              rule_out=INSURER_RULE_OUT, insurance=True),
