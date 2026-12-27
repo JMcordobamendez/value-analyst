@@ -279,7 +279,8 @@ def test_a_quarterly_report_silent_on_the_unread_debt_does_not_turn_it_into_zero
     assert_unread(run("latest", "DEBT")["balance_sheet"]["financial_debt"], "us-gaap:SeniorNotes")
 
 
-@pytest.mark.parametrize("taxonomy,before", [("us-gaap", "2026.6"), ("ifrs-full", "2026.10")])
+@pytest.mark.parametrize("taxonomy,before", [("us-gaap", "2026.6"), ("ifrs-full", "2026.10"),
+                                             ("ifrs-full", "2026.11")])  # before the borrowing signs
 def test_data_stored_before_the_signs_is_stale(capsys, tmp_path, taxonomy, before):
     run = fetch(capsys, tmp_path, company(taxonomy=taxonomy))
     store = Store(tmp_path / "data" / "valor.sqlite")
