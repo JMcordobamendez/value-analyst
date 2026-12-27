@@ -82,7 +82,8 @@ def test_none_of_them_can_be_quoted():
 
 
 def test_the_same_rule_serves_an_insurer(monkeypatch):
-    table = kinds.RuleOut(frozenset({"gross_profit", "financial_debt"}), RULE, quoted=False)
+    table = kinds.RuleOut(frozenset({"gross_profit", "gross_profit_margin", "financial_debt"}), RULE,
+                          quoted=False)
     monkeypatch.setitem(kinds.SPECS, "insurer", replace(kinds.SPECS["insurer"], rule_out=table))
     found = half_year(replace(BANK, kind="insurer"))
     lines, sheet = found["quarter"]["lines"], found["balance_sheet"]

@@ -50711,8 +50711,8 @@ note = "the last period has no enterprise value either"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/kinds.py"
-old = '"gross_profit", "gross_profit_margin",'
-new = '"gross_profit",'
+old = '''"revenue", "gross_profit", "gross_profit_margin",'''
+new = '''"revenue", "gross_profit",'''
 tests = ["tests/test_insurer_rule.py"]
 note = "the margin of the last period under its own name"
 
@@ -51961,18 +51961,20 @@ note = "what is not asked can be quoted"
 [[mutation]]
 task = "bank-8b"
 file = "src/valor/kinds.py"
-old = """\"gross_profit\", \"ebit\", \"cfo\",\n"""
-new = """\n"""
+old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",
+'''
+new = '''
+'''
 tests = ["tests/test_bank_latest.py"]
 note = "the lines of a latest period are ruled out for a bank"
 
 [[mutation]]
 task = "bank-8b"
-file = "src/valor/metrics/real_estate.py"
-old = """if name in table.measures or name.removesuffix(\"_margin\") in table.measures:"""
-new = """if name in table.measures:"""
+file = "src/valor/kinds.py"
+old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",'''
+new = '''"gross_profit", "ebit", "cfo",'''
 tests = ["tests/test_bank_latest.py"]
-note = "a margin goes with the line it divides"
+note = "the gross margin of the last period is ruled out under its own name"
 
 [[mutation]]
 task = "bank-8b"

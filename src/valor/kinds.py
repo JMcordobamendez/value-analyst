@@ -104,7 +104,7 @@ BANK_RULE_OUT = RuleOut(frozenset({
     "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
     "current_ratio", "client_float",
     # the lines of a latest period (``latest.comparison``) that no annual series holds under these names
-    "gross_profit", "ebit", "cfo",
+    "gross_profit", "gross_profit_margin", "ebit", "cfo",
     "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
     "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
     # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
