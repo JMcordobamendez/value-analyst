@@ -50203,3 +50203,99 @@ old = 'accounts = without_sales_lines(accounts, kind)'
 new = 'accounts = accounts'
 tests = ["tests/test_insurer_tables.py"]
 note = "the command prints no line of sales for an insurer"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"comparable_years\"] < 5:"
+new = "if block[\"comparable_years\"] < 3:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "under five comparable years there is no cycle (D)"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if cost is not None and cost < 0 and result is not None and result > 0:"
+new = "if cost is not None and cost < 0:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "the sentence of a negative cost only with a profit of underwriting (D)"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"minorities\"]:"
+new = "if False:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "what is of the whole group is said"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"assets_held_for_sale\"] and number(\"tbv_per_share\") is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "intangibles held for sale are not subtracted, and it is said"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "return ratio is not None and said[measure].get(last) == said[\"solvency_ratio\"].get(last)"
+new = "return True"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solvency sentence only on the basis of the ratio of the page"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"qualifiers\"][\"combined_ratio\"].get(last, {}).get(\"reinsurance\") == \"net\":"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss of net on both sides only when the ratio is so"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if there(\"past_claims_points\"):"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss only beside its figure"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/keyfigures.py"
+old = "return said.replace(solo, f\"{solo}, de {analysis['company']}\")"
+new = "return said"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solo figure names the listed company"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'COMBINED_GLOSS = ("Combinado: '
+new = 'COMBINED_GLOSS = ("Ratio combinado: '
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss copied alone names no ratio without its basis"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'SOLVENCY_GLOSS = ("Solvencia: '
+new = 'SOLVENCY_GLOSS = ("Ratio de solvencia: '
+tests = ["tests/test_insurer_first_page.py"]
+note = "the same of the gloss of solvency"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis()))'
+new = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=""))'
+tests = ["tests/test_insurer_first_page.py"]
+note = "the ratio without transitionals says its basis"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()))'
+new = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=""))'
+tests = ["tests/test_insurer_first_page.py"]
+note = "the ratio without deferred taxes says its basis"

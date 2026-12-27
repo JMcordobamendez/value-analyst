@@ -503,14 +503,6 @@ FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estat
                                                        "insurer": insurer_rows}
 
 
-def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
-    """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
-    one, never a subsidiary."""
-    said = qualifiers_es({"measure": measure, "qualifiers": given})
-    solo = qualifier_defs()["perimeter"].choices["solo"]
-    return said.replace(solo, f"{solo}, de {analysis['company']}")
-
-
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
              ratio: Callable[[Any], str] | None = None,
              shares: Callable[[Any], str] | None = None) -> list[Choice]:

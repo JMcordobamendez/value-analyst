@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -49,13 +50,16 @@ def test_the_sentences_are_there_only_when_true():
     for absent in (report.OLD_STANDARD_SENTENCE, report.MINORITIES_SENTENCE, "nivel de confianza",
                    "medidas transitorias", "impuestos diferidos"):
         assert absent not in text, absent
-    # the loss is proved by the recorded figure of the reinsurance: there is none that year
+    # a year of underwriting loss whose cost is still below zero; the record, equal to the tag, proves the sign
     extra = [record("insurance_finance_result", 2025, 200, rates="excluded"),
-             record("reinsurance_result", 2025, 0)]
-    loss = page(entries=records(extra=extra),
+             record("reinsurance_result", 2025, -20)]
+    found = analysis(entries=records(extra=extra),
                 changed={"ifrs-full:InsuranceServiceResult": {2025: -20},
                          "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued": {2025: 1320}})
-    assert report.NEGATIVE_COST_SENTENCE not in loss  # negative cost, but no profit of underwriting
+    series = found["insurer"]["series"]
+    for name in ("float_cost", "underwriting_result"):
+        assert D(series[name]["2025"]["value"]) < 0, name
+    assert report.NEGATIVE_COST_SENTENCE not in report.summary_figures(found)
 
 
 def test_the_solvency_and_confidence_sentences():
@@ -68,7 +72,7 @@ def test_the_solvency_and_confidence_sentences():
              record("risk_adjustment_confidence", 2025, "0.65")]
     text = page(entries=records(extra=extra))
     assert "sin ellas sería del 150 %" in text
-    assert "Sin el ajuste por impuestos diferidos el ratio de solvencia sería del 167 %." in text
+    assert "Sin el ajuste por impuestos diferidos el ratio de solvencia sería del 167 %" in text
     assert "bajó del 75 % al 65 %" in text and "-2,0 millones de EUR" in text
     none = page(entries=records(extra=[record("solvency_ratio_unadjusted", 2025, effect="absent")]))
     assert "medidas transitorias" not in none
@@ -131,3 +135,41 @@ def test_a_solo_ratio_names_its_company_and_a_group_one_does_not():
                    as_of="2025-12-31")
     text = page(entries=records(extra=[group]))
     assert "perímetro del grupo" in text and "de Aseguradora Ejemplo" not in text
+
+
+# what a paragraph of a note that names a ratio must say beside it (spec of insurers, H): each group, a word
+DISCOUNT = ("descont", "con descuento", "sin descuento", "descuento: no se sabe")
+NOTE_WORDS = {r"ratios? combinados?": (("reaseguro",), DISCOUNT),
+              r"ratios? de solvencia": (("grupo", "individual"), ("estándar", "interno"))}
+
+
+def rich():
+    own = {**SOLO, "as_of": "2025-12-31"}
+    ratio = record("combined_ratio", 2025, D("0.908"), figure="90.8", reinsurance="net", discounted="yes",
+                   accounts="ifrs17", denominator="accounts", other_expenses="out")
+    extra = [ratio, record("solvency_ratio_unadjusted", 2025, D("1.5"), **own),
+             record("own_funds", 2025, 300, **own), record("solvency_requirement", 2025, 150, **own),
+             record("scr_deferred_tax_adjustment", 2025, 30)]
+    return page(entries=records(extra=extra))
+
+
+def under(text):
+    return [line for line in text.splitlines()
+            if line and not line.startswith(("|", "<!--", "**", "- Calidad"))]
+
+
+def test_a_solvency_sentence_says_the_basis_of_its_figure():
+    basis = "(perímetro individual, de Aseguradora Ejemplo; a 2025-12-31; fórmula estándar)"
+    said = [line for line in under(rich()) if "sería del" in line]
+    assert len(said) == 2 and all(basis in line for line in said), said
+
+
+def test_a_sentence_copied_alone_names_no_ratio_without_its_basis():
+    """A session copies a sentence of the page into its note with the figure: it passes the rule by itself."""
+    lines = under(rich())
+    assert any("sería del" in line for line in lines) and report.COMBINED_GLOSS in "\n".join(lines)
+    for line in lines:
+        for ratio, groups in NOTE_WORDS.items():
+            if re.search(ratio, line.lower()):
+                for group in groups:
+                    assert any(word in line.lower() for word in group), (group, line)

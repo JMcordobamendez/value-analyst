@@ -717,14 +717,16 @@ CONFIDENCE_SENTENCE = ("El nivel de confianza de las provisiones bajó del {befo
                        "informe no dice cuánto del resultado viene de ahí.")
 OLD_STANDARD_SENTENCE = ("Las cifras de 2022 y anteriores publicadas con la norma antigua no se comparan con "
                          "estas.")
+# a solvency sentence names its basis, so that it can be copied alone and is never a ratio of no known basis
 TRANSITIONALS_SENTENCE = ("El ratio de solvencia usa medidas transitorias o de ajuste; sin ellas sería del "
-                          "{ratio} %.")
+                          "{ratio} % ({basis}).")
 MINORITIES_SENTENCE = ("El margen y el dinero de los asegurados son de todo el grupo; el beneficio, el "
                        "patrimonio y el precio, de los accionistas de la dominante. Los minoritarios se "
                        "llevan más del 10 % del beneficio: no son de la misma gente.")
 FOR_SALE_SENTENCE = ("Hay activos mantenidos para la venta: el inmovilizado intangible que haya dentro de "
                      "ellos no se resta del valor contable tangible.")
-DEFERRED_TAX_SENTENCE = "Sin el ajuste por impuestos diferidos el ratio de solvencia sería del {ratio} %."
+DEFERRED_TAX_SENTENCE = ("Sin el ajuste por impuestos diferidos el ratio de solvencia sería del {ratio} % "
+                         "({basis}).")
 UNREALISED_SENTENCE = ("Ganancias o pérdidas todavía sin pasar por resultados, dentro del patrimonio: "
                        "{amount} millones de {currency}.")
 
@@ -758,14 +760,17 @@ def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
         said = block["qualifiers"]
         return ratio is not None and said[measure].get(last) == said["solvency_ratio"].get(last)
 
+    def basis() -> str:
+        return basis_es(analysis, "solvency_ratio", block["qualifiers"]["solvency_ratio"][last])
+
     if without is not None and same_basis("solvency_ratio_unadjusted") and without != ratio:
-        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0)))
+        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis()))
     if block["minorities"]:
         out.append(MINORITIES_SENTENCE)
     if block["assets_held_for_sale"] and number("tbv_per_share") is not None:
         out.append(FOR_SALE_SENTENCE)
     if (taxed := number("solvency_without_deferred_tax")) is not None and same_basis("own_funds"):
-        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0)))
+        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()))
     if (unrealised := number("valuation_adjustments")) is not None:
         out.append(UNREALISED_SENTENCE.format(amount=spanish(unrealised / 1_000_000, 1),
                                               currency=analysis["currency"]))
@@ -779,11 +784,13 @@ RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo
 MARGIN_GLOSS = ("Margen técnico: lo que queda de cada 100 de ingresos por seguro después de los siniestros, "
                 "los gastos del servicio y el reaseguro, sin contar las inversiones; el medio divide el "
                 "resultado de todos esos años entre sus ingresos.")
-COMBINED_GLOSS = ("Ratio combinado: siniestros y gastos por cada 100 de ingresos, con la definición de la "
+# the two glosses of a ratio do not spell its name: copied into a note, «ratio combinado» and «ratio de
+# solvencia» ask for the basis beside them, which is in the label of the row and not here
+COMBINED_GLOSS = ("Combinado: siniestros y gastos por cada 100 de ingresos, con la definición de la "
                   "empresa; por debajo del 100 %, asegurar deja margen antes de las inversiones.")
 NET_GLOSS = ("«Neto de reaseguro en los dos lados»: la parte del reaseguro se descuenta de los ingresos y de "
              "los siniestros.")
-SOLVENCY_GLOSS = ("Ratio de solvencia: fondos propios entre el capital que exige la norma; el 100 % es el "
+SOLVENCY_GLOSS = ("Solvencia: fondos propios entre el capital que exige la norma; el 100 % es el "
                   "mínimo.")
 
 
