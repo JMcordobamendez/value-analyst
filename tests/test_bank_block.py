@@ -78,7 +78,9 @@ def test_the_block_of_the_last_year_against_figures_made_by_hand():
     assert (facts["capital_date"], facts["coverage"], facts["hedges"]) == ("2025-12-31", "computed", False)
     assert "held_for_sale" not in facts
     assert got["by_year"] == {"bad_loan_base": {"2024": BOTH, "2025": BOTH},
-                              "cet1_rules": {"2024": "full", "2025": "full"}}
+                              "cet1_rules": {"2024": "full", "2025": "full"},
+                              "coverage_base": {"2024": BOTH, "2025": BOTH},
+                              "lcr_average": {"2024": None, "2025": "closing"}}
 
 
 # ---- 1. capital that does not square, or of other rules than the assets ------------------------------

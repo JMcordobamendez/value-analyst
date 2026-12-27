@@ -35,6 +35,7 @@ COMPUTED = "bank_coverage_computed"  # a coverage of ours, not of the bank
 BASE_CHANGED = "bank_base_changed"  # over another base, or other capital rules, than the year before
 RULES_CHANGED = "bank_rules_changed"
 NET_RELEASE = "bank_net_release"  # impairment below zero: more was released than provided
+ACROSS_PERIMETER = "bank_across_perimeter"  # a note: a merger, a purchase or a sale in the year
 CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")  # added to the costs; in_costs are already inside
 # where a charge with no amount would move each ratio: up the one with charges, down the one without them
 RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})
@@ -190,9 +191,11 @@ def tbv_growth_with_dividends(g: Grid, y: int) -> Val:
         return div(now + div(paid, shares, "shares_outstanding"), before, "tbv_per_share") - 1
 
     # a book at or below zero grows by no percentage: the two tangible equities say so before anything else
-    return calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),
-                equity.tbv_per_share(g, y), equity.tbv_per_share(g, y - 1),
-                equity.dividends(g, y), blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP))
+    value = calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),
+                 equity.tbv_per_share(g, y), equity.tbv_per_share(g, y - 1),
+                 equity.dividends(g, y), blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP))
+    # the figure stays (spec of banks, G), and says that the company of the two ends is not the same
+    return _with_notes(value, *([ACROSS_PERIMETER] if restated else []))
 
 
 def net_interest_on_assets(g: Grid, y: int) -> Val:
@@ -473,6 +476,23 @@ def series(g: Grid, years: list[int]) -> dict[str, dict[str, Val]]:
     return out
 
 
+def _worst_cost_of_risk(g: Grid, shown: list[int]) -> dict[str, str | None]:
+    """The year of the highest cost of risk among those that compare with the last one, how many those are,
+    and the first of them when a change (a merger, a standard) leaves older years out."""
+    compared: list[tuple[Decimal, int]] = []
+    cut = False
+    for y in shown:
+        if g.crossed(y, shown[-1], ("cost_of_risk", "loan_impairment")):
+            cut = True
+            continue
+        if (value := cost_of_risk(g, y).value) is not None:
+            compared.append((value, y))
+    if not compared:
+        return {"year": None, "since": None, "years": None}
+    return {"year": str(max(compared)[1]), "since": str(compared[0][1]) if cut else None,
+            "years": str(len(compared))}
+
+
 def _sentence_facts(g: Grid, y: int) -> dict[str, Any]:
     """What the fixed sentences of the report need of the last year and no series says."""
     figures = g.raw.get(y, {})
@@ -514,5 +534,8 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
                        "per": equity.per(g, last, m).as_dict()},
             "by_year": {f"{prefix}_{key}": {str(y): _said(g, measures, y, key) for y in shown}
                         for prefix, key, measures in (("bad_loan", "base", BAD_LOANS),
-                                                      ("cet1", "rules", CAPITAL))},
+                                                      ("cet1", "rules", CAPITAL),
+                                                      ("coverage", "base", COVERED[1:]),
+                                                      ("lcr", "average", ("lcr",)))},
+            "worst_cost_of_risk": _worst_cost_of_risk(g, shown),
             "first_year": g.first_year, "sentences": _sentence_facts(g, last)}

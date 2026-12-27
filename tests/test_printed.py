@@ -146,8 +146,8 @@ GROUPS = {
               "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital",
               "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
               "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"]}
-# read by a later task of the banks plan (the check, the block or the tables of a bank)
-READ_LATER = {"rote_printed", "efficiency_printed", "refinanced_loans", "nsfr", "insured_deposits"}
+# read only by the table of recorded figures (report.printed_tables), which takes every measure
+READ_LATER = {"efficiency_printed", "refinanced_loans", "nsfr", "insured_deposits"}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
