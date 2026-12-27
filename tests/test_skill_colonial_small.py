@@ -80,3 +80,9 @@ def test_the_guides_name_the_identifier_of_a_printed_measure():
 def test_the_keys_of_a_round_include_what_falls_for_a_group():
     said = flat(REFERENCES / "interrogation.md")
     assert "a round on a group of printed measures also has `falls`" in said
+
+
+def test_the_writing_guide_says_what_looks_like_a_row_and_is_not():
+    said = flat(REFERENCES / "writing.md")
+    assert ("Nor is one that ends in a piece of a figure or in the number of a note, or whose line opens "
+            "with a small letter.") in said

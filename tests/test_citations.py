@@ -836,3 +836,50 @@ def test_a_row_needs_the_page_it_is_on(tmp_path):
     for locator in ("", "p. 1"):
         assert code(verify("Net debt 1.500", src, locator)) == "citation_quote_too_short", locator
     assert code(verify("Net debt 1.500", src, "p. 9")) == "citation_page_missing"
+
+
+CUT = "\f".join(["Summary of the year, with nothing else to say about it.", """Debt 2025 2024
+Net debt (€ thousand) 548 123,5
+Net result -548 123
+Net loss (548 123)
+Equity €548 123
+Provisions (1 250 000)
+Growth rate 100 000%
+Financial debt 4.1 4,700 4,800
+Other loans 120 4,700 4,800
+Bank debt 4.2 4 700 4 800
+Cash and deposits (250) 300
+Margin 12,5 13,1
+iPhone 201,183
+Deferred taxes 1 45,5
+EUR 500
+The company does not expect before 2027
+a dividend of 500
+"""])
+
+
+@pytest.mark.parametrize("quote", [
+    "Net debt (€ thousand) 548",    # 548 123,5: the first group of a figure with decimals
+    "Net result -548",              # the same after a sign
+    "Net loss (548",                # after a parenthesis
+    "Equity €548",                  # after a currency
+    "Provisions (1 250",            # 1 250 000
+    "Growth rate 100",              # 100 000%
+    "Financial debt 4.1",           # the number of a note before the figures
+    "Other loans 120",
+    "Bank debt 4.2",                # before figures with spaced thousands
+    "Deferred taxes 1",             # a note number before figures with no thousands
+    "a dividend of 500",            # the second line of a sentence: its negation is above
+])
+def test_a_cut_figure_a_note_number_or_the_rest_of_a_sentence_is_no_row(tmp_path, quote):
+    assert code(verify(quote, source(tmp_path, CUT), "p. 2")) == "citation_quote_too_short"
+
+
+@pytest.mark.parametrize("quote", [
+    "Net debt (€ thousand) 548 123,5", "Provisions (1 250 000)", "Financial debt 4.1 4,700",
+    "Cash and deposits (250)",      # a figure closed by its parenthesis is whole
+    "Margin 12,5",                  # no thousands follow: two columns of rates
+    "iPhone 201,183",               # a name that opens with a small letter
+])
+def test_a_whole_figure_of_a_row_is_still_accepted(tmp_path, quote):
+    assert verify(quote, source(tmp_path, CUT), "p. 2") is None

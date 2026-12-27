@@ -41107,15 +41107,15 @@ note = "a figure followed by words taken as a row"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "if rest and words[-1].isdigit() and len(words[-1]) <= 3"
-new = "if False and len(words[-1]) <= 3"
+old = "if rest and head.isdigit() and len(head) <= 3"
+new = "if False and len(head) <= 3"
 tests = ["tests/test_citations.py"]
 note = "the first group of a figure taken as the figure"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "if not below[:1].islower():"
+old = "if not _runs_on(below):"
 new = "if True:"
 tests = ["tests/test_citations.py"]
 note = "a sentence that goes on taken as a row"
@@ -41383,3 +41383,59 @@ old = "a round on a group of printed measures also has `falls`"
 new = "a round on a group of printed measures has the same"
 tests = ["tests/test_skill_colonial_small.py"]
 note = "the keys of a round leave out falls"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if _runs_on(lines[first][1]):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "the second line of a sentence quoted as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "and not line[1:2].isupper()"
+new = ""
+tests = ["tests/test_citations.py"]
+note = "a name such as iPad taken as the rest of a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "re.match(r\"\\d{3}(?!\\d)\", rest[0])"
+new = "re.fullmatch(r\"\\d{3}\", rest[0])"
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure with decimals or a closing sign accepted"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "head = words[-1].lstrip(AROUND_FIGURE)"
+new = "head = words[-1]"
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure accepted after a sign or a currency"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if NOTE_LIKE.fullmatch(words[-1]) and THOUSANDS.search("
+new = "if False and THOUSANDS.search("
+tests = ["tests/test_citations.py"]
+note = "the number of a note accepted as the figure of the row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "(?:[ .,']\\d{3})+"
+new = "(?:[.,']\\d{3})+"
+tests = ["tests/test_citations.py"]
+note = "a figure with spaced thousands not seen after a note number"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = "or whose line opens with a small letter"
+new = "or any other"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the writing guide does not say what is no row"

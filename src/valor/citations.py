@@ -68,6 +68,8 @@ ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 # a figure of a column of a table, without the signs, the currency and the brackets around it
 COLUMN_FIGURE = re.compile(r"\d(?:[\d.,']*\d)?")
 AROUND_FIGURE = "()[]%€$£+-*"
+NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})?")  # the number of a note, or a small figure
+THOUSANDS = re.compile(r"(?<![\d.,'])\d{1,3}(?:[ .,']\d{3})+(?!\d)")
 
 
 def split_cita(inner: str) -> tuple[str, str]:
@@ -393,6 +395,12 @@ def _ends_a_row(token: str) -> bool:
     return len(core) >= 3 or "%" in token
 
 
+def _runs_on(line: str) -> bool:
+    """A line that carries a sentence on from the one above opens with a small letter (not a name such as
+    iPad)."""
+    return line[:1].islower() and not line[1:2].isupper()
+
+
 def _is_row(words: list[str], page: str) -> bool:
     """``words`` are a row of a table of ``page``: they open a line, after the figures of the row before
     (so not the end of a label that wraps, nor a label of a text read column by column), only figures
@@ -405,13 +413,19 @@ def _is_row(words: list[str], page: str) -> bool:
             continue
         if start and (flat[start - 1][1] == first or not _cell(flat[start - 1][0])):
             continue
+        if _runs_on(lines[first][1]):
+            continue
         rest = [token for token, n in flat[start + len(words):] if n == last]
         if not all(_cell(token) for token in rest):
             continue
-        if rest and words[-1].isdigit() and len(words[-1]) <= 3 and re.fullmatch(r"\d{3}", rest[0]):
-            continue  # ``548 123``: the first group of a figure
+        head = words[-1].lstrip(AROUND_FIGURE)
+        if rest and head.isdigit() and len(head) <= 3 and re.match(r"\d{3}(?!\d)", rest[0]):
+            continue  # ``548 123``: the first group of a figure, whatever follows it
+        if NOTE_LIKE.fullmatch(words[-1]) and THOUSANDS.search(
+                " ".join(token.strip(AROUND_FIGURE) for token in rest)):
+            continue  # ``4.1 4,700``: the number of a note before the figures of its row
         below = next((text for tokens, text in lines[last + 1:] if not all(map(_cell, tokens))), "")
-        if not below[:1].islower():
+        if not _runs_on(below):
             return True
     return False
 
