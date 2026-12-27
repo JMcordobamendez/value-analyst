@@ -42,6 +42,7 @@ from valor.pagequote import (
     check_typed,
     figure_runs,
     fold,
+    grouped_row,
     printed_values,
 )
 from valor.pdf import text as pdf_text
@@ -355,19 +356,26 @@ def _recorded(figures: Sequence[Part]) -> set[Decimal]:
 
 def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Part]) -> None:
     """A row of a table defines nothing: not one typed so that it ends in two figures, nor the label of one
-    whose line goes on with figures, two or more, none of them the one recorded."""
+    whose line goes on with figures, two or more, none of them the one recorded. A sentence the page ends
+    with its full stop is no label: the figures beside it are those of another column of the page."""
     said = normalise_for_match(definition)
-    found = list(_columns(said.split()))
+    found = list(_columns(said.rstrip(".").split()))
     row = len(found) > 1 and found[-1] is not None and found[-2] is not None
     if not row:
-        lines = [fold for line in pdf_text.rows(pdf, page) if (fold := normalise_for_match(line.text))]
+        # each line as it is sought in, and with the words of a figure of spaced thousands held together
+        # by an apostrophe, which is as long as the space: 4 500 is one column, not a 4 and a 500
+        words = [[fold for word in grouped_row(line).split(" ") if (fold := normalise_for_match(word))]
+                 for line in pdf_text.rows(pdf, page)]
+        lines = [" ".join(line) for line in words if line]
         text = " ".join(lines)
+        marked = " ".join(word.replace(" ", "'") for line in words for word in line)
         ends = list(accumulate(len(line) + 1 for line in lines))  # past the space that follows each line
         beside = []
         for match in _whole_words(said).finditer(text):
             stop = ends[bisect_right(ends, match.end())] - 1
             columns: list[set[Decimal]] = []
-            for values in _columns(text[match.end():stop].split()):
+            sentence = said.endswith(".") or text.startswith(".", match.end())
+            for values in _columns([] if sentence else marked[match.end():stop].split()):
                 if values is None:
                     break
                 columns.append(values)
@@ -377,7 +385,8 @@ def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Pa
     if row:
         raise PrintedMeasureError("printed_measure_definition_not_text",
                                   "--definition is a row of a table, not the text that tells what is counted "
-                                  "and what is not: quote the sentence or the note that defines the measure")
+                                  "and what is not: quote the sentence or the note that defines the measure, "
+                                  "with its full stop")
 
 
 def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:

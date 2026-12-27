@@ -639,6 +639,8 @@ PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash",
 
 
 PAGE_MARK = re.compile(r"^\[PDF p\. (\d+)\]\n", re.M)  # before each page in a text of ``page_source_text``
+# before the page of another document of a part, which is a page of its own PDF and none of the report
+OTHER_MARK = re.compile("^\\[(?:" + "|".join(map(re.escape, OTHER_PDFS.values())) + ") \\d+\\]\n", re.M)
 
 
 def _paged(source: Source, entry: dict[str, Any], cache: dict) -> Source:
@@ -648,11 +650,12 @@ def _paged(source: Source, entry: dict[str, Any], cache: dict) -> Source:
         text = load_text(source)
     except SourceProblem:
         return source  # verify says why
-    parts = PAGE_MARK.split(text)
+    parts = PAGE_MARK.split(OTHER_MARK.split(text)[0])
     held = {int(n): page for n, page in zip(parts[1::2], parts[2::2], strict=True)}
     held = held or {cited_pages(entry)[0]: text}  # a text of one page has no number written
     path = Path(cache["_scratch"]) / f"{source.id}-paged.txt"
-    path.write_text("\f".join(held.get(n, "") for n in range(1, max(held) + 1)), encoding="utf-8")
+    breaks = "\f" * (max(held) == 1)  # a text with no page break would have no page 1 to cite
+    path.write_text("\f".join(held.get(n, "") for n in range(1, max(held) + 1)) + breaks, encoding="utf-8")
     return Source(source.id, "web", str(path), sha256_file(path))
 
 
@@ -738,7 +741,8 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
         if source is None and gone_parts:
             gone = {"judgements": {"group_parts": gone_parts}}
             source = _judgement_page(gone, str(item.get("source")),
-                                     cache.setdefault("_removed_parts", {"_scratch": cache["_scratch"]}), place)
+                                     cache.setdefault("_removed_parts",
+                                     {"_scratch": cache["_scratch"]}), place)
         if source is None:
             return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
         problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)

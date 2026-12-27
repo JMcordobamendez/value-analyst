@@ -26,7 +26,7 @@ for each part of `judgements.group_parts`, the text of the pages it cites
 (`sources/group-part-<id>.txt`, its `text_path`), with the page of the other document that settles its number
 of shares and the passage on lending, and `MANIFEST.json`. A stored PDF is also in
 `pages/<id>.txt`, the same text with `[PDF p. N]` before each page: find a passage there to cite its `p. N`,
-and quote it as `sources/` has it. If
+and quote it as `sources/` has it. A whole row quoted in the note may be half a sentence that the engine does not see: read the lines above and below it. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never

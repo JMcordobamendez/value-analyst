@@ -85,7 +85,14 @@ have: quote the whole clause, negations included. The one quotation that needs n
 of a table, its label and figure as the page prints them, cited with `p. N`: it opens its line, after the
 figures of the row above, so a part of a label, the figure of another row or the first row under a heading
 in words is refused as too short. Nor is one that ends in a piece of a figure or in the number of a note,
-or whose line opens with a small letter. The stored text of a PDF separates its pages with form
+or whose line opens with a small letter. If the line above is no row or heading of the table, or the line
+below opens with a small letter or is a line in brackets that is no row, the row is accepted only when the
+quotation takes that line in too, and the refusal shows the line.
+
+What that check does not see, so read the lines around before quoting a row: a sentence whose line above
+ends as a row does («… por un total de 1.200», «… en 2024 y 2025 2024»), or whose line below opens with a
+number, a capital or a name («iPhone…»). And it may refuse a good row: on one line, «4 700 950» reads as
+one figure; quote the whole line, or the sentence. The stored text of a PDF separates its pages with form
 feeds, which do not show: `awk 'BEGIN{RS="\f"} /words of one line/{print NR}' "<text>"` gives the page of a
 passage, and a quotation cited on another page is refused with the page that holds it.
 

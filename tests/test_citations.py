@@ -894,3 +894,75 @@ def test_a_row_cited_on_another_page_is_refused_with_the_page_that_holds_it(tmp_
 @pytest.mark.parametrize("quote", ["FFO 500", "Net debt 9.999", "Net debt"])
 def test_what_is_no_row_anywhere_is_given_no_page(tmp_path, quote):
     assert "that row is on" not in verify(quote, source(tmp_path, TABLE), "p. 1")[1]
+
+
+def page(tmp_path, body):
+    """``body`` as the second page of a document."""
+    return source(tmp_path, "\f".join(["Summary of the year, with nothing else to say about it.", body]))
+
+
+@pytest.mark.parametrize("row, quote", [
+    ("Gross rents\n4.1\n4.700\n4.200", "Gross rents 4.1"),        # each cell on its own line
+    ("Gross rents\n4.1\n4 700\n4 200", "Gross rents 4.1"),
+    ("Gross rents\n4.1\n850\n790", "Gross rents 4.1"),
+    ("Gross rents\n125\n4,700\n4,200", "Gross rents 125"),
+    ("Gross rents (4.1) 4,700 4,200", "Gross rents (4.1)"),
+    ("Gross rents 4.1.2 4,700 4,200", "Gross rents 4.1.2"),
+    ("Gross rents (Note 4.1) 4,700 4,200", "Gross rents (Note 4.1)"),
+    ("Gross rents 4.1* 4,700 4,200", "Gross rents 4.1*"),
+    ("Note of IFRS 16 125 4,700", "Note of IFRS 16 125"),        # no spaced thousands: the last is a note
+])
+def test_the_number_of_a_note_is_no_row_in_any_form_or_layout(tmp_path, row, quote):
+    src = page(tmp_path, f"Total income\n100.000\n90.000\n{row}\nStaff costs\n(1.250)")
+    assert code(verify(quote, src, "p. 2")) == "citation_quote_too_short"
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u2009", "\u202f"])
+@pytest.mark.parametrize("row, quote", [
+    ("Gross rents 4_700 4_200", "Gross rents 4_700"),
+    ("Total assets 12_345_678 11_222_333", "Total assets 12_345_678"),
+    ("Gross rents\n4_700\n4_200", "Gross rents 4_700"),
+])
+def test_a_row_with_spaced_thousands_and_a_comparative_is_accepted(tmp_path, space, row, quote):
+    row, quote = row.replace("_", space), quote.replace("_", space)
+    assert verify(quote, page(tmp_path, f"Total income 100 000\n{row}"), "p. 2") is None
+
+
+@pytest.mark.parametrize("body, quote, joined", [
+    ("Left out of the figure is the year 2025\nMadrid and Barcelona 548", "Madrid and Barcelona 548",
+     "Left out of the figure is the year 2025 Madrid and Barcelona 548"),
+    ("Income of 100\nGross income 548\n(without the assets sold)", "Gross income 548",
+     "Gross income 548 (without the assets sold)"),
+    ("Sales 100\nGross income 548\n(net of VAT)", "Gross income 548", "Gross income 548 (net of VAT)"),
+    ("Sales 100\nGross income 548\nnet of VAT", "Gross income 548", "Gross income 548 net of VAT"),
+    ("Sales 100\nGross income 548\n(unaudited)", "Gross income 548", "Gross income 548 (unaudited)"),
+])
+def test_a_row_beside_a_sentence_is_quoted_only_with_its_line(tmp_path, body, quote, joined):
+    refused_as, said = verify(quote, page(tmp_path, body), "p. 2")
+    assert refused_as == "citation_quote_too_short" and "takes that line in too" in said
+    assert verify(joined, page(tmp_path, body), "p. 2") is None
+
+
+@pytest.mark.parametrize("body", [
+    "Debt 2025 2024\nGross income 548",                              # a heading of years
+    "31.12.2025 31.12.2024\nGross income 548",
+    "Net debt 1.500\nGross income 548",                             # a row of one column
+    "Occupancy 95%\nGross income 548",
+    "Other items -\nGross income 548",
+    "Net debt 12 9\nGross income 548",
+    "Total\n100.000\nGross income\n548",                            # each cell on its own line
+    "Sales 100\nGross income 548\n(-) Staff costs 300",             # a row that opens with a bracket
+    "Sales 100\nGross income 548\n(-) Staff costs\n300\n200",
+    "Sales 100\nGross income 548\niPhone 900",
+    "Sales 100\nGross income 548\nNet income 300",
+])
+def test_a_row_between_rows_and_headings_is_still_accepted(tmp_path, body):
+    assert verify("Gross income 548", page(tmp_path, body), "p. 2") is None
+
+
+@pytest.mark.parametrize("quote", [
+    "Gross income 548 (net", "income 548 (net of VAT)", "Sales 100 Gross income",
+])
+def test_the_line_taken_in_is_taken_whole(tmp_path, quote):
+    src = page(tmp_path, "Sales 100\nGross income 548\n(net of VAT)")
+    assert code(verify(quote, src, "p. 2")) == "citation_quote_too_short"

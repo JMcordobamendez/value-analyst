@@ -86,3 +86,12 @@ def test_the_writing_guide_says_what_looks_like_a_row_and_is_not():
     said = flat(REFERENCES / "writing.md")
     assert ("Nor is one that ends in a piece of a figure or in the number of a note, or whose line opens "
             "with a small letter.") in said
+    assert "the row is accepted only when the quotation takes that line in too" in said
+    assert "What that check does not see, so read the lines around before quoting a row" in said
+
+
+def test_the_auditors_are_told_to_read_the_lines_around_a_quoted_row():
+    for name in ("sonnet", "opus", "fable"):
+        said = flat(SKILL.parent.parent / "agents" / f"value-auditor-{name}.md")
+        assert ("A whole row quoted in the note may be half a sentence that the engine does not see: "
+                "read the lines above and below it.") in said, name

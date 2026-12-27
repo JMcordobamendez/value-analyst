@@ -9217,8 +9217,8 @@ note = "a relative data folder gives a relative text path"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = '''    if _text_words(pieces) < min_words and not _quoted_row(pieces, source, locator, cache):'''
-new = '''    if False:'''
+old = """        if row is not True:\n"""
+new = """        if False:\n"""
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a number or one word passes as a quotation"
 
@@ -46775,8 +46775,8 @@ note = "a year read as a column figure"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = " and not _quoted_row(pieces, source, locator, cache):"
-new = ":"
+old = '''row = _quoted_row(pieces, source, locator, cache) if short_of_words else True'''
+new = '''row = not short_of_words'''
 tests = ["tests/test_citations.py"]
 note = "a row of a table cannot be quoted"
 
@@ -46807,8 +46807,8 @@ note = "the first group of a figure taken as the figure"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "if not _runs_on(below):"
-new = "if True:"
+old = """    if _runs_on(text):\n        return text\n"""
+new = """    if False:\n        return text\n"""
 tests = ["tests/test_citations.py"]
 note = "a sentence that goes on taken as a row"
 
@@ -46839,8 +46839,8 @@ note = "a row quoted without its page"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = " and any(re.search(r\"[^\\W\\d_]{2}\", word) for word in words)"
-new = ""
+old = '''if not any(re.search(r"[^\W\d_]{2}", word) for word in words):'''
+new = '''if False:'''
 tests = ["tests/test_citations.py"]
 note = "figures with no label quoted as a row"
 
@@ -47103,16 +47103,16 @@ note = "the first group of a figure with decimals or a closing sign accepted"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "head = words[-1].lstrip(AROUND_FIGURE)"
-new = "head = words[-1]"
+old = '''head = figure.lstrip(AROUND_FIGURE)'''
+new = '''head = figure'''
 tests = ["tests/test_citations.py"]
 note = "the first group of a figure accepted after a sign or a currency"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "if NOTE_LIKE.fullmatch(words[-1]) and THOUSANDS.search("
-new = "if False and THOUSANDS.search("
+old = '''if noted and THOUSANDS.search('''
+new = '''if False and THOUSANDS.search('''
 tests = ["tests/test_citations.py"]
 note = "the number of a note accepted as the figure of the row"
 
@@ -47183,15 +47183,151 @@ note = "a figure typed with its commas breaks the row check"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = "+ _row_elsewhere(pieces, source, cache))"
-new = ")"
+old = '''else _row_elsewhere(pieces, source, cache)))'''
+new = '''else ""))'''
 tests = ["tests/test_citations.py"]
 note = "a row cited on another page refused without its page"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = " if _quoted_row(pieces, source, f\"p. {n}\", cache)]"
-new = "]"
+old = """\n             if _quoted_row(pieces, source, f\"p. {n}\", cache) is True]"""
+new = ''']'''
 tests = ["tests/test_citations.py"]
 note = "a page named for what is no row there"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''[.,]\d{1,2})*")  # the number of a note'''
+new = '''[.,]\d{1,2})?")  # the number of a note'''
+tests = ["tests/test_citations.py"]
+note = "a note 4.1.2 taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE))'''
+new = '''NOTE_LIKE.fullmatch(figure)'''
+tests = ["tests/test_citations.py"]
+note = "a note in brackets or starred taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''_cell(cell[0]), flat[start + row:])]'''
+new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:])]'''
+tests = ["tests/test_citations.py"]
+note = "a note number above the cells of its row taken as its figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''noted = not spaced and '''
+new = '''noted = '''
+tests = ["tests/test_citations.py"]
+note = "the last group of spaced thousands taken for a note"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = """\n                  and not any(map(MARKED_THOUSANDS.search, after)))"""
+new = ''')'''
+tests = ["tests/test_citations.py"]
+note = "a note after a number read as spaced thousands"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if cells == len(tokens) or cells >= 2:'''
+new = '''if cells == len(tokens) or cells >= 1:'''
+tests = ["tests/test_citations.py"]
+note = "a line that ends in a year taken as a row above"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''not tokens[-1].strip(AROUND_FIGURE) or _ends_a_row(tokens[-1])'''
+new = '''_ends_a_row(tokens[-1])'''
+tests = ["tests/test_citations.py"]
+note = "a row with a dash above read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]'''
+new = '''above = ""'''
+tests = ["tests/test_citations.py"]
+note = "the sentence of the line above is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in "([" or _table_line(tokens):'''
+new = '''if True:'''
+tests = ["tests/test_citations.py"]
+note = "a bracket below a row is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in "([" or _table_line(tokens):'''
+new = '''if text[:1] not in "([":'''
+tests = ["tests/test_citations.py"]
+note = "a row in brackets below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+new = '''return text'''
+tests = ["tests/test_citations.py"]
+note = "a row in brackets with its cells below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if row < len(words) and (rest or cut_short):'''
+new = '''if False:'''
+tests = ["tests/test_citations.py"]
+note = "part of the line below taken in"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''" ".join(word.replace(" ", "'") for line in words for word in line)'''
+new = '''" ".join(word for line in words for word in line)'''
+tests = ["tests/test_printed.py"]
+note = "spaced thousands counted as two columns"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''sentence = said.endswith(".") or text.startswith(".", match.end())'''
+new = '''sentence = False'''
+tests = ["tests/test_printed.py"]
+note = "a sentence beside a column of a table read as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''found = list(_columns(said.rstrip(".").split()))'''
+new = '''found = list(_columns(said.split()))'''
+tests = ["tests/test_printed.py"]
+note = "a typed row with its full stop taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = '''parts = PAGE_MARK.split(OTHER_MARK.split(text)[0])'''
+new = '''parts = PAGE_MARK.split(text)'''
+tests = ["tests/test_interrogation_parts.py"]
+note = "the page of another document read as one of the report"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = '''breaks = "\f" * (max(held) == 1)'''
+new = '''breaks = ""'''
+tests = ["tests/test_interrogation_parts.py"]
+note = "the only page one cannot be cited"

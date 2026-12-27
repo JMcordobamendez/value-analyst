@@ -973,3 +973,36 @@ def test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_dat
     add(store, pdf, url="https://example.com/r.pdf", folder=folder, report=report)
     row = store.conn.execute("SELECT filed, text_path FROM document").fetchone()
     assert report == {"document": "stored"} and row["filed"] is None and Path(row["text_path"]).is_file()
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0"])
+def test_a_definition_beside_its_own_figure_with_spaced_thousands_is_accepted(store, tmp_path, space):
+    said = "Net debt takes off the cash and deposits"
+    row = f"Net financial debt of the group 4{space}500 4{space}800"
+    pdf = make_pdf(tmp_path / "spaced.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (row, None, None), (said, f"4{space}500", f"4{space}800"),
+        ("Gross debt of the whole group", f"5{space}100", f"5{space}300")))])
+    record = dict(value="4500", scale="thousands", page=1, definition_page=1,
+                  quotes=["Net financial debt of the group 4\u00a0500 4\u00a0800"])
+    assert accepted(store, pdf, "company_net_debt", **record, definition=said).definition == said
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt", **record,
+            definition="Gross debt of the whole group")
+
+
+@pytest.mark.parametrize("typed", ["", "."])
+def test_a_sentence_beside_the_table_of_another_column_is_accepted(store, tmp_path, typed):
+    said = "Net debt takes off the cash and deposits"
+    pdf = make_pdf(tmp_path / "columns.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (APM_NET, None, None), (said + ".", "5,100", "5,300"),
+        ("Gross debt of the whole group", "6,100", "6,300")))])
+    definition = said + typed
+    assert accepted(store, pdf, "company_net_debt", **net(definition)).definition == definition
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt",
+            **net("Gross debt of the whole group"))
+
+
+def test_a_row_the_page_closes_with_a_full_stop_is_no_definition_when_typed(store, tmp_path):
+    row = "Other debt of the group 5,100 5,300."
+    pdf = make_pdf(tmp_path / "stop.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (APM_NET, None, None), (row, None, None)))])
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt", **net(row))
