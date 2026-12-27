@@ -264,7 +264,7 @@ def margins(s: Slice, shown: dict[str, Val]) -> dict[str, Val]:
     out = {f"{line}_margin": _margin(f"{line}_margin[{s.kind}:{s.side}]", shown[line], shown["revenue"])
            for line in ("gross_profit", "ebit", "net_profit_attrib")}
     if RENTS_NOTE in shown["revenue"].notes:  # as ``returns.gross_margin``
-        out["gross_profit_margin"] = missing(f"gross_profit_margin[{s.kind}:{s.side}]", GROSS_OVER_RENTS)
+        out["gross_profit_margin"] = missing(out["gross_profit_margin"].name, GROSS_OVER_RENTS)
     return out
 
 
