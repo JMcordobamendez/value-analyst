@@ -136,23 +136,40 @@ GROUPS = {
                "epra_earnings", "shareholder_distributions", "rent_result", "development_result",
                "development_one_off_sales", "development_margin", "impairments", "financial_value_change",
                "tax_on_adjustments", "jv_adjustments", "minority_adjustments", "hybrid_coupon",
-               "trading_margin", "trading_sales", "trading_cost", "company_ffo"],
+               "trading_margin", "trading_sales", "trading_cost", "company_ffo", "net_interest_income",
+               "gross_income", "loan_impairment", "operating_costs", "regulatory_charges", "rote_printed",
+               "efficiency_printed"],
     "value": ["nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy",
-              "development_inventory", "order_book"]}
+              "development_inventory", "order_book",
+              "customer_loans", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions",
+              "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital",
+              "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
+              "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"]}
+# read by a later task of the banks plan (the check, the block or the tables of a bank)
+READ_LATER = {"customer_loans", "net_interest_income", "gross_income",
+              "loan_impairment", "operating_costs", "regulatory_charges", "rote_printed",
+              "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions",
+              "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital",
+              "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
+              "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
+DEFINED |= {"operating_costs", "regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans",
+            "bad_loan_base", "bad_loan_ratio", "credit_provisions", "coverage_printed", "insured_deposits"}
 # the terms that take the profit to the FFO (spec of 2026-12-27), besides the two of the operating result
 FFO_EFFECTS = ["impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
                "minority_adjustments", "hybrid_coupon", "trading_margin"]
 EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
            "development_one_off_sales", *FFO_EFFECTS}
-FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield"}
+FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield",
+             "rote_printed", "efficiency_printed", "bad_loan_ratio", "coverage_printed",
+             "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr"}
 
 
-def test_the_catalogue_is_the_34_measures_of_the_specs():
+def test_the_catalogue_is_the_59_measures_of_the_specs():
     found = catalogue()
-    assert len(found) == 34 and list(found) == [m for group in GROUPS.values() for m in group]
+    assert len(found) == 59 and sorted(found) == sorted(m for group in GROUPS.values() for m in group)
     for group, ids in GROUPS.items():
         assert [m for m, d in found.items() if d.group == group] == ids
     assert {m for m, d in found.items() if d.needs_definition} == DEFINED
@@ -168,9 +185,10 @@ def test_the_catalogue_is_the_34_measures_of_the_specs():
 def test_every_measure_of_the_catalogue_is_read_by_the_code():
     src = Path(printed.__file__).parent
     readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "metrics" / "ffo.py",
-               src / "report.py", src / "keyfigures.py"]
+               src / "report.py", src / "keyfigures.py",
+               src / "metrics" / "bank.py", src / "bank.py"]
     code = "".join(p.read_text(encoding="utf-8") for p in readers if p.is_file())
-    assert [m for m in catalogue() if f'"{m}"' not in code] == []
+    assert [m for m in catalogue() if m not in READ_LATER and f'"{m}"' not in code] == []
 
 
 # ---- one figure --------------------------------------------------------------------------------------
@@ -561,7 +579,7 @@ def margin(**changes):
 def test_the_measures_that_can_be_below_zero():
     assert {m.id for m in catalogue().values() if m.negative} == {
         "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin",
-        "company_ffo"}
+        "company_ffo", "rote_printed", "bond_hedges"}
 
 
 @pytest.mark.parametrize("measure", FFO_EFFECTS)

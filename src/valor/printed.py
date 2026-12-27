@@ -101,12 +101,16 @@ class MeasureDef:
     places: tuple[str, ...] = ()  # where a part was booked, or what it is; one part alone is then enough
     place_required: bool = False  # every figure says its place, so --value is refused
     signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
+    magnitudes: bool = False  # parts add up whatever sign each is printed with: they are all charges
+    unquantified: bool = False  # --unquantified: a place that holds some of it and prints no amount
+    place_labels: dict[str, str] = field(default_factory=dict)  # a place as the table says it
     absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
     qualifiers: tuple[str, ...] = ()  # compulsory
     optional_qualifiers: tuple[str, ...] = ()
     choices: dict[str, dict[str, str]] = field(default_factory=dict)  # of a qualifier, in place of its own
     solo: bool = False  # the parent company's figure is accepted: --perimeter solo
     as_of_close: bool = False  # --as-of is the close of the fiscal year
+    groups: dict[str, str] = field(default_factory=dict)  # the group of a kind of company, in place of group
 
 
 @dataclass(frozen=True)
@@ -272,6 +276,40 @@ class PrintedMeasure:
                 **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
 
 
+def _figure_amounts(entry: Mapping[str, Any]) -> list[tuple[str | None, Decimal, Decimal]]:
+    """(place, amount, half a unit of its last printed decimal) of each quantified figure of a record."""
+    out = []
+    for part in entry["printed"]:
+        if part.get("figure") is None:
+            continue
+        typed = Decimal(part["figure"].replace(",", ""))
+        scale = SCALES[part["scale"]] if part.get("scale") else Decimal("0.01")  # no scale: a percentage
+        half = Decimal(5).scaleb(typed.as_tuple().exponent - 1)
+        out.append((part.get("place"), typed * scale, half * scale))
+    return out
+
+
+def half_unit(entry: Mapping[str, Any]) -> Decimal:
+    """How far the figure of a record can be from its value by the rounding of what is printed, in the units
+    of the value."""
+    return sum((half for _, _, half in _figure_amounts(entry)), Decimal(0))
+
+
+def place_amounts(entry: Mapping[str, Any]) -> dict[str, Decimal]:
+    """The amounts of a record with places, added up by place. Empty for ``--absent``."""
+    out: dict[str, Decimal] = {}
+    for place, amount, _ in _figure_amounts(entry):
+        out[place] = out.get(place, Decimal(0)) + amount
+    return out
+
+
+def unquantified_places(entry: Mapping[str, Any]) -> frozenset[str]:
+    """The places a record names with no amount of its own (``--unquantified``)."""
+    if entry["effect"] == "absent":
+        return frozenset()
+    return frozenset(p["place"] for p in entry["printed"] if p.get("figure") is None and p.get("place"))
+
+
 CHECK_TOLERANCE = Decimal("0.005")
 LEASE_TAG_TOLERANCE = Decimal("0.01")
 FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
@@ -400,6 +438,16 @@ def _units(figure: str, scale: str, definition: MeasureDef) -> Decimal:
     if units != units.to_integral_value():
         raise _usage(f"{figure} {scale} is not a whole number")
     return units.to_integral_value()
+
+
+def _blank(item: str, definition: MeasureDef) -> Part:
+    """``<place>@<page>`` of ``--unquantified``: the place is kept as it was said."""
+    place, at, page = item.partition("@")
+    if not definition.unquantified:
+        raise _usage(f"--unquantified is not of {definition.id}")
+    if not at or place not in definition.places or not (page.isascii() and page.isdecimal()):
+        raise _usage(f"--unquantified is <place>@<page>, the place one of {', '.join(definition.places)}")
+    return Part(None, int(page), None, place)
 
 
 def _value(definition: MeasureDef, parts: Sequence[Part], below: Sequence[bool] = ()) -> Decimal:
@@ -534,7 +582,8 @@ def add_printed_measure(
         published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
         negative: bool | None = None, report: dict[str, str] | None = None,
         at_most: str | None = None, absent: bool | None = None, kind: str = "general",
-        qualifiers: Mapping[str, str] | None = None) -> PrintedMeasure:
+        qualifiers: Mapping[str, str] | None = None,
+        unquantified: Sequence[str] = ()) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -618,7 +667,11 @@ def add_printed_measure(
         if not scaled and scale not in (None, "units"):
             raise _usage(f"{measure} is typed as printed: it takes no --scale")
         figures = [Part(value, page, scale if scaled else None)]
-    if any(f.page < 1 for f in figures):
+    blanks = [_blank(item, found) for item in unquantified]
+    if blanks and not parts:
+        raise _usage("--unquantified goes with the amounts that are printed, each in a --part: a year with "
+                     "no amount at all is not recorded")
+    if any(f.page < 1 for f in (*figures, *blanks)):
         raise _usage("the page is 1 or more")
 
     total = None
@@ -666,16 +719,25 @@ def add_printed_measure(
                                   "--definition-page)")
 
     # the pages: the quotations, each figure, the event and the definition
-    placed = [*figures, *([] if after is None else [Part(after.figure, after.page, after.scale)])]
+    placed = [*figures, *blanks,
+              *([] if after is None else [Part(after.figure, after.page, after.scale)])]
     with _as_printed():
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
         held = _quoted_on(pdf, quotes, [f.page for f in placed])
+        for blank in blanks:  # no figure is looked for on its page, so a passage of it has to be quoted
+            if not held[blank.page]:
+                said_of = f"--unquantified {blank.place}@{blank.page}"
+                raise PrintedMeasureError("printed_measure_quote_not_on_page",
+                                          f"{said_of} needs a --quote of page {blank.page}: the passage that "
+                                          "names what has no amount")
         marks = {page: quoted_marks(pdf, page, held[page]) for page in held}
         if effect != "absent" and not zero:
             for part in placed:
-                _check_figure(pdf, part, held, marks[part.page])
+                if part.figure is not None:
+                    _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
-            added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
+            added = [below for f, below in zip(figures, signs, strict=True)
+                     if f.place != TREASURY and not found.magnitudes]  # charges add up with either sign
             if parts and found.signed_parts:
                 signs = []
                 for part in figures:
@@ -754,7 +816,7 @@ def add_printed_measure(
         bound, total = total, Decimal(0)
 
     row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
-           stored_currency, json.dumps([f.as_dict() for f in figures]),
+           stored_currency, json.dumps([f.as_dict() for f in (*figures, *blanks)]),
            json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
            None if definition is None else " ".join(definition.split()), definition_page, basis,
            None if appraiser is None else appraiser.strip(), holders,

@@ -47502,3 +47502,75 @@ old = 'if k not in unsaid or v != unsaid[k]}'
 new = 'if k != "subtracted" or v}'
 tests = ["tests/test_parts_record.py"]
 note = "a record of today says it has no place"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'half = Decimal(5).scaleb(typed.as_tuple().exponent - 1)'
+new = 'half = Decimal(0)'
+tests = ["tests/test_bank_records.py"]
+note = "the rounding of what is printed"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'if not at or place not in definition.places or not (page.isascii() and page.isdecimal()):'
+new = 'if not at:'
+tests = ["tests/test_bank_records.py"]
+note = "an unquantified place is one of the measure's, with its page"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'if blanks and not parts:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "--unquantified never records a year with no amount"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'if not definition.unquantified:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "--unquantified only for the charges"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'if f.place != TREASURY and not found.magnitudes]'
+new = 'if f.place != TREASURY]'
+tests = ["tests/test_bank_records.py"]
+note = "parts of the charges may be printed with both signs"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'return Part(None, int(page), None, place)'
+new = 'return Part(None, int(page), None, "unknown")'
+tests = ["tests/test_bank_records.py"]
+note = "the place of an amount that is missing is kept as it was said"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/printed.py"
+old = 'if not held[blank.page]:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "a place with no amount stands on a passage of its page"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/report.py"
+old = '''typed += f" ({places[p['place']]})" if places and p.get("place") else ""'''
+new = '''typed += f" ({p['place']})" if places and p.get("place") else ""'''
+tests = ["tests/test_bank_records.py"]
+note = "the table says a place in Spanish, never its name in the code"
+
+[[mutation]]
+task = "bank-3"
+file = "src/valor/report.py"
+old = 'value = f"{AT_LEAST} {value}"'
+new = 'value = f"{value}"'
+tests = ["tests/test_bank_records.py"]
+note = "a sum with an amount missing is a floor"

@@ -588,6 +588,8 @@ AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es
 ABSENT = "no hay"
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
+AT_LEAST = "al menos"
+BLANK_PLACE = "sin importe propio"  # a place that holds part of the figure and prints none
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
 # unit of the catalogue -> (kind that formats it, unit of a reference)
 PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "shares": ("millions", "shares"),
@@ -614,13 +616,20 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
         value += f" {cell['mark']}"
     parts = entry["printed"]
-    typed = ""
+    places = definition.place_labels
+    typed, blank = "", []
     for p in parts:
         if p["figure"] is not None:
             less = p.get("subtracted")
             sign = (" − " if less else " + ") if typed else "−" if less else ""
             typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+            typed += f" ({places[p['place']]})" if places and p.get("place") else ""
+        elif places and p.get("place"):
+            blank.append(places[p["place"]])
     typed = typed or NO_VALUE
+    if blank:  # something is not in the sum: the value is a floor
+        typed += f"; {BLANK_PLACE}: {', '.join(dict.fromkeys(blank))}"
+        value = f"{AT_LEAST} {value}"
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE

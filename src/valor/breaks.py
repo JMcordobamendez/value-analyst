@@ -58,9 +58,7 @@ BREAKS: dict[str, tuple[Break, ...]] = {
 # Names above that are neither a chart line nor a printed measure: the name of a metric, or a figure that the
 # plan of a kind adds (that plan takes it out of here when it enters the chart or the catalogue).
 PLANNED = frozenset({
-    "loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio", "coverage_printed", "cost_of_risk",
-    "gross_income", "operating_costs", "efficiency", "risk_weighted_assets", "cet1_ratio_printed",
-    "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue",
+    "cost_of_risk", "efficiency", "cet1_ratio", "rwa_density", "cet1_headroom", "insurance_revenue",
     "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "insurance_assets",
     "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
     "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
