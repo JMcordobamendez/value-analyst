@@ -478,6 +478,7 @@ id = "insurance_service_expenses"
 label_es = "Gastos del servicio de seguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 read_by = "metric underwriting_result"
@@ -488,6 +489,7 @@ id = "insurance_service_result"
 label_es = "Resultado del servicio de seguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 negative = true
@@ -499,6 +501,7 @@ id = "reinsurance_result"
 label_es = "Resultado del reaseguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 negative = true
@@ -512,6 +515,7 @@ id = "reinsurance_assets"
 label_es = "Activos por reaseguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 absent = true
@@ -523,6 +527,7 @@ id = "insurance_assets"
 label_es = "Activos por contratos de seguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 absent = true
@@ -534,6 +539,7 @@ id = "reinsurance_liabilities"
 label_es = "Pasivos por reaseguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 absent = true
@@ -545,6 +551,7 @@ id = "paa_liabilities"
 label_es = "Pasivos por seguro medidos con el método de asignación de la prima"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 read_by = "the check of an insurer"
@@ -555,6 +562,7 @@ id = "non_attributable_expenses"
 label_es = "Gastos de asegurar fuera del resultado del servicio"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 absent = true
@@ -566,6 +574,7 @@ id = "insurance_finance_result"
 label_es = "Intereses de los pasivos por seguro en resultados"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 negative = true
@@ -580,6 +589,7 @@ id = "combined_ratio"
 label_es = "Ratio combinado según la empresa"
 unit = "fraction"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = true
 effect = false
 maximum = 300
@@ -593,6 +603,7 @@ id = "reinsurance_expense"
 label_es = "Primas cedidas al reaseguro"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 absent = true
@@ -604,6 +615,7 @@ id = "combined_ratio_base"
 label_es = "Denominador del ratio combinado de la empresa"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 read_by = "the check of the combined ratio"
@@ -614,6 +626,7 @@ id = "loss_ratio"
 label_es = "Ratio de siniestralidad según la empresa"
 unit = "fraction"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 maximum = 300
@@ -626,6 +639,7 @@ id = "expense_ratio"
 label_es = "Ratio de gastos según la empresa"
 unit = "fraction"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 read_by = "the table by year"
@@ -637,6 +651,7 @@ id = "gross_written_premiums"
 label_es = "Primas devengadas brutas"
 unit = "money"
 group = "underwriting"
+groups = { insurer = "underwriting" }
 needs_definition = false
 effect = false
 read_by = "metric written_premiums_growth"
@@ -647,6 +662,7 @@ id = "past_claims_estimate"
 label_es = "Cambio de la estimación de siniestros de años anteriores"
 unit = "money"
 group = "reserves"
+groups = { insurer = "reserves" }
 needs_definition = false
 effect = true
 absent = true
@@ -662,6 +678,7 @@ id = "risk_adjustment_confidence"
 label_es = "Nivel de confianza del ajuste por riesgo"
 unit = "fraction"
 group = "reserves"
+groups = { insurer = "reserves" }
 needs_definition = false
 effect = false
 read_by = "the sentence on the confidence level"
@@ -672,6 +689,7 @@ id = "risk_adjustment_service_change"
 label_es = "Cambio del ajuste por riesgo en el resultado"
 unit = "money"
 group = "reserves"
+groups = { insurer = "reserves" }
 needs_definition = false
 effect = true
 absent = true
@@ -684,6 +702,7 @@ id = "invested_assets"
 label_es = "Inversiones"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 read_by = "metric investment_yield"
@@ -694,6 +713,7 @@ id = "investment_result"
 label_es = "Resultado de las inversiones"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 negative = true
@@ -705,6 +725,7 @@ id = "solvency_ratio"
 label_es = "Ratio de solvencia"
 unit = "fraction"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 maximum = 1000
@@ -719,6 +740,7 @@ id = "own_funds"
 label_es = "Fondos propios admisibles de Solvencia II"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 qualifiers = ["perimeter", "model", "as_of"]
@@ -732,6 +754,7 @@ id = "solvency_requirement"
 label_es = "Capital de solvencia obligatorio"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 qualifiers = ["perimeter", "model", "as_of"]
@@ -745,6 +768,7 @@ id = "solvency_ratio_unadjusted"
 label_es = "Ratio de solvencia sin medidas transitorias ni de ajuste"
 unit = "fraction"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 maximum = 1000
@@ -760,6 +784,7 @@ id = "scr_deferred_tax_adjustment"
 label_es = "Impuestos diferidos que restan del capital obligatorio"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 absent = true
@@ -774,6 +799,7 @@ id = "valuation_adjustments"
 label_es = "Plusvalías y minusvalías no llevadas a resultados dentro del patrimonio"
 unit = "money"
 group = "capital"
+groups = { insurer = "capital" }
 needs_definition = false
 effect = false
 negative = true

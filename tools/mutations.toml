@@ -47530,8 +47530,8 @@ note = "a sign that cannot be told is taken as none"
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):'
-new = 'if False:'
+old = "if dash and _after_number(before[:dash.start()]):"
+new = "if False:"
 tests = ["tests/test_printed_places.py"]
 note = "a dash after a number is taken as a minus"
 
@@ -48290,7 +48290,7 @@ note = "a gross figure of past claims says why it is not net (B)"
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = "if basis == \"net\" and why is not None:"
+old = "if basis != \"gross\" and why is not None:"
 new = "if False:"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a net figure of past claims has no reason to give for being gross"
@@ -48610,8 +48610,8 @@ note = "a dash that may separate subtracts in silence"
 [[mutation]]
 task = "fin-7d"
 file = "src/valor/printed.py"
-old = 'if sign and _goes_against(sign, read, part.figure, held[part.page], marks[part.page]):'
-new = 'if False:'
+old = "if sign and _typed_against_page("
+new = "if False and _typed_against_page("
 tests = ["tests/test_printed_places.py"]
 note = "a typed sign goes against a certain one"
 
@@ -48674,8 +48674,8 @@ note = "brackets with a unit are not warned"
 [[mutation]]
 task = "fin-7d"
 file = "src/valor/printed.py"
-old = 'if not (found.signed_parts or negative or zero or effect == "absent"):'
-new = 'if not (found.signed_parts or zero or effect == "absent"):'
+old = "if not (said_apart or negative or zero or effect == \"absent\"):"
+new = "if not (said_apart or zero or effect == \"absent\"):"
 tests = ["tests/test_printed_review.py"]
 note = "a figure recorded as negative is warned"
 
@@ -48754,16 +48754,16 @@ note = "a date after today is taken"
 [[mutation]]
 task = "fin-7e"
 file = "src/valor/printed.py"
-old = '.endswith(tuple("0123456789%)")):'
-new = '.endswith(tuple("0123456789)")):'
+old = ".endswith(tuple(\"0123456789%)\"))"
+new = ".endswith(tuple(\"0123456789)\"))"
 tests = ["tests/test_printed_places.py"]
 note = "a dash after a percentage is taken as a minus"
 
 [[mutation]]
 task = "fin-7e"
 file = "src/valor/printed.py"
-old = '.endswith(tuple("0123456789%)")):'
-new = '.endswith(tuple("0123456789%")):'
+old = ".endswith(tuple(\"0123456789%)\"))"
+new = ".endswith(tuple(\"0123456789%\"))"
 tests = ["tests/test_printed_places.py"]
 note = "a dash after a bracket is taken as a minus"
 
@@ -48810,24 +48810,24 @@ note = "an absent record of a bank goes without its perimeter"
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = '(not absent or given.get("reinsurance") == "net")'
-new = 'not absent'
+old = "(not absent or \"reinsurers_part\" in given)"
+new = "not absent"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "an absence may contradict itself"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = "        return True in read\n"
-new = "        return False\n"
+old = "if minus or (bracketed and not brackets_either):"
+new = "if False:"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a typed plus stands over a printed minus"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = 'return any(PLUSSED.search(folded[:start]) for'
-new = 'return False and any(PLUSSED.search(folded[:start]) for'
+old = "if sign == \"-\":\n                return True\n"
+new = "if sign == \"-\":\n                return False\n"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a typed minus stands over a printed plus"
 
@@ -48866,56 +48866,56 @@ note = "the capital recorded second is not held to its part"
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nmaximum = 300"
-new = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nmaximum = 100"
+old = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = false\neffect = false\nmaximum = 300"
+new = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = false\neffect = false\nmaximum = 100"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a loss ratio over 100 is refused"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = true\neffect = false\nmaximum = 300"
-new = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = true\neffect = false\nmaximum = 100"
+old = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = true\neffect = false\nmaximum = 300"
+new = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = true\neffect = false\nmaximum = 100"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a combined ratio over 100 is refused"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"solvency_ratio\"\nlabel_es = \"Ratio de solvencia\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 1000"
-new = "id = \"solvency_ratio\"\nlabel_es = \"Ratio de solvencia\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 100"
+old = "id = \"solvency_ratio\"\nlabel_es = \"Ratio de solvencia\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 1000"
+new = "id = \"solvency_ratio\"\nlabel_es = \"Ratio de solvencia\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 100"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a solvency ratio over 100 is refused"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 1000"
-new = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 100"
+old = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 1000"
+new = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 100"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "an unadjusted ratio over 100 is refused"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 1000\nabsent = true\nqualifiers = [\"perimeter\", \"model\", \"as_of\"]\nsolo = true"
-new = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\nneeds_definition = false\neffect = false\nmaximum = 1000\nabsent = true\nqualifiers = [\"perimeter\", \"model\", \"as_of\"]\nsolo = false"
+old = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 1000\nabsent = true\nqualifiers = [\"perimeter\", \"model\", \"as_of\"]\nsolo = true"
+new = "id = \"solvency_ratio_unadjusted\"\nlabel_es = \"Ratio de solvencia sin medidas transitorias ni de ajuste\"\nunit = \"fraction\"\ngroup = \"capital\"\ngroups = { insurer = \"capital\" }\nneeds_definition = false\neffect = false\nmaximum = 1000\nabsent = true\nqualifiers = [\"perimeter\", \"model\", \"as_of\"]\nsolo = false"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "the unadjusted ratio of the company alone is refused"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"expense_ratio\"\nlabel_es = \"Ratio de gastos según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nread_by = \"the table by year\"\nscope = \"the part of the printed combined ratio; both add up to it\"\noptional_qualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]"
-new = "id = \"expense_ratio\"\nlabel_es = \"Ratio de gastos según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = false\neffect = false\nread_by = \"the table by year\"\nscope = \"the part of the printed combined ratio; both add up to it\"\noptional_qualifiers = []"
+old = "id = \"expense_ratio\"\nlabel_es = \"Ratio de gastos según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = false\neffect = false\nread_by = \"the table by year\"\nscope = \"the part of the printed combined ratio; both add up to it\"\noptional_qualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]"
+new = "id = \"expense_ratio\"\nlabel_es = \"Ratio de gastos según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = false\neffect = false\nread_by = \"the table by year\"\nscope = \"the part of the printed combined ratio; both add up to it\"\noptional_qualifiers = []"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "expense_ratio says nothing of how it is counted"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/data/printed_measures.toml"
-old = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = true\neffect = false\nmaximum = 300\nqualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]\noptional_qualifiers = [\"excludes\"]"
-new = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\nneeds_definition = true\neffect = false\nmaximum = 300\nqualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]\noptional_qualifiers = []"
+old = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = true\neffect = false\nmaximum = 300\nqualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]\noptional_qualifiers = [\"excludes\"]"
+new = "id = \"combined_ratio\"\nlabel_es = \"Ratio combinado según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\nneeds_definition = true\neffect = false\nmaximum = 300\nqualifiers = [\"reinsurance\", \"discounted\", \"accounts\", \"denominator\", \"other_expenses\"]\noptional_qualifiers = []"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "combined_ratio says nothing of how it is counted"
 
@@ -49194,16 +49194,16 @@ note = "unsigned parts of the finance result are added as printed"
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = 'True in _certain_signs(f.figure, quotes, seen) or '
-new = ''
+old = "True in _certain_signs(f.figure, quotes, seen)\n                or "
+new = ""
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a printed minus still asks for every sign"
 
 [[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
-old = ' or _printed_plus(f.figure, quotes, seen):'
-new = ':'
+old = "\n                or _typed_against_page(\"-\", f.figure, quotes, seen, signed=True)):"
+new = "):"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a printed plus still asks for every sign"
 
@@ -49230,3 +49230,99 @@ old = "for f in figures:\n        quotes, seen"
 new = "for f in figures[:0]:\n        quotes, seen"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a printed sign is not looked for"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "[mMk]€?|[mMk]{CURRENCY}|%)"
+new = "[mMk]€?|%)"
+tests = ["tests/test_printed_places.py"]
+note = "brackets with millions of a currency are no unit"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "-(?: (?:{CURRENCY} ?)?|{CURRENCY} ?)$"
+new = "- (?:{CURRENCY} ?)?$"
+tests = ["tests/test_printed_places.py"]
+note = "a dash stuck to a currency and apart from the figure is not noticed"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if negative and (plussed := "
+new = "if False and (plussed := "
+tests = ["tests/test_printed_places.py"]
+note = "a loss is said of a figure printed with a plus"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "said_apart = found.signed_parts and (parts or found.effect)"
+new = "said_apart = found.signed_parts"
+tests = ["tests/test_printed_places.py"]
+note = "one value of a measure with signed parts is not noticed"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if plus and not _after_number(before[:plus.start()]):"
+new = "if plus:"
+tests = ["tests/test_printed_places.py"]
+note = "the plus of a sum is taken as a sign"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "(before[:dash.start()].endswith(\"(\") or not NEAR[1].match(folded, end))"
+new = "not NEAR[1].match(folded, end)"
+tests = ["tests/test_printed_places.py"]
+note = "a plus is typed over a minus in brackets"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if len(definition.groups) == 1 and kind not in definition.groups:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a figure of one kind is taken in another"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if basis != \"gross\" and why is not None:"
+new = "if basis == \"net\" and why is not None:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "an absence gives a reinsurers part with no reinsurance"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/data/printed_measures.toml"
+old = "id = \"gross_written_premiums\"\n"
+new = "id = \"gross_written_premiums\"\nzero = true\n"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a figure of an insurer takes zero"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/data/printed_measures.toml"
+old = "id = \"gross_written_premiums\"\n"
+new = "id = \"gross_written_premiums\"\nat_most = true\n"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a figure of an insurer takes at_most"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/data/printed_measures.toml"
+old = "id = \"gross_written_premiums\"\n"
+new = "id = \"gross_written_premiums\"\nplace_required = true\n"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a figure of an insurer takes place_required"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/data/printed_measures.toml"
+old = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\ngroups = { insurer = \"underwriting\" }\n"
+new = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\n"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a ratio of an insurer is taken in any company"
