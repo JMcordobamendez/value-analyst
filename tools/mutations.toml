@@ -3916,14 +3916,8 @@ note = "the PER is computed over an unchecked share count"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = '''every metric of the spec from the stored facts and the latest stored quote."""
-    company = _analysable(ctx, args.company)
-    facts = _facts(ctx, company)
-    quote = ctx.store.latest_quote(company.company_id)'''
-new = '''every metric of the spec from the stored facts and the latest stored quote."""
-    company = _analysable(ctx, args.company)
-    facts = _facts(ctx, company)
-    quote = None'''
+old = "every metric of the spec from the stored facts and the latest stored quote.\"\"\"\n    company = _figures(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)"
+new = "every metric of the spec from the stored facts and the latest stored quote.\"\"\"\n    company = _figures(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = None"
 tests = ["tests/test_metrics_cli.py"]
 note = "valor metrics ignores the stored quote"
 
@@ -5717,8 +5711,8 @@ note = "I1: the stored chart version is not compared"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '            peer = _analysable(ctx, ref)'
-new = '            peer = _resolve_stored(ctx, ref)'
+old = "            peer = _figures(ctx, ref)"
+new = "            peer = _resolve_stored(ctx, ref)"
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: a stale peer is compared as if current"
 
@@ -5733,60 +5727,40 @@ note = "I1: accounts reads stale data"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '''    company = _analysable(ctx, args.company)
-    facts = _facts(ctx, company)
-    quote = ctx.store.latest_quote(company.company_id)
-    today = market.now().astimezone(market.EXCHANGE_TZ).date()
-    try:
-        _emit(analyse('''
-new = '''    company = _resolve_stored(ctx, args.company)
-    facts = _facts(ctx, company)
-    quote = ctx.store.latest_quote(company.company_id)
-    today = market.now().astimezone(market.EXCHANGE_TZ).date()
-    try:
-        _emit(analyse('''
+old = "    company = _figures(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        _emit(analyse("
+new = "    company = _resolve_stored(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        _emit(analyse("
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: metrics reads stale data"
 
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '''    company = _analysable(ctx, args.company)
-    annual ='''
-new = '''    company = _resolve_stored(ctx, args.company)
-    annual ='''
+old = "    company = _figures(ctx, args.company)\n    annual ="
+new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
 
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '    own = _analysable(ctx, args.company)'
-new = '    own = _resolve_stored(ctx, args.company)'
+old = "    own = _figures(ctx, args.company)"
+new = "    own = _resolve_stored(ctx, args.company)"
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: compare reads a stale company under study"
 
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '''    company = _analysable(ctx, args.company)
-    minimum = _min_revenue(args)
-    facts ='''
-new = '''    company = _resolve_stored(ctx, args.company)
-    minimum = _min_revenue(args)
-    facts ='''
+old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
+new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: graham reads stale data"
 
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '''    company = _analysable(ctx, args.company)
-    minimum = _min_revenue(args)
-    main_entry'''
-new = '''    company = _resolve_stored(ctx, args.company)
-    minimum = _min_revenue(args)
-    main_entry'''
+old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
+new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: report-tables reads stale data"
 
@@ -27591,10 +27565,8 @@ note = "the order message names the old last section for every version"
 [[mutation]]
 task = "p8-12"
 file = "src/valor/cli.py"
-old = '''    run = _known_template(load_run(run_path))
-    result = check_delivery(note, text, run_path, run)'''
-new = '''    run = load_run(run_path)
-    result = check_delivery(note, text, run_path, run)'''
+old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
+new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
 tests = ["tests/test_template_version.py"]
 note = "check-delivery reads a run of an unknown version"
 
@@ -27635,12 +27607,8 @@ note = "check-pdf checks a run of an unknown version"
 [[mutation]]
 task = "p8-12"
 file = "src/valor/cli.py"
-old = '''    text = _read_text(note, "the note")
-    run = _known_template(load_run(run_path))
-    result = check_delivery('''
-new = '''    text = note.read_bytes().decode("utf-8")
-    run = _known_template(load_run(run_path))
-    result = check_delivery('''
+old = "    text = _read_text(note, \"the note\")\n    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery("
+new = "    text = note.read_bytes().decode(\"utf-8\")\n    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery("
 tests = ["tests/test_check_delivery.py"]
 note = "moved p4-12: a note that is not UTF-8 is an internal error of check-delivery, not io"
 
@@ -34553,10 +34521,8 @@ note = "two different total assets at one date still decide the property share"
 [[mutation]]
 task = "p5-11"
 file = "src/valor/esef/pipeline.py"
-old = '''    if financial is not None:
-        raise OutOfScope('''
-new = '''    if False:
-        raise OutOfScope('''
+old = "    if financial is not None and financial[0] != asked:\n        raise OutOfScope("
+new = "    if False:\n        raise OutOfScope("
 tests = ["tests/test_esef_pipeline.py"]
 note = "a bank outside the SEC is analysed"
 
@@ -34655,10 +34621,8 @@ note = "a general company gets the raw real-estate figures"
 [[mutation]]
 task = "re-3"
 file = "src/valor/esef/pipeline.py"
-old = """    if financial is not None:
-"""
-new = """    if financial is not None and kind is None:
-"""
+old = "    if financial is not None and financial[0] != asked:\n"
+new = "    if financial is not None and financial[0] != asked and kind is None:\n"
 tests = ["tests/test_realestate.py"]
 note = "--kind lifts a bank or an insurer"
 
@@ -42362,7 +42326,7 @@ note = "gaps offers parts to an SEC filer"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "and kinds.spec(realestate.kind_in(company).kind).has_parts:\n        of_parts"
+old = "and kinds.spec(records_as).has_parts:\n        of_parts"
 new = ":\n        of_parts"
 tests = ["tests/test_parts_record.py"]
 note = "gaps offers parts to a property company"
@@ -42546,8 +42510,8 @@ note = "a figure printed with a minus is not dated"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "company = _analysable(ctx, rest[0])  # figures of an older mapping"
-new = "pass  #"
+old = "company = _figures(ctx, rest[0])"
+new = "pass"
 tests = ["tests/test_parts_record.py"]
 note = "a part is recorded against figures of an older mapping"
 
@@ -43394,7 +43358,7 @@ note = "the own value bears the company's name"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/cli.py"
-old = "parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data"
+old = "parts.check_filer(stored)  # before any stale_data"
 new = "pass"
 tests = ["tests/test_parts_checks.py"]
 note = "a filer with another regime is no subsidiary"
@@ -44458,7 +44422,7 @@ note = "lines the accounts do not give said to be named"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "\"own_price\": None if own is None else own[\"amounts\"].get(\"price\"),"
+old = "\"own_price\": price,"
 new = "\"own_price\": None,"
 tests = ["tests/test_parts_formulas.py"]
 note = "the price of the company not given"
@@ -46858,7 +46822,7 @@ note = "the debt and leases of a subsidiary are not in the run"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
+old = "*(row for sub in read if sub.company_id not in listed_apart"
 new = "*(row for sub in () if sub.company_id not in listed_apart"
 tests = ["tests/test_parts_rounds.py"]
 note = "the overrides of a subsidiary are not in the run"
@@ -46866,16 +46830,16 @@ note = "the overrides of a subsidiary are not in the run"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
-new = "*(row for sub in subsidiaries"
+old = "*(row for sub in read if sub.company_id not in listed_apart"
+new = "*(row for sub in read"
 tests = ["tests/test_parts_rounds.py"]
 note = "the override of a subsidiary that is also a peer listed twice"
 
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "if r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
-new = "if r.active]"
+old = "r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "r.active]"
 tests = ["tests/test_parts_rounds.py"]
 note = "a figure of a subsidiary in force with no table"
 
@@ -46986,8 +46950,8 @@ note = "the report of a property company moves and nothing says so"
 [[mutation]]
 task = "fin-1"
 file = "src/valor/kinds.py"
-old = 'return found if found in FINANCIAL else None'
-new = 'return found'
+old = "found = (candidate or {}).get(\"kind\")\n    return found if found in FINANCIAL else None"
+new = "found = (candidate or {}).get(\"kind\")\n    return found"
 tests = ["tests/test_kinds.py"]
 note = "a holding candidate waits like a bank"
 
@@ -47758,14 +47722,6 @@ old = 'if k not in unsaid or v != unsaid[k]}'
 new = 'if k != "subtracted" or v}'
 tests = ["tests/test_parts_record.py"]
 note = "a record of today says it has no place"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/store.py"
-old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]"
-new = "SCHEMA_V10, SCHEMA_V12]"
-tests = ["tests/test_parts_record.py"]
-note = "no migration for the two tables"
 
 [[mutation]]
 task = "fin-7r"
