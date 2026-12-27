@@ -41760,3 +41760,19 @@ old = "                source, target = source[key], target.setdefault(key, {})"
 new = "                source, target = source[key], out"
 tests = ["tests/test_metrics_cli.py"]
 note = "a part given out of its place"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "\"without it, a judge's copy: the only kind judge-brief takes\""
+new = "\"\""
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the help of --store loses what a copy without it is"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "A judge's copy is the one `audit-copy` makes without `--store`:"
+new = "A judge's copy is one of its own:"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide does not say how a judge's copy is made"

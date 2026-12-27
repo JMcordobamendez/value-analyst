@@ -2531,7 +2531,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the note, as check-note passed it")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.add_argument("--out", required=True, help="a new or empty folder for the copy")
-    s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
+    s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands; "
+                                   "without it, a judge's copy: the only kind judge-brief takes")
     s.add_argument("--follow-up", action="store_true",
                    help="for what was recorded or answered after the panel: the note the auditors read, "
                         "with the run as it is now")

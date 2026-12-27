@@ -45,3 +45,17 @@ def test_the_skill_says_how_to_ask_for_a_part_of_gaps_and_metrics():
     assert ("`valor metrics` and `valor gaps` answer at length: `--only <key>,<key.sub>` gives only those "
             "parts") in said
     assert "`valor gaps <TICKER> --only unmapped_extensions,overrides`" in said
+
+
+def test_the_guide_says_a_judges_copy_is_one_made_without_the_store():
+    said = flat(REFERENCES / "interrogation.md")
+    assert ("A judge's copy is the one `audit-copy` makes without `--store`: `judge-brief` refuses any other "
+            "(`judge_brief_not_judge_copy`), and it has no read-only commands.") in said
+
+
+def test_the_help_of_store_says_what_a_copy_without_it_is():
+    from valor.cli import build_parser
+
+    sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+    (store,) = [a for a in sub.choices["audit-copy"]._actions if a.dest == "store"]
+    assert "without it, a judge's copy" in store.help

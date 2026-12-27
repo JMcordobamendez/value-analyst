@@ -241,7 +241,9 @@ For each answer that is not `no_lo_se`, build its brief with the engine, never b
 `briefs/<id>-<n>.md` in the judge's copy and `evidence/judge-<id>-<n>.md` beside the record, from the record
 and the saved command outputs it names (their text is in the brief, because the judge cannot read the
 working folder), and prints `{"brief", "sha256"}`. It refuses a round that already has its verdict
-(`judge_brief_ruled`) and a copy that is not a judge's. Then dispatch a **fresh** `value-judge` agent
+(`judge_brief_ruled`) and a copy that is not a judge's.
+A judge's copy is the one `audit-copy` makes without `--store`:
+`judge-brief` refuses any other (`judge_brief_not_judge_copy`), and it has no read-only commands. Then dispatch a **fresh** `value-judge` agent
 with only two paths: the judge's copy and the brief inside it. The judge reads the brief from the file: no
 prompt is written by hand. Nothing else: never the auditor's contrary thesis, never the path of the working
 folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`, and `falls` when it returns it) for the
