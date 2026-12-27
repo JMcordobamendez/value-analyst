@@ -46920,14 +46920,6 @@ tests = ["tests/test_breaks.py"]
 note = "IFRS 17 cuts a bank with no insurer inside"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = '''and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]'''
-new = '''and (e["first_fiscal_year"] == year and set(lines) & set(e["lines"]))]'''
-tests = ["tests/test_breaks.py"]
-note = "a mean kept over a merger is not flagged"
-
-[[mutation]]
 task = "fin-12"
 file = "src/valor/readings.py"
 old = 'if not kind_spec(kind).takes_perimeter:'
@@ -48331,3 +48323,27 @@ old = '**({"conditions": conditions} if conditions else {})}'
 new = '}'
 tests = ["tests/test_cuts.py"]
 note = "the run of a note does not say the condition"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'return group if group in own else own[-1]'
+new = 'return definition.group'
+tests = ["tests/test_printed_shared.py"]
+note = "a bank is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:'
+new = 'if False:'
+tests = ["tests/test_printed_shared.py"]
+note = "dividends that differ from the tag are not said"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = '"group": group_of(definition, kind), "label_es"'
+new = '"group": definition.group, "label_es"'
+tests = ["tests/test_printed_shared.py"]
+note = "the run files a record under the group of a general company"
