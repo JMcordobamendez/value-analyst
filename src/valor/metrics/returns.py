@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from valor.calc import Grid, NotMeaningful, Val, calc, div
+from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+from valor.chart import RENTS_NOTE
 from valor.metrics.blocks import (
     capital_employed,
     invested_capital,
     invested_capital_lines,
 )
+from valor.model import GROSS_OVER_RENTS
 
 
 def _ratio(top: Decimal, opening: Decimal, closing: Decimal, average: Decimal, what: str) -> Decimal:
@@ -72,6 +74,8 @@ def _margin(g: Grid, y: int, numerator: str, name: str, notes: tuple[str, ...] =
 
 
 def gross_margin(g: Grid, y: int) -> Val:
+    if RENTS_NOTE in g.v("revenue", y).notes:  # the cost of sales is not the cost of the rents
+        return missing(f"gross_margin@{y}", GROSS_OVER_RENTS)
     return _margin(g, y, "gross_profit", "gross_margin")
 
 

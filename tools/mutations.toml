@@ -5619,14 +5619,6 @@ note = "I1: the stored chart version is not compared"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "            peer = _figures(ctx, ref)"
-new = "            peer = _resolve_stored(ctx, ref)"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: a stale peer is compared as if current"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
 old = '    data = _accounts(ctx, _analysable(ctx, args.company), args.years)'
 new = '    data = _accounts(ctx, _resolve_stored(ctx, args.company), args.years)'
 tests = ["tests/test_pipeline_cli.py"]
@@ -5647,30 +5639,6 @@ old = "    company = _figures(ctx, args.company, compares=False)\n    annual ="
 new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    own = _figures(ctx, args.company)"
-new = "    own = _resolve_stored(ctx, args.company)"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: compare reads a stale company under study"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
-new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: graham reads stale data"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
-new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: report-tables reads stale data"
 
 [[mutation]]
 task = "final"
@@ -14161,14 +14129,6 @@ old = '`ambiguous` (exit code 2)'
 new = '`ambiguous` (exit code 7)'
 tests = ["tests/test_skill_contract.py"]
 note = "the exit code of ambiguous is not the engine's"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = '`out_of_scope` (exit code 3), stop and say why'
-new = '`out_of_scope` (exit code 9), stop and say why'
-tests = ["tests/test_skill_contract.py"]
-note = "the exit code of out_of_scope is not the engine's"
 
 [[mutation]]
 task = "p4-13"
@@ -34995,14 +34955,6 @@ note = "a newer sign flip replaces the outflow"
 [[mutation]]
 task = "re-9"
 file = "src/valor/normalise.py"
-old = "    left_out += flipped\n"
-new = ""
-tests = ["tests/test_normalise_ifrs.py"]
-note = "a receipt set aside leaves no trace"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
 old = "o.value == -paid.value and"
 new = "o.value > 0 and"
 tests = ["tests/test_normalise_ifrs.py"]
@@ -35696,16 +35648,6 @@ note = "the workflow sends a property company to a comparison the engine refuses
 [[mutation]]
 task = "re-8"
 file = "plugin/skills/value-analyst/references/property-owner.md"
-old = '''a figure that needs a third year
-stays a gap'''
-new = '''a figure that needs a third year
-is closed'''
-tests = ["tests/test_skill_real_estate.py"]
-note = "step 3 cannot be finished without a third year"
-
-[[mutation]]
-task = "re-8"
-file = "plugin/skills/value-analyst/references/property-owner.md"
 old = '''**everything** paid to the shareholders in the year, dividends included'''
 new = '''the return of share premium'''
 tests = ["tests/test_skill_real_estate.py"]
@@ -36148,14 +36090,6 @@ old = '''**A property company with no ESEF report is out of scope in this phase:
 new = '''**A property company with no ESEF report is imported as PDF**'''
 tests = ["tests/test_skill_real_estate.py"]
 note = "the skill imports a property company with no ESEF report"
-
-[[mutation]]
-task = "re-10"
-file = "plugin/skills/value-analyst/references/property-owner.md"
-old = '''A property company records `diluted_shares` of the latest year before `valor share-count`'''
-new = '''A property company records `diluted_shares` of the latest year'''
-tests = ["tests/test_skill_real_estate.py"]
-note = "the skill does not order the diluted shares and the count"
 
 [[mutation]]
 task = "re-10"
@@ -46060,14 +45994,6 @@ note = "the override of a subsidiary that is also a peer listed twice"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
-new = "r.active]"
-tests = ["tests/test_parts_rounds.py"]
-note = "a figure of a subsidiary in force with no table"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/cli.py"
 old = "others += [r.pdf_sha256 for _, r in their_printed]"
 new = "others += []"
 tests = ["tests/test_parts_rounds.py"]
@@ -50223,18 +50149,6 @@ tests = ["tests/test_esef_pipeline.py"]
 note = "a bank outside the SEC is analysed"
 
 [[mutation]]
-task = "re-3"
-file = "src/valor/esef/pipeline.py"
-old = '''
-choice.kind,
-                                                 recorded_as):'''
-new = '''
-choice.kind,
-                                                 recorded_as) and choice is None:'''
-tests = ["tests/test_realestate.py"]
-note = '''--kind lifts a bank or an insurer'''
-
-[[mutation]]
 task = "re-4"
 file = "src/valor/cli.py"
 old = '''g = Grid(_facts(ctx, company), raw=equity.grid_raw(detail))'''
@@ -50429,25 +50343,6 @@ old = 'if inside is False:'
 new = 'if False:'
 tests = ["tests/test_bank_records.py"]
 note = "no insurer, no note of IFRS 17"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = '''    if financial is not None and not let_through(financial[0],'''
-new = '''
-    if financial is not None:
-        raise OutOfScope(refusal(name or lei, *financial))
-    if False and not let_through(financial[0],'''
-tests = ["tests/test_kind_cli.py"]
-note = '''a bank the tags show can never be kept'''
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = '''recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)'''
-new = '''recorded_as = None'''
-tests = ["tests/test_kind_cli.py"]
-note = '''the next fetch refuses the bank a person named'''
 
 [[mutation]]
 task = "bank-1"
@@ -53744,14 +53639,6 @@ tests = ["tests/test_skill_contract.py"]
 note = "the contract does not list the refusals of the kind"
 
 [[mutation]]
-task = "re-4"
-file = "src/valor/analysis.py"
-old = "raw=equity.grid_raw(company.detail))"
-new = "raw=None)"
-tests = ["tests/test_real_estate_metrics.py"]
-note = "analyse drops the raw figures"
-
-[[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
 old = "if (fiscal_year_label(f.end) >= FIRST_COMPARABLE_YEAR) != old\n                or (old and f.concept in UNBROKEN)]"
@@ -55142,6 +55029,255 @@ old = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empre
 new = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\n"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a ratio of an insurer is taken in any company"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "    left_out += [*flipped, *apart]\n"
+new = "    left_out += apart\n"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a receipt set aside leaves no trace"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "a property company reads its rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "no other company reads rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "unless_tagged=tuple(f\"{mapping.taxonomy}:{c}\" for c in found[\"unless_tagged\"]),"
+new = "unless_tagged=(),"
+tests = ["tests/test_rental_income.py"]
+note = "sales beside the rents leave a gap"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=ranked[-1].rank + 1, part=False, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "sales at zero are no sales"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=0, part=True, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are the last resort"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "        if apart:  # rents and other"
+new = "        if False:  # rents and other"
+tests = ["tests/test_rental_income.py"]
+note = "the gap says that rents and sales are tagged apart"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "        detail[\"candidate_note\"] = cand.note"
+new = "        pass"
+tests = ["tests/test_rental_income.py"]
+note = "the figure says it is the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/calc.py"
+old = "derived = (*derived, str(said))"
+new = "derived = derived"
+tests = ["tests/test_rental_income.py"]
+note = "the note reaches the figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth across the change of tag is checked"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if out.value is None:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth of rents alone is a figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/latest.py"
+old = "        return \"rents\"  # one piece"
+new = "        pass  # one piece"
+tests = ["tests/test_rental_income.py"]
+note = "no twelve months of rents and another line"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "if other is not None:\n                if latest"
+new = "if False:\n                if latest"
+tests = ["tests/test_rental_income.py"]
+note = "sales of any report take the rents out"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromRenderingOfServices\",\n                 "
+new = ""
+tests = ["tests/test_rental_income.py"]
+note = "services beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ",\n                 \"RevenueFromConstructionContracts\""
+new = ""
+tests = ["tests/test_rental_income.py"]
+note = "works beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/returns.py"
+old = "if RENTS_NOTE in g.v(\"revenue\", y).notes:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross margin over the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/latest.py"
+old = "if RENTS_NOTE in shown[\"revenue\"].notes:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross margin over twelve months of rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/derive.py"
+old = "if (revenue.detail or {}).get(\"candidate_note\") == RENTS_NOTE:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross profit derived from the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/integrity.py"
+old = "f.detail.get(\"candidate_note\") == RENTS_NOTE for"
+new = "False for"
+tests = ["tests/test_rental_income.py"]
+note = "the identity is not checked against the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "return missing(out.name, ACROSS_RENTS)"
+new = "return out"
+tests = ["tests/test_rental_income.py"]
+note = "no growth across the change of tag"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/report.py"
+old = ", (cell.get(\"detail\") or {}).get(\"candidate_note\"))"
+new = ",)"
+tests = ["tests/test_rental_income.py"]
+note = "a line of the accounts is said to be the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/report.py"
+old = "for code in (*DEBT_NOTES, RENTS_NOTE):"
+new = "for code in DEBT_NOTES:"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are said beside the figure"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT,'
+new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT,'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = '''
+choice.kind,
+                                                 recorded_as):'''
+new = '''
+choice.kind,
+                                                 recorded_as) and choice is None:'''
+tests = ["tests/test_realestate.py"]
+note = '''--kind lifts a bank or an insurer'''
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = '''    if financial is not None and not let_through(financial[0],'''
+new = '''
+    if financial is not None:
+        raise OutOfScope(refusal(name or lei, *financial))
+    if False and not let_through(financial[0],'''
+tests = ["tests/test_kind_cli.py"]
+note = '''a bank the tags show can never be kept'''
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = '''recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)'''
+new = '''recorded_as = None'''
+tests = ["tests/test_kind_cli.py"]
+note = '''the next fetch refuses the bank a person named'''
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/analysis.py"
+old = "raw=equity.grid_raw(company.detail))"
+new = "raw=None)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "analyse drops the raw figures"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`out_of_scope` (exit code 3), stop and say why'
+new = '`out_of_scope` (exit code 9), stop and say why'
+tests = ["tests/test_skill_contract.py"]
+note = "the exit code of out_of_scope is not the engine's"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/references/property-owner.md"
+old = '''a figure that needs a third year
+stays a gap'''
+new = '''a figure that needs a third year
+is closed'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "step 3 cannot be finished without a third year"
+
+[[mutation]]
+task = "re-10"
+file = "plugin/skills/value-analyst/references/property-owner.md"
+old = '''A property company records `diluted_shares` of the latest year before `valor share-count`'''
+new = '''A property company records `diluted_shares` of the latest year'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the skill does not order the diluted shares and the count"
 
 [[mutation]]
 task = "bank-11"

@@ -1217,7 +1217,7 @@ def add_printed_measure(
            json.dumps(said, ensure_ascii=False) if said else None, group_page)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
-                     folder=folder, companies={company_id, *own_companies}, report=report)
+                     folder=folder, companies={company_id, *own_companies}, report=report, said=said)
     if docmarks.printed_from_register(pdf):
         docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)
     if unread and report is not None:  # recorded as before: the answer asks to look
@@ -1262,10 +1262,10 @@ def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
 
 def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today: date, url: str | None,
            published: str | None, folder: Path | None, companies: set[str],
-           report: dict[str, str] | None, image: str | None = None) -> PrintedMeasure:
+           report: dict[str, str] | None, said: Mapping[str, str],
+           image: str | None = None) -> PrintedMeasure:
     """The row and, with ``url``, the PDF as a document; on a refusal no file this call wrote remains."""
     company_id, measure, fiscal_year, value = row[:4]
-    said = json.loads(row[-1]) if row[-1] else {}
     digest = sha256_file(pdf)
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
     ours = [] if folder is None else [folder / f"{digest}.pdf", folder / f"{digest}.txt"]

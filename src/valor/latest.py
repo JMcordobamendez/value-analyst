@@ -18,7 +18,7 @@ from typing import Any
 
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
-from valor.chart import Chart, Mapping
+from valor.chart import RENTS_NOTE, Chart, Mapping
 from valor.debtsigns import (
     CARRIED_KEY,
     DETAIL_KEY,
@@ -35,7 +35,7 @@ from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
 from valor.metrics.real_estate import rule_out_lines
-from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
+from valor.model import GROSS_OVER_RENTS, NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
 
@@ -143,6 +143,8 @@ def _basis_difference(a: Fact, b: Fact) -> str | None:
     (and a derived one no component concepts) to compare: where either piece is a PDF figure the line is
     the same by construction, and what still has to agree is the unit (the currency) and, in
     ``ltm_line``, the basis events."""
+    if len({(f.detail or {}).get("candidate_note") == RENTS_NOTE for f in (a, b)}) > 1:
+        return "rents"  # one piece is the rents and another the revenue of the report
     pdf = Source.PDF in (a.source, b.source)
     if not pdf and a.concept != b.concept:
         return f"concept:{a.concept}!={b.concept}"
@@ -259,9 +261,11 @@ def figures(s: Slice) -> dict[str, Val]:
 
 
 def margins(s: Slice, shown: dict[str, Val]) -> dict[str, Val]:
-    return {f"{line}_margin": _margin(f"{line}_margin[{s.kind}:{s.side}]", shown[line],
-                                      shown["revenue"])
-            for line in ("gross_profit", "ebit", "net_profit_attrib")}
+    out = {f"{line}_margin": _margin(f"{line}_margin[{s.kind}:{s.side}]", shown[line], shown["revenue"])
+           for line in ("gross_profit", "ebit", "net_profit_attrib")}
+    if RENTS_NOTE in shown["revenue"].notes:  # as ``returns.gross_margin``
+        out["gross_profit_margin"] = missing(out["gross_profit_margin"].name, GROSS_OVER_RENTS)
+    return out
 
 
 def _change(name: str, current: Val, prior: Val) -> Val:
