@@ -34647,8 +34647,8 @@ note = "zero tags are kept among the raw figures"
 [[mutation]]
 task = "re-3"
 file = "src/valor/esef/pipeline.py"
-old = '''signs = kind.kind != realestate.GENERAL or ('''
-new = '''signs = True or ('''
+old = "signs = kinds.keeps_property_signs(kind.kind, kind.candidate)"
+new = "signs = True"
 tests = ["tests/test_realestate.py"]
 note = "a general company gets the raw real-estate figures"
 
@@ -34833,16 +34833,16 @@ note = "the contract does not list the refusals of the kind"
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/blocks.py"
-old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
-new = "if g.real_estate and g.v(\"lt_debt\", y).value is None:"
+old = "if not g.spec.tagged_debt or g.recorded(TOTAL_DEBT, y) is not None:"
+new = "if not g.spec.tagged_debt and g.v(\"lt_debt\", y).value is None:"
 tests = ["tests/test_recorded_debt.py"]
 note = "the tagged debt is read when a record exists"
 
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/blocks.py"
-old = "    name = f\"financial_debt@{y}\"\n    if g.real_estate or"
-new = "    name = f\"financial_debt@{y}\"\n    if (early := unread_debt(g, y)) is not None:\n        return replace(early, name=name)\n    if g.real_estate or"
+old = "    name = f\"financial_debt@{y}\"\n    if not g.spec.tagged_debt or"
+new = "    name = f\"financial_debt@{y}\"\n    if (early := unread_debt(g, y)) is not None:\n        return replace(early, name=name)\n    if not g.spec.tagged_debt or"
 tests = ["tests/test_recorded_debt.py"]
 note = "the guard of the tagged lines is asked before the kind"
 
@@ -34897,7 +34897,7 @@ note = "the contrast of the ruled out FCF is shown"
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/graham.py"
-old = "    if g.real_estate:\n"
+old = "    if not g.spec.tagged_debt:\n"
 new = "    if False:\n"
 tests = ["tests/test_recorded_debt.py"]
 note = "Graham reads the tagged long-term debt of a property company"
@@ -35009,8 +35009,8 @@ note = "a recorded debt is said to hold the leases of the tags"
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/blocks.py"
-old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
-new = "if g.real_estate or (g.recorded(TOTAL_DEBT, y) is not None and g.v(\"lt_debt\", y).value is None):"
+old = "if not g.spec.tagged_debt or g.recorded(TOTAL_DEBT, y) is not None:"
+new = "if not g.spec.tagged_debt or (g.recorded(TOTAL_DEBT, y) is not None and g.v(\"lt_debt\", y).value is None):"
 tests = ["tests/test_recorded_debt.py"]
 note = "a record of a general company only fills a gap"
 
@@ -35033,7 +35033,7 @@ note = "the plain total is not required"
 [[mutation]]
 task = "re-5"
 file = "src/valor/esef/pipeline.py"
-old = "restates = kind.kind != realestate.GENERAL"
+old = "restates = kinds.spec(kind.kind).restates"
 new = "restates = True"
 tests = ["tests/test_restated.py"]
 note = "the kind is not asked"
@@ -35121,7 +35121,7 @@ note = "Graham grows EPS across the change"
 [[mutation]]
 task = "re-6"
 file = "src/valor/report.py"
-old = "    if kind.kind == GENERAL:\n        return accounts\n"
+old = "    if kind_spec(kind.kind).tagged_debt:\n        return accounts\n"
 new = "    if True:\n        return accounts\n"
 tests = ["tests/test_report_real_estate.py"]
 note = "the partial tagged debt is shown for a property company"
@@ -35137,8 +35137,8 @@ note = "the Ficha keeps the figures of the tagged debt"
 [[mutation]]
 task = "re-6"
 file = "src/valor/keyfigures.py"
-old = "    if analysis.get(\"real_estate\"):\n        return real_estate_rows("
-new = "    if False:\n        return real_estate_rows("
+old = "        if analysis.get(block):\n            return rows("
+new = "        if False:\n            return rows("
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "a property company gets the general first page"
 
@@ -35201,8 +35201,8 @@ note = "what a record says against the tags is not said"
 [[mutation]]
 task = "re-6"
 file = "src/valor/metrics/real_estate.py"
-old = '''if g.real_estate or measure in blocks.GENERAL_MEASURES:'''
-new = '''if True:'''
+old = "if g.spec.all_records or measure in blocks.GENERAL_MEASURES:"
+new = "if True:"
 tests = ["tests/test_report_real_estate.py"]
 note = "a general company refers to every record"
 
@@ -35225,8 +35225,8 @@ note = "an undecided company gets a report"
 [[mutation]]
 task = "re-6"
 file = "src/valor/compare.py"
-old = "if kind_in(e.company).kind != GENERAL]:"
-new = "if False]:"
+old = "for e in entries if not kind_spec(kind_in(e.company).kind).comparable]:"
+new = "for e in entries if False]:"
 tests = ["tests/test_report_real_estate.py"]
 note = "property companies are compared on ratios of another business"
 
@@ -35281,8 +35281,8 @@ note = "the run does not say the kind"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = '''if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]'''
-new = '''if r.active]'''
+old = "if r.active and (every or r.measure in GENERAL_MEASURES)]"
+new = "if r.active]"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a general company lists measures it cannot quote"
 
@@ -35857,7 +35857,7 @@ note = "the path of a removed figure travels"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,"
+old = "kind=kind.as_dict() if not kinds.spec(kind.kind).plain or kind.set_by_hand else None,"
 new = "kind=kind.as_dict(),"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a general run gains its kind"
@@ -35865,7 +35865,7 @@ note = "a general run gains its kind"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,"
+old = "kind=kind.as_dict() if not kinds.spec(kind.kind).plain or kind.set_by_hand else None,"
 new = "kind=kind.as_dict() if kind.set_by_hand else None,"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a company by rule loses its kind"
@@ -36093,7 +36093,7 @@ note = "a column of adjustments is read as a balance"
 [[mutation]]
 task = "re-8"
 file = "src/valor/keyfigures.py"
-old = "if analysis.get(\"real_estate\"):"
+old = "if analysis.get(block):"
 new = "if False:"
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "a property company gets the first page of an ordinary one, with FCF and ROCE"
@@ -36301,7 +36301,7 @@ note = "the quotation of the figure is taken as its definition"
 
 [[mutation]]
 task = "re-10"
-file = "src/valor/metrics/real_estate.py"
+file = "src/valor/kinds.py"
 old = "\"net_debt_ebit\", \"net_debt_leases_ebit\","
 new = "\"net_debt_leases_ebit\","
 tests = ["tests/test_real_estate_metrics.py"]
@@ -36310,8 +36310,8 @@ note = "a property company is shown net debt over an EBIT with appraisals"
 [[mutation]]
 task = "re-10"
 file = "src/valor/metrics/real_estate.py"
-old = "if not key.startswith(\"fcf_simple_\") or key.startswith(RULED_YIELDS):"
-new = "if not key.startswith(\"fcf_simple_\"):"
+old = "table.yields_ruled is not None and key.startswith(table.yields_ruled))"
+new = "False)"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the simple yield before leases is shown"
 
@@ -36326,7 +36326,7 @@ note = "a ruled row is printed as dashes"
 [[mutation]]
 task = "re-10"
 file = "src/valor/latest.py"
-old = "rule_out_lines(block[\"lines\"])"
+old = "rule_out_lines(block[\"lines\"], ruled)"
 new = "pass"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the margins of the latest quarter are not ruled"
@@ -36334,7 +36334,7 @@ note = "the margins of the latest quarter are not ruled"
 [[mutation]]
 task = "re-10"
 file = "src/valor/latest.py"
-old = "note = NO_INTERIM if kind_in(company).kind == \"general\" else NO_INTERIM_STORED"
+old = "note = NO_INTERIM if kind_spec(kind_in(company).kind).interim_from_filings else NO_INTERIM_STORED"
 new = "note = NO_INTERIM"
 tests = ["tests/test_latest.py"]
 note = "a property company is told there is no interim report when none is stored"
@@ -36599,33 +36599,25 @@ note = "one year of change is a mean in the gaps and references"
 
 [[mutation]]
 task = "re-10"
-file = "src/valor/metrics/real_estate.py"
-old = '''
-"fcf_before_split", "fcf_yield_ltm",  #'''
-new = '''
-#'''
+file = "src/valor/kinds.py"
+old = "\"fcf_before_split\", \"fcf_yield_ltm\",  #"
+new = "#"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the interim cash flow before leases is shown to a property company"
 
 [[mutation]]
 task = "re-10"
 file = "src/valor/latest.py"
-old = '''
-for name in RULED_OUT & ltm.keys():'''
-new = '''
-for name in ():'''
+old = "for name in ruled.measures & ltm.keys():"
+new = "for name in ():"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the last twelve months keep the ruled lines"
 
 [[mutation]]
 task = "re-10"
 file = "src/valor/latest.py"
-old = '''
-        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
-                          if kind_in(company).kind != "general" else'''
-new = '''
-        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
-                          if False else'''
+old = "\"fcf_yield_ltm\": (missing(\"fcf_yield_ltm\", ruled.reason, Status.NOT_MEANINGFUL) if ruled else"
+new = "\"fcf_yield_ltm\": (missing(\"fcf_yield_ltm\", ruled.reason, Status.NOT_MEANINGFUL) if False else"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yield of the latest market is not ruled out"
 
@@ -36920,8 +36912,8 @@ note = "an ordinary company is told of a way out it does not have"
 [[mutation]]
 task = "re-10"
 file = "src/valor/sharecount.py"
-old = 'lets = kind_in(company).kind != GENERAL'
-new = 'lets = False'
+old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
+new = "lets = False"
 tests = ["tests/test_sharecount.py"]
 note = "a property company loses the third base"
 
@@ -37538,25 +37530,25 @@ note = "a table with no row prints an empty header"
 
 [[mutation]]
 task = "dates"
-file = 'src/valor/metrics/real_estate.py'
-old = '"ebit_yoy", "ebit_cagr3"'
-new = '"ebit_cagr3"'
+file = "src/valor/kinds.py"
+old = "\"ebit_yoy\", \"ebit_cagr3\""
+new = "\"ebit_cagr3\""
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EBIT of a property company is printed"
 
 [[mutation]]
 task = "dates"
-file = 'src/valor/metrics/real_estate.py'
-old = '"eps_diluted_yoy", "eps_diluted_cagr3",'
-new = '"eps_diluted_cagr3",'
+file = "src/valor/kinds.py"
+old = "\"eps_diluted_yoy\", \"eps_diluted_cagr3\","
+new = "\"eps_diluted_cagr3\","
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EPS of a property company is printed"
 
 [[mutation]]
 task = "dates"
-file = 'src/valor/metrics/real_estate.py'
-old = '_ruled(lines["ebit"], "change")'
-new = 'pass'
+file = "src/valor/metrics/real_estate.py"
+old = "_ruled(lines[\"ebit\"], \"change\", table.reason)"
+new = "pass"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the change of EBIT of the latest period is printed"
 
@@ -40930,8 +40922,8 @@ note = "a holding is never asked about"
 [[mutation]]
 task = "sotp-2"
 file = "src/valor/esef/pipeline.py"
-old = "kind.candidate is not None and kind.candidate.get(\"kind\") != stakes.HOLDING)"
-new = "kind.candidate is not None)"
+old = "signs = kinds.keeps_property_signs(kind.kind, kind.candidate)"
+new = "signs = kinds.spec(kind.kind).property_signs or kind.candidate is not None"
 tests = ["tests/test_holding.py"]
 note = "a candidate holding gets the raw figures of a property company"
 
@@ -41130,7 +41122,7 @@ note = "the kind of a fetched company is taken at the import and silently droppe
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/cli.py"
-old = "if args.kind in realestate.BUSINESSES:"
+old = "if args.kind in kinds.SPECS and not kinds.SPECS[args.kind].by_pdf:"
 new = "if False:"
 tests = ["tests/test_holding_pdf.py"]
 note = "a PDF-only company is taken as a property company"
@@ -42194,7 +42186,7 @@ note = "parts of an undecided kind"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if kind.kind != GENERAL:"
+old = "if not kind_spec(kind.kind).has_parts:"
 new = "if False:"
 tests = ["tests/test_parts_record.py"]
 note = "parts of a property company"
@@ -42370,7 +42362,7 @@ note = "gaps offers parts to an SEC filer"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "and realestate.kind_in(company).kind == realestate.GENERAL:\n        of_parts"
+old = "and kinds.spec(realestate.kind_in(company).kind).has_parts:\n        of_parts"
 new = ":\n        of_parts"
 tests = ["tests/test_parts_record.py"]
 note = "gaps offers parts to a property company"
@@ -44354,7 +44346,7 @@ note = "a missing rate of the currency of the accounts gives no reason"
 [[mutation]]
 task = "sotp-7"
 file = "src/valor/metrics/blocks.py"
-old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
+old = "if not g.spec.tagged_debt or g.recorded(TOTAL_DEBT, y) is not None:"
 new = "if g.recorded(TOTAL_DEBT, y) is not None:"
 tests = ["tests/test_parts_formulas.py"]
 note = "the tagged debt of a property subsidiary read"
