@@ -543,7 +543,9 @@ def _analysable(ctx: Context, ref: str) -> Company:
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
-    if pdf_only or ctx.store.pdf_reports(company.company_id):
+    kind = realestate.kind_in(company)  # a bank or an insurer is read from no PDF: nothing to assemble
+    financial = kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate)
+    if not financial and (pdf_only or ctx.store.pdf_reports(company.company_id)):
         made = (company.detail or {}).get("pdf") or {}
         running = pdf_importer.versions(ctx, company)
         if any(made.get(k) != v for k, v in running.items()):

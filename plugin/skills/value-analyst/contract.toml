@@ -212,7 +212,7 @@ modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py
 findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
 optional_reads = ["kind"]  # a PDF-only company asked or answered
-errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
+errors = ["financial_company_not_by_pdf", "pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 
 [commands.check-delivery]

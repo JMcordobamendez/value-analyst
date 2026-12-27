@@ -46618,7 +46618,7 @@ note = "negative premiums ceded give no net ratio"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "    _refuse_financial_by_pdf(company, header, source)\n"
+old = "    _refuse_financial_by_pdf(company, header, source, choice, fetched)\n"
 new = ""
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "an insurer is never imported from a PDF (A)"
@@ -46626,7 +46626,63 @@ note = "an insurer is never imported from a PDF (A)"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "if kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate):"
-new = "if False:"
+old = "        raise _financial_refusal(company)\n    stored"
+new = "        pass\n    stored"
 tests = ["tests/test_insurer_by_pdf.py"]
-note = "a stored financial company is refused whatever its pages say (A)"
+note = "a stored financial company is refused before anything is kept (A)"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "        raise _financial_refusal(company)\n    folder"
+new = "        pass\n    folder"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "nor assembled again by a recheck"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "        ctx.store.replace_facts(company_id, Source.PDF, [])\n"
+new = ""
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a fetch that leaves a candidate takes its PDF figures out"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "else stored.set_by_hand is not None and not stored.candidate)"
+new = "else False)"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "the answer is kept for later reports"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "said = (choice.kind == realestate.GENERAL if choice is not None"
+new = "said = (False if choice is not None"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "general with its reason lifts the refusal by labels"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
+new = "ends = [*starts[:-1], starts[-1] + 1] if starts else []"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a statement over two pages"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
+new = "ends = [*(following - 1 for following in starts[1:]), starts[-1]] if starts else []"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "the last statement may run onto the next page"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/cli.py"
+old = "if not financial and (pdf_only or"
+new = "if (pdf_only or"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a refused recheck is not asked for"
