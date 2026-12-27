@@ -131,6 +131,112 @@ If one of these is not so, stop and report before writing the task.
 - Intangibles: the tagged total is subtracted when there is one; parts above it by more than rounding (`parts - whole > 3 * tolerance(parts, whole)`) are the gap `intangibles_conflict`; with one line and no total, the note `intangibles_without_goodwill` or `intangibles_without_other`. A hybrid coupon below zero is `hybrid_coupon_negative`. These gaps reach a reader nested (`missing_input:intangibles@AAAA(...)`): compare them with `in`.
 - `FIRST_PAGES` in `keyfigures.py`, `judgement_keys` in `KindSpec`, the contract group `vocabulary.financials`, the section «Shared by banks and insurers» of `printed-measures.md`.
 
+## The base of Tasks 10 to 15
+
+Written on 2026-12-27 after Tasks 1 to 9a came back from the cloud. Tasks 10 to 15 sit on those branches **and** on the newer half of the shared base, which nobody had joined yet. **They are written and delivered in the order 12, 10, 11, 13, 14, 15** (12 depends only on 9b). Until one branch holds it all, build it so:
+
+```bash
+git switch -c <your branch> origin/claude/insurers-task-5   # Tasks 2 to 9a
+for b in origin/claude/insurers-task-1 origin/claude/base-task-9 origin/claude/base-cuts origin/claude/base \
+         origin/claude/base-lane-a origin/claude/base-lane-b origin/claude/base-task-12 origin/main; do
+  git merge --no-edit "$b"   # resolve before the next one
+done
+# then Task 9b: merge origin/claude/insurers-task-9b if it exists, else write Task 9b first
+```
+
+The conflicts the trial found, and how to resolve them:
+
+- `tools/mutations.toml`: append-only, keep both sides.
+- `breaks.py`, the list `_IFRS17_INSURER` (merging `base-cuts`): the names of the side you had, then `*_MINORITIES` at the end.
+- `reasons.py` imports (merging `base`): `from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending` and `from valor.labels import labels_es, measure_labels_es`. `analysis.py` imports: the side that imports `insurer`.
+- `calc.py` (merging `base-task-12`, which cuts a change of perimeter on both sides of its year): import `NAMED, PER_SHARE_LINES, PERIMETER, between, events_for, on_new_basis` from `valor.breaks`, and keep the cut by figure with `between` for the rest:
+
+```python
+    def _cuts(self, start: int, end: int, lines: Sequence[str]) -> list[tuple[dict[str, Any], int]]:
+        """The events that leave the figures of ``start`` to ``end`` on two bases, each with the first year
+        that is all on the new one. A change of standard is asked of every stored figure of ``lines``; a name
+        no figure is stored under goes by the years."""
+        touched = set(lines)
+        out = []
+        for e in self.events:
+            if not e.get("cut"):
+                continue
+            if "standard" in e:
+                sides: set[tuple[str, int, bool]] = set()
+                for line in touched & set(e["lines"]):
+                    found = [(y, f) for y in range(start, end + 1)
+                             if (f := self._facts.get((line, y))) is not None and f.value is not None]
+                    for y, f in found or [(start, None), (end, None)]:
+                        sides |= {s for s in self.bases(line, y, f and f.document) if s[0] == e["id"]}
+                if reason := mixed(sides):
+                    out.append((e, int(reason.rpartition(":")[2])))
+            elif between(e, start, end) and (
+                    touched & set(e["lines"]) or (e.get("every_total") and touched - PER_SHARE_LINES)):
+                out.append((e, e["first_fiscal_year"]))
+        return out
+```
+
+and, in `Grid.average`:
+
+```python
+        crossed = [e for e in self.events
+                   if "standard" not in e
+                   and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]
+```
+
+With the merge done, three tests of the two halves contradict each other. Change them so (commit: `test: the two halves of the base agree`):
+
+```diff
+diff --git a/tests/test_cuts.py b/tests/test_cuts.py
+index 1d39e3ed..255b2728 100644
+--- a/tests/test_cuts.py
++++ b/tests/test_cuts.py
+@@ -17,6 +17,7 @@ from test_kind_cli import run
+ from test_realestate import REGISTER
+ 
+ from valor import breaks, kinds, metrics
++from valor import insurer as insurer_filed
+ from valor.calc import Grid, Val, calc, div
+ from valor.chart import load_chart
+ from valor.esef.client import URL_FILINGS
+@@ -261,6 +262,8 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
+         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
+     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+     monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
++    # an insurer's fetch drops the figures of the old standard; the cut is asked of a series that has them
++    monkeypatch.setattr(insurer_filed, "clean", lambda reports: [f for r in reports for f in r.facts])
+     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+     store = Store(tmp_path / "valor.sqlite")
+     try:
+diff --git a/tests/test_insurer_check.py b/tests/test_insurer_check.py
+index 357b27f4..20e00d43 100644
+--- a/tests/test_insurer_check.py
++++ b/tests/test_insurer_check.py
+@@ -58,4 +58,4 @@ def test_the_command_names_what_is_missing(capsys, tmp_path, monkeypatch):
+     assert fetch(capsys, root, "insurer")[0] == 0
+     code, out = run(capsys, root, "metrics", LEI)
+     assert (code, out["error"]) == (1, "insurer_check_pending"), out
+-    assert out["message"].endswith(f"lo que falta: {PAA}."), out["message"]
++    assert f"lo que falta: {PAA}. Si no es una aseguradora" in out["message"], out["message"]
+diff --git a/tests/test_insurer_underwriting.py b/tests/test_insurer_underwriting.py
+index 0650a5ab..8ad7d464 100644
+--- a/tests/test_insurer_underwriting.py
++++ b/tests/test_insurer_underwriting.py
+@@ -146,7 +146,9 @@ def test_a_merger_cuts_the_growth_and_the_mean_of_the_years_around_it():
+     merger = [{"id": "perimeter", "first_fiscal_year": 2024, "lines": [], "cut": True, "every_total": True}]
+     g = grid(events=merger)
+     assert insurer.revenue_growth(g, 2024).reason == "accounting_break_perimeter:2024"
+-    assert insurer.revenue_growth(g, 2025).value is not None
++    # a change of perimeter cuts both sides of its year
++    assert insurer.revenue_growth(g, 2025).reason == "accounting_break_perimeter:2024"
++    assert insurer.revenue_growth(grid(), 2025).value is not None
+     found = insurer.margin_span(g, list(YEARS))
+     assert found["margin"]["value"] is None and found["margin"]["reason"] == "accounting_break_perimeter:2024"
+     assert found["worst_year"] is None
+```
+
+With this, `tests/test_breaks.py tests/test_cuts.py tests/test_insurer*.py tests/test_kinds.py tests/test_reasons.py tests/test_chart_closure.py tests/test_kind_*.py tests/test_skill_contract.py tests/test_calc*.py` gave 575 passed and 1 failed, the assert of `test_insurer_check.py` before its change. The full suite was not run.
+
 ## Files
 
 | File | What |
@@ -148,13 +254,13 @@ If one of these is not so, stop and report before writing the task.
 ## Order and parallel work
 
 ```
-T1 ── T2 ── T5 ── T6 ── T7 ── T8 ── T9a ── T9b ── T10 ── T11 ── T12 ── T13      (1a)
+T1 ── T2 ── T5 ── T6 ── T7 ── T8 ── T9a ── T9b ── T12 ── T10 ── T11 ── T13      (1a)
  │                        T3 ──┘                                         │
  │          T4 (after T1)                                                 └── T14 ── T15   (1b)
 ```
 
 - **T1, T3 and T4 can be written at the same time** by three programmers: they share no file except `contract.toml` (T3 and T4 touch different lines) and `tools/mutations.toml` (append-only).
-- T2 needs T1. T5–T7 need T1, T2 and T3. T8 needs T7. T9a needs T8, and T9b needs T9a. T10, T11, T12 go in that order (they share `report.py`). T13 needs T12. T14 can start after T9b (it touches `kinds.py`, `judgements.py`, `notecheck.py`, `contract.toml`: not the files of T10–T13). T15 is last and alone: it opens the kind.
+- T2 needs T1. T5–T7 need T1, T2 and T3. T8 needs T7. T9a needs T8, and T9b needs T9a. T12, T10, T11 go in that order (they share `report.py`). T13 needs T11 and T12. T14 can start after T9b (it touches `kinds.py`, `judgements.py`, `notecheck.py`, `contract.toml`: not the files of T10–T13). T15 is last and alone: it opens the kind.
 
 ## Where this plan and the bank plan will collide
 
@@ -5379,8 +5485,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Task 9b; `metrics.graham`.
-- Produces: the verdict `not_applicable` (financial strength), its count only when there is one; size by insurance revenue, under its own key (`insurance_revenue_eur`, «Ingresos por seguro»); price to book of the insurer. With years of the old standard, the ten-year growth of profit is unknown, never measured across the break (the base's `Grid.crossed`).
+- Consumes: Task 9b; `metrics.graham`; `metrics.insurer.figure` (Task 5) and `price_book` (Task 7). Build on the base of "The base of Tasks 10 to 15"; Tasks 10 and 11 are written after this one.
+- Produces: the figure `insurance_revenue_eur` and its column in `report.GRAHAM_FIGURES`; the verdict `not_applicable` (financial strength), its count only when there is one; size by insurance revenue, under its own key (`insurance_revenue_eur`, «Ingresos por seguro»); price to book of the insurer. With years of the old standard, the ten-year growth of profit is unknown, never measured across the break (the base's `Grid.crossed`).
 
 - [ ] **Step 1: write the failing tests**
 
@@ -5442,23 +5548,23 @@ def test_growth_over_ten_years_is_unknown_because_of_the_change_of_standard():
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_graham.py` — expected: `2 failed, 1 passed`
+Run: `$T tests/test_insurer_graham.py` — expected: `2 failed, 2 passed`
 
 - [ ] **Step 3: implement**
 
 Modify `src/valor/metrics/graham.py`:
 
 ```diff
-@@ -19,7 +19,7 @@ from typing import Any
- from valor.analysis import AnalysisError
+@@ -20,7 +20,7 @@ from valor.analysis import AnalysisError
+ from valor.breaks import report_years
  from valor.calc import Grid, Val, calc, div, missing
  from valor.fx import FxBook
--from valor.metrics import eur
-+from valor.metrics import eur, insurer
+-from valor.metrics import equity, eur
++from valor.metrics import equity, eur, insurer
  from valor.metrics import market as mk
  from valor.metrics.blocks import (
      TOTAL_DEBT,
-@@ -34,6 +34,7 @@ from valor.realestate import kind_in
+@@ -35,6 +35,7 @@ from valor.realestate import kind_in
  from valor.store import Company, QuoteRow
  
  PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
@@ -5466,7 +5572,7 @@ Modify `src/valor/metrics/graham.py`:
  MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
  EARNINGS_YEARS = 10
  DIVIDEND_YEARS = 20
-@@ -69,13 +70,16 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
+@@ -70,13 +71,16 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
  
  
  def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
@@ -5488,7 +5594,7 @@ Modify `src/valor/metrics/graham.py`:
  
  
  def _long_term_debt(g: Grid, y: int) -> Val:
-@@ -96,7 +100,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
+@@ -97,7 +101,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
      return _judged(g.opt("lt_debt", y))
  
  
@@ -5502,7 +5608,7 @@ Modify `src/valor/metrics/graham.py`:
      ratio = current_ratio(g, last)
      debt = _long_term_debt(g, last)
      net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
-@@ -107,8 +117,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
+@@ -108,8 +118,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
              None if debt.value is None or net_current.value is None
              else debt.value <= net_current.value)}
      verdict, why = _all_hold(checks)
@@ -5512,7 +5618,7 @@ Modify `src/valor/metrics/graham.py`:
                        figures={"current_ratio": ratio, "long_term_debt": debt,
                                 "net_current_assets": net_current}, checks=checks)
  
-@@ -208,7 +217,7 @@ def per(per3: Val, last: int) -> dict[str, Any]:
+@@ -209,7 +218,7 @@ def per(per3: Val, last: int) -> dict[str, Any]:
  
  def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
      label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
@@ -5521,17 +5627,16 @@ Modify `src/valor/metrics/graham.py`:
      figures = {"price_book": pb, "per3": per3}
      if pb.value is not None and pb.value <= PB_MAX:
          return _criterion("price_book", label, PASS, years=[last], figures=figures)
-@@ -226,7 +235,8 @@ def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
- def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
+@@ -228,7 +237,7 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
             today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
      g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
--             printed=(company.detail or {}).get("printed_measures"))
-+             printed=(company.detail or {}).get("printed_measures"),
-+             insurance=(company.detail or {}).get("insurance"))
+              printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail),
+-             reports=report_years(company.detail))
++             reports=report_years(company.detail), insurance=(company.detail or {}).get("insurance"))
      if not g.years:
          raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
      last = g.years[-1]
-@@ -247,6 +257,8 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
+@@ -249,6 +258,8 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
      # criteria without the years they ask for that hold in the years we do have
      count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
      count[UNKNOWN] -= count[COVERED]
@@ -5540,7 +5645,7 @@ Modify `src/valor/metrics/graham.py`:
      lag = (company.detail or {}).get("xbrl_lag")
      return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
              "last_fiscal_year": last, "period_end": g.period_end(last),
-@@ -254,5 +266,6 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
+@@ -256,5 +267,6 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
              "price": m.price.as_dict(), "criteria": criteria,
              "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
              "unknown": count[UNKNOWN], "of": len(criteria), "xbrl_lag": lag,
@@ -5552,7 +5657,7 @@ Modify `src/valor/metrics/graham.py`:
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -2469,7 +2469,8 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
+@@ -2495,12 +2495,14 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
  
  # ---- Graham and the competition --------------------------------------------------------------
  
@@ -5562,7 +5667,14 @@ Modify `src/valor/report.py`:
  COVERED_VERDICT = "Cumple (cubierto)"
  # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
  # reporting currency
-@@ -2520,7 +2521,8 @@ def graham_table(result: dict[str, Any]) -> str:
+ GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
+-    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
++    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),
++             ("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),
+     "liquidity": (("current_ratio", "Ratio corriente", "times"),
+                   ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
+                   ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
+@@ -2545,7 +2547,8 @@ def graham_table(result: dict[str, Any]) -> str:
                       "; ".join(shown) or NO_VALUE, clean(reasons.explain_graham(why)) or NO_VALUE,
                       _years_text(criterion["years"])])
      extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
@@ -5576,7 +5688,7 @@ Modify `src/valor/report.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_graham.py tests/test_graham.py tests/test_graham_cli.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_graham.py tests/test_graham.py tests/test_graham_cli.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: `82 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-12`)
 
@@ -5592,10 +5704,26 @@ note = "the size of an insurer is its insurance revenue (E)"
 [[mutation]]
 task = "ins-12"
 file = "src/valor/metrics/graham.py"
-old = "return _criterion(\"liquidity\", LIQUIDITY_LABEL, NOT_APPLICABLE, \"insurer_kind_rule\", years=[last])"
-new = "return _criterion(\"liquidity\", LIQUIDITY_LABEL, verdict, why, years=[last])"
+old = "if g.spec.insurance:  # spec of insurers, E: an answer, not a fail"
+new = "if False:"
 tests = ["tests/test_insurer_graham.py"]
 note = "financial strength is not applicable, not a fail (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = "(\"insurance_revenue_eur\", \"Ingresos por seguro (M EUR)\", \"millions\")),"
+new = "),"
+tests = ["tests/test_insurer_graham.py"]
+note = "the table says the size of an insurer is its insurance revenue (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = "if result.get(\"not_applicable\") else \"\""
+new = "if False else \"\""
+tests = ["tests/test_insurer_graham.py"]
+note = "the count of what does not apply is said (E)"
 
 [[mutation]]
 task = "ins-12"
