@@ -1,6 +1,8 @@
 """The registry of the kinds of company (``valor.kinds``): every kind answers every question."""
 
 import ast
+import json
+from collections import Counter
 from dataclasses import asdict, fields
 from datetime import date
 from pathlib import Path
@@ -10,10 +12,12 @@ import realestate_support as support
 from metric_support import facts_of
 
 from valor import kinds
-from valor.analysis import AnalysisError
+from valor.analysis import AnalysisError, analyse
 from valor.calc import Grid
 from valor.compare import Entry, compare
+from valor.fx import FxBook
 from valor.keyfigures import FIRST_PAGES, key_rows
+from valor.kinds import PROPERTY_RULE_OUT
 from valor.metrics.real_estate import recorded_figures, rule_out_lines
 from valor.realestate import Kind
 from valor.reasons import explain
@@ -116,8 +120,9 @@ def test_the_property_figures_are_kept_for_a_property_business_only(kind, candid
 
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "valor"
-NAMES = {"GENERAL", "PROPERTY_OWNER", "DEVELOPER", "HOLDING", "BANK", "INSURER", "BUSINESSES", "FINANCIAL"}
-WORDS = {"general", "property_owner", "developer", "bank", "insurer"}
+NAMES = {"GENERAL", "PROPERTY_OWNER", "DEVELOPER", "HOLDING", "BANK", "INSURER", "BUSINESSES", "FINANCIAL",
+         "NOT_READY", "BUSINESS_KEYS"}
+WORDS = {"general", "property_owner", "developer", "bank", "insurer", "holding"}
 # the modules that are the rules of the kinds themselves
 OWN = ("kinds.py", "realestate.py", "esef/scope.py")
 # a rule of one business alone, which no field of the registry stands for
@@ -126,32 +131,63 @@ ALLOWED = {("metrics/ffo.py", 'g.kind.kind == "property_owner"'),
 
 
 def compared(source: str) -> list[str]:
-    """The comparisons of ``source`` that name a kind."""
+    """The comparisons and ``case`` patterns of ``source`` that name a kind, each as often as it is there."""
     def names_a_kind(node):
         if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
             return any(map(names_a_kind, node.elts))
+        called = getattr(node.func, "id", None) if isinstance(node, ast.Call) else None
+        if called in ("frozenset", "set", "tuple", "list"):
+            return any(map(names_a_kind, node.args))
         if isinstance(node, ast.Name):
             return node.id in NAMES
         if isinstance(node, ast.Attribute):
             return node.attr in NAMES
         return isinstance(node, ast.Constant) and node.value in WORDS
 
-    return [ast.get_source_segment(source, node) for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Compare) and any(map(names_a_kind, [node.left, *node.comparators]))]
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Compare) and any(map(names_a_kind, [node.left, *node.comparators])):
+            found.append(ast.get_source_segment(source, node))
+        elif isinstance(node, ast.MatchValue) and names_a_kind(node.value):
+            found.append(ast.get_source_segment(source, node.value))
+    return found
+
+
+def differences(found: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """What ``found`` has over the allowances or lacks of them; a second copy of an allowed line counts."""
+    have, allowed = Counter(found), Counter(ALLOWED)
+    return sorted(((have - allowed) + (allowed - have)).elements())
 
 
 def test_no_module_compares_a_kind_on_its_own():
-    found = {(path.relative_to(SRC).as_posix(), segment)
+    found = [(path.relative_to(SRC).as_posix(), segment)
              for path in SRC.rglob("*.py") if path.relative_to(SRC).as_posix() not in OWN
-             for segment in compared(path.read_text(encoding="utf-8"))}
-    assert found == ALLOWED, f"ask a field of valor.kinds.spec(kind) instead: {sorted(found ^ ALLOWED)}"
+             for segment in compared(path.read_text(encoding="utf-8"))]
+    assert differences(found) == [], "ask a field of valor.kinds.spec(kind) instead"
 
 
 @pytest.mark.parametrize("source", ["x = kind.kind != GENERAL", 'x = kind == "general"',
                                     "x = kind in realestate.BUSINESSES", 'x = kind not in ("bank", other)',
-                                    "x = found.kind == kinds.INSURER"])
+                                    "x = found.kind == kinds.INSURER", 'x = kind != "holding"',
+                                    "x = kind in kinds.NOT_READY", "x = key in BUSINESS_KEYS",
+                                    'x = kind in frozenset({"bank"})', "x = kind in set((GENERAL, other))"])
 def test_the_scan_sees_each_way_a_kind_is_compared(source):
     assert compared(source) == [source.removeprefix("x = ")]
+
+
+@pytest.mark.parametrize(("pattern", "seen"), [
+    ('"bank"', ['"bank"']), ("kinds.INSURER", ["kinds.INSURER"]),
+    ('"general" | "developer"', ['"general"', '"developer"']), ('Kind(kind="holding")', ['"holding"']),
+    ('"other"', []), ("_", [])])
+def test_the_scan_sees_a_kind_matched(pattern, seen):
+    assert compared(f"match kind:\n    case {pattern}:\n        pass") == seen
+
+
+def test_the_scan_counts_the_same_comparison_twice_in_a_file():
+    line = 'kind.kind != "property_owner"'
+    assert compared(f"x = {line}\ny = {line}") == [line, line]
+    once = sorted(ALLOWED)
+    assert differences(once) == [] and differences([*once, once[0]]) == [once[0]]
 
 
 def of(kind):
@@ -216,3 +252,19 @@ def test_a_property_company_reads_every_recorded_measure_and_a_general_one_its_d
     for kind, listed in ((support.OWNER, ["ltv", "total_debt"]), (support.GENERAL, ["total_debt"])):
         g = Grid(facts_of({}, years=(2025,)), kind=kind, printed=held)
         assert sorted(recorded_figures(g, held, [2025])) == listed, kind.kind
+
+
+@pytest.fixture
+def bank_analysis():
+    lines = {name: [value, value] for name, value in
+             (("revenue", 100), ("operating_income", 10), ("total_assets", 1000), ("cfo", 20), ("capex", 5))}
+    return analyse(company("Uno", "bank"), facts_of(lines, years=(2024, 2025)), None, FxBook({}),
+                   today=date(2026, 12, 27))
+
+
+def test_nothing_of_a_bank_is_ruled_out_as_of_a_property_company(bank_analysis):
+    assert PROPERTY_RULE_OUT.reason not in json.dumps(bank_analysis, default=str)
+
+
+def test_a_bank_has_no_block_of_a_property_company(bank_analysis):
+    assert "real_estate" not in bank_analysis

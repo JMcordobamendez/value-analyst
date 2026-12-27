@@ -1173,3 +1173,11 @@ def test_an_ordinary_company_is_refused_with_no_way_through_a_recorded_measure(s
     with pytest.raises(ShareCountError) as caught:
         _add(store, pdf, facts=_facts(**values))
     assert (caught.value.code, str(caught.value)) == ("share_count_not_cross_checked", message)
+
+
+def test_a_bank_is_refused_with_no_way_through_a_recorded_measure(store, pdf):
+    _with_diluted_shares(store, pdf, "bank")
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, facts=_facts(eps_basic=None))
+    assert caught.value.code == "share_count_not_cross_checked"
+    assert "diluted_shares" not in str(caught.value)
