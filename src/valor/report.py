@@ -584,6 +584,7 @@ LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})
 AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es de {amount}; solo cuentan "
                 "como cero en la suma de las partes, y cuando esa cifra entera no cambia nada")
 ABSENT = "no hay"
+NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
 # unit of the catalogue -> (kind that formats it, unit of a reference)
@@ -604,6 +605,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     scale, places, suffix = KINDS[kind]
     if entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
         value = f"{ABSENT_ITEM if definition.id in ITEMS else ABSENT} {cell['mark']}"
+    elif cell["value"] is None:
+        value = NO_AMOUNT
     else:
         value = f"{spanish(Decimal(cell['value']) / scale, places)}{suffix}"
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""

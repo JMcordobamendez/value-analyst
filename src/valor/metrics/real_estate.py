@@ -441,14 +441,16 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
                      shown: list[int]) -> dict[str, dict[str, Any]]:
     """The recorded figures of the shown years as cells, by measure and year, each with its entry and what
     it says against the tags. A general company has only its debt and its leases here: nothing else of it is
-    read."""
+    read. An at-most record has no amount of its own: its cell is a gap, never the 0 it is stored with."""
     found: dict[str, dict[str, Any]] = {}
     for y in shown:
         for measure, entry in printed.get(str(y), {}).items():
             if g.real_estate or measure in blocks.GENERAL_MEASURES:
+                cell = blocks.recorded(g, measure, y, "")
+                if "at_most" in entry:  # the line only bounds it: no reader may print or quote a zero
+                    cell = missing(cell.name, blocks.TOTAL_LEASES_NO_AMOUNT)
                 found.setdefault(measure, {})[str(y)] = {
-                    **blocks.recorded(g, measure, y, "").as_dict(), "entry": entry,
-                    "checks": cross_checks(entry, g)}
+                    **cell.as_dict(), "entry": entry, "checks": cross_checks(entry, g)}
     return found
 
 

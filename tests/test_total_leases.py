@@ -19,6 +19,8 @@ from valor.metrics.blocks import leases
 from valor.metrics.real_estate import recorded_figures
 from valor.model import Source
 from valor.printed import PrintedMeasureError, add_printed_measure, catalogue
+from valor.reasons import cell_sentence
+from valor.references import RefError, resolve
 from valor.report import printed_tables
 from valor.store import Company, Store
 
@@ -141,12 +143,21 @@ def test_a_general_company_has_its_debt_and_its_leases_among_the_recorded_figure
     assert sorted(found) == ["total_debt", "total_leases"]
 
 
-def test_the_table_of_copied_figures_says_what_an_at_most_record_holds():
+def bounded():
     held = {**entry("total_leases", 2025, value="0"), "at_most": "314000000"}
-    cell = {"value": "0", "mark": "½ J", "entry": held, "checks": []}
-    analysis = {"real_estate": {"mixed": False}, "currency": "EUR",
-                "recorded": {"total_leases": {"2025": cell}}}
+    return recorded_figures(grid([held]), printed(held), [2025])
+
+
+def test_an_at_most_record_is_no_figure_among_the_recorded_ones():
+    cell = bounded()["total_leases"]["2025"]
+    assert cell["value"] is None and cell["reason"] == "total_leases_no_own_amount"
+    assert cell["entry"]["at_most"] == "314000000"  # the sum of the parts reads it
+
+
+def test_the_table_of_copied_figures_says_what_an_at_most_record_holds():
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR", "recorded": bounded()}
     (table,) = printed_tables(analysis).values()
+    assert "sin importe [1]" in table and "0,0 M" not in table
     assert "el informe no imprime su importe: la línea que los contiene es de 314,0 M EUR" in table
     assert "solo cuentan como cero en la suma de las partes" in table
 
@@ -166,5 +177,15 @@ def test_a_general_company_records_at_most_by_command_and_the_run_lists_it(tmp_p
     done(tmp_path, "printed-measure", INSUR_LEI, "--measure", "total_leases", "--fiscal-year", "2025",
          "--at-most", "4967543", "--scale", "thousands", "--pdf", str(pdf), "--page", "1", "--quote", TOTAL,
          "--reason", "inside the financial debt, with no amount of their own")
-    (record,) = report_run(tmp_path)["judgements"]["printed_measures"]
+    run = report_run(tmp_path)
+    (record,) = run["judgements"]["printed_measures"]
     assert (record["measure"], record["value"], record["at_most"]) == ("total_leases", "0", "4967543000")
+    # no zero to quote nor to read: the reference and the metrics say there is no figure, and why
+    cell = run["references"]["printed.total_leases"]["values"]["2025"]
+    assert (cell["value"], cell["text"], cell["reason"]) == (None, None, "total_leases_no_own_amount")
+    with pytest.raises(RefError) as caught:
+        resolve(run["references"], "printed.total_leases", "2025")
+    assert caught.value.code == "reference_without_value"
+    shown = done(tmp_path, "metrics", INSUR_LEI)["recorded"]["total_leases"]["2025"]
+    assert shown["value"] is None and shown["entry"]["at_most"] == "4967543000"
+    assert "solo se imprime la línea que los contiene" in cell_sentence(shown["reason"])

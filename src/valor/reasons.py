@@ -344,6 +344,8 @@ FAMILIES: tuple[Family, ...] = (
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
     _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
          "ejercicio: no se ha copiado del informe"),
+    _gap("total_leases_no_own_amount", "el informe no imprime el importe de los arrendamientos: solo se "
+         "imprime la línea que los contiene"),
     _gap("only_total_debt_recorded",
          "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
     _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "

@@ -40904,3 +40904,11 @@ old = "zero = (found.zero and at_most is None"
 new = "zero = (at_most is None"
 tests = ["tests/test_total_leases.py"]
 note = "a zero accepted for any measure"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/metrics/real_estate.py"
+old = "if \"at_most\" in entry:  # the line only bounds it: no reader may print or quote a zero"
+new = "if False:"
+tests = ["tests/test_total_leases.py"]
+note = "a line that only bounds the leases is printed and quoted as a zero"

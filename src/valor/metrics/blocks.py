@@ -207,6 +207,7 @@ TOTAL_LEASES = "total_leases"
 GENERAL_MEASURES = (TOTAL_DEBT, TOTAL_LEASES)  # what a general company may record from a page
 DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
+TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
 PRINTED_NOTE = "printed_measure"
 
 
