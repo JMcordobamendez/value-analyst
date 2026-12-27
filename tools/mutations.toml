@@ -49212,3 +49212,101 @@ old = '''"held_over_limit": None if unknown else bool('''
 new = '''"held_over_limit": False if unknown else bool('''
 tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
 note = 'unknown is not no'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if len(g.years) < 2:'
+new = 'if len(g.years) < 1:'
+tests = ["tests/test_bank_check.py"]
+note = 'two years of accounts'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '("insurance_liabilities", last)]'
+new = ']'
+tests = ["tests/test_bank_check.py"]
+note = 'insurance not answered is pending, never zero'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if assets is None or assets <= 0:'
+new = 'if False:'
+tests = ["tests/test_bank_check.py"]
+note = 'no total of assets is pending'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if insurance > INSURANCE_NEVER:'
+new = 'if False:'
+tests = ["tests/test_bank_check.py"]
+note = 'bank with insurer over 15 %'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if insurance > INSURANCE_LATER:'
+new = 'if False:'
+tests = ["tests/test_bank_check.py"]
+note = 'insurer inside over 3 %'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if loans < LOANS_SHARE:'
+new = 'if False:'
+tests = ["tests/test_bank_check.py"]
+note = 'loans 40 % of assets'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if min(values["gross_income", y] for y in (before, last)) <= 0:'
+new = 'if False:'
+tests = ["tests/test_bank_check.py"]
+note = 'gross income not positive'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = 'if (interest := sum(shares) / 2) < INTEREST_SHARE:'
+new = 'if (interest := max(shares)) < INTEREST_SHARE:'
+tests = ["tests/test_bank_check.py"]
+note = 'mean of two years'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''KIND_CHECKS[kinds.BANK] = _check_bank
+'''
+new = '''pass
+'''
+tests = ["tests/test_bank_cli.py"]
+note = 'the check of a bank is in the table of the kinds'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    why = None if value.reason.startswith(UNANSWERED) else explain(value.reason)'''
+new = '''    why = None'''
+tests = ["tests/test_bank_check.py"]
+note = 'what there is and does not count says why'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    why = None if value.reason.startswith(UNANSWERED) else explain(value.reason)'''
+new = '''    why = explain(value.reason)'''
+tests = ["tests/test_bank_check.py"]
+note = 'nothing answered yet is not a refused answer'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    return f"{what} ({RECORD.format(measure=measure)}, {where}{said})"'''
+new = '''    return f"{what}{said}"'''
+tests = ["tests/test_bank_check.py"]
+note = 'a missing figure says how to record it'
