@@ -46338,8 +46338,8 @@ note = "the payout over the EPRA Earnings keeps the place"
 [[mutation]]
 task = "ffo"
 file = "src/valor/data/printed_measures.toml"
-old = "effect = true\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
-new = "effect = false\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
+old = "effect = true\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
+new = "effect = false\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
 tests = ["tests/test_printed.py"]
 note = "the coupon is recorded without saying its sign"
 
@@ -46850,8 +46850,8 @@ note = "the PDF of a subsidiary's debt is no source"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
-new = "*(_measure_judgement(r) for name, r in their_printed)],"
+old = "*({**_measure_judgement(r, record_kind), \"company\": name}\n                                  for name, r in their_printed)],"
+new = "*(_measure_judgement(r, record_kind) for name, r in their_printed)],"
 tests = ["tests/test_parts_rounds.py"]
 note = "a figure of a subsidiary that does not say whose it is"
 
