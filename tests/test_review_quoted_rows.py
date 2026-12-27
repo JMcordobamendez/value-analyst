@@ -194,6 +194,52 @@ for language, statement in STATEMENTS.items():
                                    id=f"statement-{language}-{layout}-{number}"))
 
 
+# ---- the second reviewer -------------------------------------------------------------------------------
+
+NOTED = (("decimals", "Margin", "4.1", ("35.2", "33.0")),
+         ("percentages", "Margin", "4.1", ("35.2%", "33.0%")),
+         ("comma", "Ocupación", "12.1", ("94,5", "93,0")), ("levels", "Margin", "4.1.2", ("35.2", "33.0")),
+         ("starred", "Revenue", "4.1*", ("9500", "8700")))
+for name, label, note, figures in NOTED:
+    rows_table.append(case([HEAD, (label, note, *figures)], f"{label} {note}", REFUSED,
+                           id=f"note-no-column-{name}"))
+rows_table += [
+    case([HEAD, ("Net initial yield", "4.1", "3.9")], "Net initial yield 4.1", ACCEPTED,
+         id="yield-two-years"),
+    case([("Net initial yield", "4.1", "3.9")], "Net initial yield 4.1", REFUSED,
+         id="yield-with-nothing-to-tell-by"),
+    case([HEAD, ("Margin", "4.1.2")], "Margin 4.1.2", REFUSED, id="three-levels-alone"),
+    case([HEAD, ("Revenue", "4.1*")], "Revenue 4.1*", REFUSED, id="starred-alone"),
+    # figures on other lines are not the thousands of one another
+    case([("Concept", "2025", "2024", "2023"), ("Net rental income", "950", "870", "810")],
+         "Net rental income 950", ACCEPTED, id="three-years"),
+    case([("Concepto", "2025", "2024", "2023"), ("Rentas netas", "377", "330", "310")], "Rentas netas 377",
+         ACCEPTED, id="three-years-es"),
+    limit(["2025 2024 2023", "Rentas netas 377 330 310"], "Rentas netas 377", ACCEPTED,
+          id="three-years-line"),
+    case([HEAD, ("Revenue", "5", "950")], "Revenue 5 950", REFUSED, id="two-cells-read-as-one"),
+    case([HEAD, ("Trade debtors", "4", "700", "650")], "Trade debtors 4 700", REFUSED,
+         id="two-cells-read-as-one-of-three"),
+]
+YIELD = ("Net initial yield", "3.75%", "3.60%")
+for number, line in enumerate(["(se excluyen activos en curso por 1.200)",
+                               "(excluding assets that yield below 3.5%)",
+                               "* Excluding assets that yield below 3.5%",
+                               "¹ Excluye activos en curso por 1.200"]):
+    rows_table.append(case([HEAD, YIELD, (line,)], "Net initial yield 3.75%", REFUSED,
+                           id=f"aside-with-figures{number}"))
+# good rows that ask for the line beside them; ``main`` accepts no short quotation at all
+BESIDE = (("unit-and-year", "€m 2025", None), ("unit-and-year-es", "Millones de euros 2025", None),
+          ("restated", None, "(1) Restated."), ("of-which", None, "of which: offices"),
+          ("not-available", None, "n.a."),
+          ("row-in-brackets-below", None, "(Increase)/decrease in working capital 5"))
+for name, above, below in BESIDE:
+    laid = [(above,) if above else HEAD, ("Rental income", "396")]
+    rows_table.append(limit(laid + ([(below,)] if below else []), "Rental income 396", ACCEPTED, id=name))
+rows_table.append(limit([HEAD, ("Rentas brutas", None, "377")], "Rentas brutas 377", REFUSED,
+                        id="empty-cell-of-the-year"))
+
+
 @pytest.mark.parametrize("rows, quote, verdict", rows_table)
 def test_a_quoted_row(tmp_path, rows, quote, verdict):
     draw(tmp_path / "page.pdf", rows)
@@ -272,6 +318,11 @@ definitions_table = [
                ACCEPTED, id="short-with-no-verb", mark=limit),
     definition(beside("Of which: Spanish offices of the portfolio."),
                "Of which: Spanish offices of the portfolio.", REFUSED, id="label-with-a-colon", mark=limit),
+    definition(beside("EPRA earnings exclude changes in the value of", "investment property."),
+               "EPRA earnings exclude changes in the value of investment property.", ACCEPTED,
+               id="two-lines-beside-a-table", mark=limit),
+    definition(beside("Net debt is gross debt less cash and deposits"),
+               "Net debt is gross debt less cash and deposits", ACCEPTED, id="no-full-stop", mark=limit),
 ]
 
 
@@ -284,6 +335,6 @@ def test_a_definition_or_a_row(store, tmp_path, rows, typed, verdict):  # noqa: 
             definition=typed, definition_page=1)
         found = ACCEPTED
     except PrintedMeasureError as exc:
-        assert exc.code == "printed_measure_definition_not_text", f"{exc.code}: {exc}"
+        assert exc.code in ("printed_measure_definition_not_text", "printed_measure_quote_not_on_page"), exc
         found = REFUSED
     assert found == verdict

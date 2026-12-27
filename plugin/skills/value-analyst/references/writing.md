@@ -86,24 +86,31 @@ of a table, its label and figure as the page prints them, cited with `p. N`: it 
 figures of the row above, so a part of a label, the figure of another row or the first row under a heading
 in words is refused as too short. Nor is one that ends in a piece of a figure or in the number of a note,
 or whose line opens with a small letter. If the line above is no row or heading of the table, or the line
-below opens with a small letter, or with a bracket, a dash, a bullet, a footnote mark or a quotation mark
-and is no row, the row is accepted only when the quotation takes that line in too, and the refusal shows
-the line.
+below opens with a small letter or as a footnote (`*`, `¹`), is all in brackets, or opens with a bracket, a
+dash, a bullet or a quotation mark and is no row, the row is accepted only when the quotation takes that
+line in too, and the refusal shows the line. A figure such as `4.1` with other figures after it is taken as
+a figure only if years head its columns, no fewer than its cells, and the page speaks of no note; and two
+cells that read as one figure («5», «950») are refused. The refusal says which.
 
-What that check does not see, so read the lines around before quoting a row: a sentence whose line above
-ends as a row does («… por un total de 1.200», «… un 12,5%», «… en 2024 y 2025 2024»), or whose line below
-opens with a number («1) excluding…»), a capital or a name («iPhone…»); and the number of a note written
-as a whole figure of three digits («101»). And it may refuse a good row: the first under a heading or a unit,
-one whose figure has two digits, one above a row that opens with a small letter («of which…»), one below a
-line of a single small figure, on one line «4 700 950», which reads as one figure, and, on a page that
-speaks of notes, a figure such as «4,10» with other figures after it. Then quote the whole line, or the
-sentence.
+**Look at the page before quoting a row that has fewer cells than the heading has years.** The text of a
+PDF keeps no gap for an empty cell: when the current year is empty, the figure of the year before stands
+first and the check accepts it as the current one. It is the most dangerous thing it does not see.
 
-The definition of `printed-measure` is no row of a table either: beside the figures of another column of
-the page, it is read as a sentence only if it ends with its full stop and has eight words or more, a colon
-or a verb that says what is counted. A shorter one with neither is refused («Deuda bruta menos la caja.»);
-and a label with a colon, or with an abbreviation in its middle («excl. IFRS16»), may pass, so quote the
-sentence that defines the measure.
+Nor does it see these, so read the lines around before quoting a row: a sentence whose line above ends as a
+row does («… por un total de 1.200», «… un 12,5%», «… en 2024 y 2025 2024»), or whose line below opens with
+a number («1) excluding…»), a capital or a name («iPhone…»); and the number of a note written as a whole
+figure («101»). And it may refuse a good row: the first under a heading or a unit, one of a table of one
+column under «€m 2025», one followed by «(1) Restated.», «of which…», «n.a.» or «(Increase)/decrease… 5»,
+one whose figure has two digits, one below a line of a single small figure, on one line «4 700 950», which
+reads as one figure, and a figure such as «4,10» on a page that speaks of notes or with no heading of
+years. Then quote the whole line, or the sentence.
+
+The definition of `printed-measure` is no row of a table either. Beside the figures of another column of the
+page it is read as a sentence only if it ends with its full stop and has eight words or more, a colon or a
+verb that says what is counted: a sentence with no full stop, or a shorter one with neither («Deuda bruta
+menos la caja.»), is refused. A definition of two lines with a table at its right is not found on the page
+(`page_quote_not_on_page`): the lines of both read as one. And a label with a colon, or with an abbreviation
+in its middle («excl. IFRS16»), may pass, so quote the sentence that defines the measure.
 
 The stored text of a PDF separates its pages with form
 feeds, which do not show: `awk 'BEGIN{RS="\f"} /words of one line/{print NR}' "<text>"` gives the page of a
