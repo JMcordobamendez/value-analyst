@@ -46450,7 +46450,7 @@ note = "a bank takes the tagged dividends"
 [[mutation]]
 task = "fin-8"
 file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > 3 * tolerance(parts, whole):'
+old = 'if parts - whole > rounding:'
 new = 'if False:'
 tests = ["tests/test_equity.py"]
 note = "parts above their total are taken as read"
@@ -46458,7 +46458,7 @@ note = "parts above their total are taken as read"
 [[mutation]]
 task = "fin-8"
 file = "src/valor/metrics/equity.py"
-old = 'return Val(name, whole, Status.OFFICIAL)'
+old = 'return Val(name, whole, Status.OFFICIAL, notes=(OVER_PARTS,) if over else ())'
 new = 'pass'
 tests = ["tests/test_equity.py"]
 note = "the tagged total is not what is taken off"
@@ -46490,7 +46490,7 @@ note = "the total of the intangibles is not kept"
 [[mutation]]
 task = "fin-8"
 file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > 3 * tolerance(parts, whole):'
+old = 'if parts - whole > rounding:'
 new = 'if parts > whole:'
 tests = ["tests/test_equity.py"]
 note = "a difference of rounding is a conflict"
@@ -46566,3 +46566,11 @@ old = 'return missing(name, MINORITIES_GAP)'
 new = 'pass'
 tests = ["tests/test_equity.py"]
 note = "untagged minorities are a silent zero"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'over = len(valued) == len(lines) and whole - parts > rounding'
+new = 'over = False'
+tests = ["tests/test_equity.py"]
+note = "a total far over its parts passes in silence"

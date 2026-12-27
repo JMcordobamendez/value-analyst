@@ -189,7 +189,7 @@ def test_every_gap_of_the_module_has_its_words():
     heads = {family.prefix for family in FAMILIES}
     codes = [equity.HYBRID_CAPITAL_GAP, equity.HYBRID_COUPON_GAP, equity.SHARES_GAP, equity.DIVIDENDS_GAP,
              equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS, equity.CONFLICT_GAP, equity.NEGATIVE_COUPON_GAP,
-             equity.DISPUTED_GAP, equity.MINORITIES_GAP,
+             equity.DISPUTED_GAP, equity.OVER_PARTS, equity.MINORITIES_GAP,
              *equity.ONE_LINE.values()]
     assert set(codes) <= heads
 
@@ -240,3 +240,11 @@ def test_minorities_untagged_are_no_zero_when_the_owners_equity_is_not_the_total
     assert found.value == expected
     if expected is None:
         assert found.reason == "minorities_not_tagged"
+
+
+@pytest.mark.parametrize(("total", "said_too"), [
+    (500, ("intangibles_total_over_parts",)), (50, ())])
+def test_a_total_far_over_the_sum_of_its_two_parts_is_taken_and_said(total, said_too):
+    g = grid(lines={"goodwill": [35], "other_intangibles": [15]}, total=total)
+    found = equity.intangibles(g, YEAR)
+    assert (found.value, found.notes) == (D(total), said_too)

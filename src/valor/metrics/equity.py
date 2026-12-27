@@ -30,6 +30,7 @@ DISPUTED_GAP = "intangibles_total_disputed"
 NEGATIVE_COUPON_GAP = "hybrid_coupon_negative"
 # notes: one of the two lines is not tagged and no total is, so only the other is taken off
 ONE_LINE = {"goodwill": "intangibles_without_goodwill", "other_intangibles": "intangibles_without_other"}
+OVER_PARTS = "intangibles_total_over_parts"  # a note: the total holds more than the two tagged lines
 ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recorded
 
 
@@ -66,10 +67,13 @@ def intangibles(g: Grid, y: int) -> Val:
         return missing(name, DISPUTED_GAP)
     if total is not None:
         whole = Decimal(total)
-        parts = sum((found.value for found in lines.values() if found.value is not None), Decimal(0))
-        if parts - whole > 3 * tolerance(parts, whole):  # each of the three figures was rounded on its own
+        valued = [found.value for found in lines.values() if found.value is not None]
+        parts = sum(valued, Decimal(0))
+        rounding = 3 * tolerance(parts, whole)  # each of the three figures was rounded on its own
+        if parts - whole > rounding:
             return missing(name, CONFLICT_GAP)
-        return Val(name, whole, Status.OFFICIAL)
+        over = len(valued) == len(lines) and whole - parts > rounding  # one part alone is expected to be less
+        return Val(name, whole, Status.OFFICIAL, notes=(OVER_PARTS,) if over else ())
     untagged = [line for line, found in lines.items() if found.reason == NOT_TAGGED]
     if len(untagged) == len(lines):
         return missing(name, INTANGIBLES_GAP)
