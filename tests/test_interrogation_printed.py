@@ -494,7 +494,8 @@ JUDGED = {"company": "Acme Corp", "judgements": {
                    "to": "2023-12-31"}],
     "basis_readings": [{"id": 1, "event": "ifrs15", "first_fiscal_year": 2018},
                        {"id": 2, "event": "asc606", "first_fiscal_year": 2019},
-                       {"id": 3, "event": "ifrs9", "first_fiscal_year": 2017}],
+                       {"id": 3, "event": "ifrs9", "first_fiscal_year": 2017},
+                       {"id": 4, "event": "perimeter", "first_fiscal_year": 2021, "name": "Liberbank"}],
     "share_counts": [{"id": 1, "as_of": "2025-12-31"}],
     "own_cash": [{"id": 1, "fiscal_year": 2025}]}}
 LINE_OF_ACCOUNTS = "clasificación de una partida de las cuentas"
@@ -514,6 +515,7 @@ def asked(kind, ident, run=JUDGED):
     ("basis_reading", 1, "lectura de las cuentas, NIIF 15, desde el ejercicio 2018"),
     ("basis_reading", 2, "lectura de las cuentas, ASC 606, desde el ejercicio 2019"),
     ("basis_reading", 3, "lectura de las cuentas, NIIF 9, desde el ejercicio 2017"),
+    ("basis_reading", 4, "lectura de las cuentas, cambio de perímetro, Liberbank, desde el ejercicio 2021"),
     ("share_count", 1, "número de acciones, a fecha 2025-12-31"),
     ("own_cash", 1, "caja propia, ejercicio 2025"),
     ("company_kind", 1, "tipo de empresa"),

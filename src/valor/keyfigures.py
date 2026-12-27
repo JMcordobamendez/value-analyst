@@ -19,6 +19,7 @@ from valor import reasons
 from valor.calc import missing
 from valor.marks import split_mark
 from valor.model import Status
+from valor.printed import qualifier_defs, qualifiers_es
 from valor.reasons import year_ranges
 
 FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
@@ -433,6 +434,14 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
 
 # a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
 FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows}
+
+
+def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
+    """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
+    one, never a subsidiary."""
+    said = qualifiers_es({"measure": measure, "qualifiers": given})
+    solo = qualifier_defs()["perimeter"].choices["solo"]
+    return said.replace(solo, f"{solo}, de {analysis['company']}")
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,

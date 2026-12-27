@@ -53,8 +53,8 @@ from valor.citations import (
     split_cita,
     verify,
 )
+from valor.judgements import PARTS_KEYS, tiers_of
 from valor.judgements import check as check_judgements
-from valor.judgements import tiers_of
 from valor.language import not_spanish
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
@@ -797,6 +797,14 @@ def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: d
     for marker in markers:
         counts["judgements"] += 1
         live.blank(marker.start, marker.end)
+    if (run.get("judgements") or {}).get("group_parts") and any(
+            found[1] == "sum_of_parts" for found in TABLE_OPEN.finditer(live.original)):
+        said = {marker.key for marker in markers}
+        for key in PARTS_KEYS:
+            if key not in said:
+                result.findings.append(Finding(7, "judgement_missing", 1, key,
+                                               f"a note with the table of the parts marks the judgement "
+                                               f"{key}: [juicio: {key}=...]"))
     for problem in problems:
         if problem.code == "judgement_malformed":  # its numbers are reported once, as the marker's
             end = live.original.find("]", problem.at)

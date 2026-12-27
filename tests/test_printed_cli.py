@@ -24,7 +24,8 @@ def world(tmp_path):
     s.upsert_company(Company(company_id=LEI, name="Merlin", ticker="MRL", currency="EUR",
                              accounting_standard="ifrs-full",
                              detail={"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-                                     "mapping_version": load_ifrs(chart)[1].version}))
+                                     "mapping_version": load_ifrs(chart)[1].version,
+                                     "insurance_tags": {}}))
     s.replace_facts(LEI, Source.ESEF_XBRL, facts())
     s.close()
     return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, make_pdf(tmp_path / "annual.pdf", PAGES)

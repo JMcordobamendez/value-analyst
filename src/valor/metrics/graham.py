@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 from valor.analysis import AnalysisError
-from valor.breaks import report_years
+from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
 from valor.metrics import equity, eur
@@ -228,7 +228,7 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
     g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
              printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail),
-             reports=report_years(company.detail))
+             standard=company.accounting_standard, **grid_inputs(company.detail, facts))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     last = g.years[-1]
