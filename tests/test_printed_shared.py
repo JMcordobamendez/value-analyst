@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from esef_support import LEI
 from metric_support import facts_of
 from pdf_support import NOTE, Page, make_pdf
+from test_kind_cli import run
+from test_realestate import property_company
 
 from valor import cli, printed
 from valor.calc import Grid
@@ -98,3 +103,34 @@ def test_the_guide_says_what_each_kind_must_say_of_the_perimeter(add, tmp_path):
             with pytest.raises(printed.PrintedMeasureError) as refused:
                 printed._qualified(definition, kind, given)
             assert refused.value.code == code
+
+
+@pytest.mark.parametrize(("kind", "options", "group"), [
+    ("bank", ("--perimeter", "group"), "check_result"), ("insurer", (), "capital")])
+def test_the_run_of_report_tables_files_a_record_under_the_group_of_the_kind(
+        capsys, tmp_path, kind, options, group):
+    property_company(tmp_path, owned=5, inventories=0)
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    store = Store(tmp_path / "valor.sqlite")
+    try:  # as a company its plan will accept: no command names one yet
+        company = store.company(f"lei:{LEI}")
+        said = {"kind": kind, "also": None, "candidate": None, "evidence": {}, "set_by_hand": None}
+        store.upsert_company(replace(company, detail={**company.detail, "kind": said}))
+    finally:
+        store.close()
+    pdf = make_pdf(tmp_path / "informe.pdf",
+                   [Page(title="Cifras", years=None, note=NOTE, rows=((NONE, None, None),))])
+    code, out = run(capsys, tmp_path, "printed-measure", LEI, "--measure", "share_repurchases",
+                    "--fiscal-year", "2025", "--absent", "--page", "1", "--quote", NONE, "--pdf", str(pdf),
+                    "--reason", "read on the page", *options)
+    assert code == 0, out
+    path = tmp_path / "run.json"
+    code, out = run(capsys, tmp_path, "report-tables", LEI, "--run", str(path))
+    assert code == 0, out
+    judged = json.loads(path.read_text(encoding="utf-8"))["judgements"]["printed_measures"]
+    assert [(j["measure"], j["group"]) for j in judged] == [("share_repurchases", group)]
+
+
+def test_an_untagged_dividend_is_no_zero_and_gets_no_notice(add):
+    made = add("dividends_paid", PAID, value="300", scale="millions", page=1)
+    assert printed.cross_checks(made.as_entry(), Grid(facts_of({"revenue": [1]}, years=[2025]))) == []

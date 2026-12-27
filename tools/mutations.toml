@@ -47670,3 +47670,19 @@ old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown i
 new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
 tests = ["tests/test_interrogation_groups.py"]
 note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
+new = 'record_kind = "general"  # its groups'
+tests = ["tests/test_printed_shared.py"]
+note = "report-tables files the records of a bank under the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'g.v("dividends_paid", year).value) is not None:'
+new = 'g.opt("dividends_paid", year).value) is not None:'
+tests = ["tests/test_printed_shared.py"]
+note = "an untagged dividend is read as zero and the record is said to differ"
