@@ -160,6 +160,13 @@ def judge(measure: printed.MeasureDef, one: imageread.Reading, two: imageread.Re
     return replace(first, left_out=tuple(dict.fromkeys((*first.left_out, *second.left_out))))
 
 
+def _notes(one: imageread.Reading, two: imageread.Reading) -> list[str]:
+    """The notes the picture prints, as either reader copied them, each once."""
+    notes = list(one.notes)
+    said = {imageread.fold_name(n)[0] for n in notes}
+    return notes + [n for n in two.notes if imageread.fold_name(n)[0] not in said]
+
+
 def _refused(store: Store, company_id: str, taken: Cut) -> bool:
     """The two readings of this picture differed before: the same pixels however the PDF was saved, or the
     same picture of the document however it is shown."""
@@ -255,9 +262,7 @@ def add_image_measure(
             printed.check_on_page(pdf, definition_page, [definition], printed.BACKS)
 
     target = data_dir / "images" / f"{hashlib.sha256(taken.png).hexdigest()}.png"
-    notes = list(one.reading.notes)
-    notes += [n for n in two.reading.notes
-              if imageread.fold_name(n)[0] not in {imageread.fold_name(x)[0] for x in notes}]
+    notes = _notes(one.reading, two.reading)
     image = {
         "page": page, "image": taken.picture.number, "box": list(taken.picture.box),
         "pixels_sha256": taken.pixels_sha256, "picture_sha256": taken.picture_sha256,
@@ -292,3 +297,74 @@ def add_image_measure(
         if fresh:
             target.unlink(missing_ok=True)
         raise
+
+
+def recheck(entry: Mapping[str, Any], tagged: Callable[[str, int], Decimal | None] | None = None,
+            picture: Path | None = None) -> list[tuple[str, str]]:
+    """What no longer holds of a stored record read in a picture, as (code, message): the PDF, the picture,
+    the returns, the arithmetic, what the note says of it and, with ``tagged``, the anchor against today's
+    accounts. No network and no model."""
+    image = entry["image"]
+    pdf, png = Path(entry.get("pdf_path") or ""), picture or Path(image.get("path") or "")
+    out: list[tuple[str, str]] = []
+
+    def failed(code: str, why: str) -> None:
+        out.append((code, f"printed measure {entry['id']}: {why}"))
+
+    if not png.is_file() or hashlib.sha256(png.read_bytes()).hexdigest() != image["png_sha256"]:
+        failed("image_picture_changed", "the picture is not the one the readers had")
+    for one in image["readings"]:
+        if (one["png_sha256"] != image["png_sha256"]
+                or imageread.reading_sha256(one["reading"]) != one["sha256"]):
+            failed("image_reading_changed", "a return is not the one recorded, or not of this picture")
+    if not pdf.is_file() or printed.sha256_file(pdf) != entry["pdf_sha256"]:
+        failed("image_source_changed", "the PDF is missing or not the one recorded")
+        return out
+    try:
+        now = imagetable.cut(pdf, image["page"], image["image"])
+    except (ImageError, pdf_text.TextError) as exc:
+        failed("image_picture_gone", str(exc))
+    else:
+        if list(now.picture.box) != image["box"]:
+            failed("image_picture_gone", "the page places the picture elsewhere")
+        if now.page_text_sha256 != image["page_text_sha256"]:
+            failed("image_page_text_changed", "the page's text outside the picture reads differently")
+    if out:
+        return out
+    found = printed.catalogue()[entry["measure"]]
+    anchor = image["anchor"]
+    stored = None if anchor is None else Decimal(anchor["value"])
+    try:
+        want = asked(" | ".join(image["cell"]),
+                     [c["spec"] for c in image["checks"] if c["kind"] == "row"],
+                     [c["spec"] for c in image["checks"] if c["kind"] == "column"],
+                     [c["spec"] for c in image["checks"] if c["kind"] == "ratio"],
+                     None if anchor is None else f"{' | '.join(anchor['cell'])}={anchor['line']}")
+        one, two = (imageread.parse_reading(r["reading"]) for r in image["readings"])
+        typed = printed._number(image["typed"], found)
+
+        def as_stored(line: str, year: int) -> Decimal | None:  # with no database: the day it was recorded
+            return stored if year == entry["fiscal_year"] else None
+
+        verdict = judge(found, one, two, want, typed=typed,
+                        scale=SCALES[image["scale"]] if image["scale"] else 1,
+                        fiscal_year=entry["fiscal_year"], close=date.fromisoformat(image["close"]),
+                        tagged=tagged or as_stored)
+    except ImageError as exc:  # «usage»: a stored name that no command would have taken
+        code = "image_record_changed" if exc.code == "usage" else exc.code
+        failed(code, str(exc))
+        return out
+    # the report drops the figure as soon as the tag is another, even one the cell's rounding still admits
+    if anchor is not None and verdict.anchor_value != stored:
+        failed("image_anchor_differs", f"{anchor['line']} of {entry['fiscal_year']} is no longer the figure "
+               "the picture was tied to: record it again")
+    said = (list(verdict.equations), [format(verdict.low, "f"), format(verdict.high, "f")],
+            _notes(one, two))
+    if said != (image["equations"], image["range"], image["notes"]):
+        failed("image_record_changed", "the sum, the range or the notes stored are not what the two "
+               "readings give")
+    with printed._as_printed():
+        total = printed._value(found, [printed.Part(image["typed"], image["page"], image["scale"])])
+    if entry["value"] is None or Decimal(entry["value"]) != total:
+        failed("image_value_not_cell", "the stored value is not the cell's")
+    return out

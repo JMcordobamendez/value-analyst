@@ -11,6 +11,7 @@ import pytest
 from image_support import DEFINITION, Sheet, Table, image_pdf, reader
 from test_report_real_estate import INSUR_LEI, block, done, insur_store, report_run, run
 
+from valor.imagemeasure import recheck
 from valor.report import image_note
 
 BALANCE = Table(
@@ -131,3 +132,8 @@ def test_a_run_of_the_text_alone_says_nothing_of_pictures(recorded, tmp_path):
         assert db.execute("UPDATE printed_measure SET image = NULL").rowcount >= 2
     made = json.dumps(report_run(root)["tables"], ensure_ascii=False)
     assert "en una imagen" not in made and "½JI" not in made
+
+
+def test_the_entries_of_the_run_still_hold(recorded):
+    entries = [e for e in report_run(recorded)["judgements"]["printed_measures"] if e.get("image")]
+    assert [recheck(e) for e in entries] == [[], []]  # what check-delivery reads
