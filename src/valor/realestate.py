@@ -18,13 +18,14 @@ from dataclasses import asdict, dataclass, replace
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from valor import stakes
+from valor import kinds, stakes
 from valor.esef.report import fiscal_year_label
+from valor.kinds import DEVELOPER, GENERAL, PROPERTY_OWNER
 from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
 from valor.store import Company
 
-GENERAL, PROPERTY_OWNER, DEVELOPER, AUTO = "general", "property_owner", "developer", "auto"
+AUTO = "auto"
 BUSINESSES = (PROPERTY_OWNER, DEVELOPER)
 
 OWNER_SHARE = Decimal("0.50")  # owned from here: a property owner
@@ -92,6 +93,14 @@ def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | N
             raise KindError("usage", "--kind needs --kind-reason: it is a judgement")
         raise KindError("kind_not_ready", "a holding company is analysed from phase 2: nothing is stored. If "
                                           "its stakes serve its own business, answer --kind general")
+    if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):
+        if also is not None:
+            raise KindError("kind_refused", "--also is the other business of a property company")
+        if not reason:
+            raise KindError("usage", "--kind needs --kind-reason: it is a judgement")
+        if kind in kinds.NOT_READY or kind in kinds.LATER_INSURERS:
+            raise KindError("kind_not_ready", f"--kind {kind} is not answered yet: nothing is stored")
+        return Choice(kind, None, reason)
     if kind not in (GENERAL, AUTO, *BUSINESSES) or (also is not None and (
             kind not in BUSINESSES or also not in BUSINESSES or also == kind)):
         raise KindError("kind_refused", f"--kind {kind} with --also {also or 'none'} is no kind of company: "
@@ -172,12 +181,18 @@ def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) ->
     if choice is None:
         if stored is None or stored.set_by_hand is None:
             return found
+        if kinds.pending(stored.candidate):  # a person named it a bank or an insurer: the rule keeps out
+            return replace(found, kind=GENERAL, also=None, candidate=stored.candidate,
+                           set_by_hand=stored.set_by_hand)
         if stored.kind == GENERAL and "stakes" in found.evidence and "stakes" not in stored.evidence:
             return found
         return replace(found, kind=stored.kind, also=stored.also, candidate=None,
                        set_by_hand=stored.set_by_hand)
     if choice.kind == AUTO:
         return found
+    if choice.kind in kinds.FINANCIAL:  # a candidate: no figure is computed until everything is answered
+        return replace(found, kind=GENERAL, also=None, candidate={"kind": choice.kind},
+                       set_by_hand={"reason": choice.reason, "at": at})
     return replace(found, kind=choice.kind, also=choice.also, candidate=None,
                    set_by_hand={"reason": choice.reason, "at": at})
 

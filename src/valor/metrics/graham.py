@@ -17,9 +17,10 @@ from decimal import Decimal
 from typing import Any
 
 from valor.analysis import AnalysisError
+from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
-from valor.metrics import eur
+from valor.metrics import equity, eur
 from valor.metrics import market as mk
 from valor.metrics.blocks import (
     TOTAL_DEBT,
@@ -82,7 +83,7 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard ``blocks.debt_interest_reported``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap. For a company of
     real estate it is a gap always: its tagged lines are not used and a recorded total is not split."""
-    if g.real_estate:
+    if not g.spec.tagged_debt:
         why = TOTAL_DEBT_NOT_RECORDED if g.recorded(TOTAL_DEBT, y) is None else "only_total_debt_recorded"
         return missing(f"lt_debt@{y}", why)
     if (unread := unread_debt(g, y)) is not None:
@@ -226,7 +227,8 @@ def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
 def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
     g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
-             printed=(company.detail or {}).get("printed_measures"))
+             printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail),
+             standard=company.accounting_standard, **grid_inputs(company.detail, facts))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     last = g.years[-1]

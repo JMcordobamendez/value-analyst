@@ -18,6 +18,7 @@ from functools import partial
 from typing import Any
 
 from valor import reasons
+from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.debtsigns import TAGGED_DEBT
@@ -47,15 +48,16 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     window_label,
     years_text,
 )
+from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import DEBT_LINES, TOTAL_DEBT, ev_cash_lines
+from valor.metrics.blocks import DEBT_LINES, TOTAL_DEBT, UNQUALIFIED, ev_cash_lines
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, catalogue
-from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
+from valor.printed import MeasureDef, catalogue, qualifiers_es, typed_value
+from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
     JUDGEMENT_TEXT,
@@ -221,15 +223,35 @@ def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     return out
 
 
-def basis_extra(years: Iterable[int], data: dict[str, Any]) -> list[str]:
+PERIMETER_NOTE = ("Cambio de perímetro en FY{year}: {name} ({document}, {section}). Los totales de ese año "
+                  "no se comparan con los de antes ni con los de después")
+
+
+def perimeter_extra(years: Iterable[int], data: dict[str, Any],
+                    cells: Iterable[dict[str, Any] | None] = ()) -> list[str]:
+    """Which merger, purchase or sale the series of a table cross: by its years or, where a figure is a gap
+    and has none, by the reason of the gap."""
+    found = list(years)
+    said = " ".join(str(c.get("reason")) for c in cells if c)
+    return [PERIMETER_NOTE.format(year=r["first_fiscal_year"], name=clean(r["name"]),
+                                  document=clean(r["document"]), section=clean(r["section"]))
+            for r in ((data.get("basis") or {}).get("readings") or {}).get(PERIMETER, ())
+            if (found and between({"id": PERIMETER, **r}, min(found), max(found)))
+            or f"accounting_break_{PERIMETER}:{r['first_fiscal_year']}" in said]
+
+
+def basis_extra(years: Iterable[int], data: dict[str, Any],
+                cells: Iterable[dict[str, Any] | None] = ()) -> list[str]:
     """The basis lines of a table: a US GAAP filer's are the ASC 606 ones (unchanged), an IFRS filer's
-    are ``ifrs_extra``. ``data`` is ``analysis`` or ``accounts``, with ``basis`` set by report-tables."""
-    basis = data.get("basis") or {}
+    are ``ifrs_extra``; and those of a change of perimeter (``perimeter_extra``). ``data`` is ``analysis`` or
+    ``accounts``, with ``basis`` set by report-tables."""
+    found = list(years)
+    basis, merged = data.get("basis") or {}, perimeter_extra(found, data, cells)
     if basis.get("standard", "us-gaap") == "us-gaap":
-        return asc606_extra(years, data.get("asc606"))
+        return asc606_extra(found, data.get("asc606")) + merged
     if basis["standard"] == "ifrs-full":
-        return ifrs_extra(years, basis)
-    return []  # a standard this report knows no basis notes of: neither the IFRS ones nor ASC 606
+        return ifrs_extra(found, basis) + merged
+    return merged  # a standard this report knows no basis notes of: neither the IFRS ones nor ASC 606
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:
@@ -589,6 +611,7 @@ LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})
 AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es de {amount}; solo cuentan "
                 "como cero en la suma de las partes, y cuando esa cifra entera no cambia nada")
 ABSENT = "no hay"
+NOT_USED = "no se usa"  # a record the engine leaves out; its footnote says why
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
@@ -599,8 +622,15 @@ PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "sh
 
 def _typed(figure: str) -> str:
     """A figure as it was typed, with the separators of Spanish."""
-    value = Decimal(figure)
+    value = typed_value(figure)
     return spanish(value, max(0, -value.as_tuple().exponent))
+
+
+def typed_signs_es(entry: Mapping[str, Any]) -> str:
+    """The signs whoever recorded the figure typed, which the page alone did not give; "" with none."""
+    typed = [f"{'−' if p['typed_sign'] == '-' else '+'}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+             for p in entry["printed"] if p.get("typed_sign")]
+    return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
 
 
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
@@ -608,7 +638,10 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    if entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
+    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    if left_out:
+        value = NOT_USED
+    elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
         value = f"{ABSENT_ITEM if definition.id in ITEMS else ABSENT} {cell['mark']}"
     elif cell["value"] is None:
         value = NO_AMOUNT
@@ -617,15 +650,22 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
         value += f" {cell['mark']}"
     parts = entry["printed"]
-    typed = " + ".join(f"{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
-                       for p in parts if p["figure"] is not None) or NO_VALUE
+    typed = ""
+    for p in parts:
+        if p["figure"] is not None:
+            less = p.get("subtracted")
+            sign = (" − " if less else " + ") if typed else "−" if less else ""
+            typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+    typed = typed or NO_VALUE
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
     definition_said = entry["definition"]
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
-    footnotes = []
+    footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
+    if by_hand := typed_signs_es(entry):
+        footnotes.append(by_hand)
     if later := entry.get("later"):
         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
                                            until=later["until"], page=later["page"]))
@@ -637,6 +677,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     if bound := entry.get("at_most"):
         footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    if said_of_it := qualifiers_es(entry):
+        footnotes.append(clean(said_of_it))
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:
         footnotes.append(SECTION_4_NOTE)
@@ -686,7 +728,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
     extra = [*([QUALITY_LINE + quality] if quality else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-             *basis_extra(years, analysis),
+             *basis_extra(years, analysis, (c.cell for c in choices)),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
@@ -1431,7 +1473,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
     the note that the balance sheet carries in their place: the recorded total of each year
     (``detail.printed_measures``). A general company's come back as they are."""
-    if kind.kind == GENERAL:
+    if kind_spec(kind.kind).tagged_debt:
         return accounts
     copied, lacking = [], []
     for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
@@ -1454,7 +1496,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind.kind == GENERAL:
+    if kind_spec(kind.kind).tagged_debt:
         return identity
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
@@ -1508,6 +1550,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
                 extra.append(SPLIT_WARNING_ES.format(
                     why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
             extra += basis_extra((int(y) for y in years), accounts)
+        else:
+            extra += perimeter_extra((int(y) for y in years), accounts)
         if statement == "bs" and accounts.get("tagged_debt_note"):
             extra.append(accounts["tagged_debt_note"])
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
@@ -2014,6 +2058,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
+        elif name != "metrics_per_share":  # no figure per share is cut
+            extra += perimeter_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
                      first_year=first_stored_year(analysis))
     return out
@@ -2029,6 +2075,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
                for key, label in STABILITY_ROWS]
     refused = [label for label, parts, _ in entries if ruled_row(parts)]
     entries, closing = _without_short_rows([e for e in entries if not ruled_row(e[1])], analysis)
+    gaps = [c for _, parts, _ in entries for c in parts]
     entries, without = _without_empty_rows(entries, (), first_stored_year(analysis))  # its cells are no year
     for label, parts, _ in entries:
         cells += parts
@@ -2037,7 +2084,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
                  [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
-                  *basis_extra(years, analysis)])
+                  *basis_extra(years, analysis, gaps)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -2377,7 +2424,7 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based),
-             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis),
+             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis, cells),
              *client_funds_notes(analysis),
              *by_rule(refused)]
     if unread := unread_assets_note(analysis):
@@ -3033,7 +3080,7 @@ HOLDING_AS_GENERAL = ("Las participaciones son, o pueden ser, el {share} del act
 def _kind_rows(kind: Kind | None) -> list[list[str]]:
     """The kind of the company, when it is not an ordinary one or a person answered it; a judgement (J) in
     the second case (spec of real estate, B3)."""
-    if kind is None or (kind.kind == GENERAL and not kind.set_by_hand):
+    if kind is None or (kind_spec(kind.kind).plain and not kind.set_by_hand):
         return []
     names = [reasons.KIND_NAMES_ES[found] for found in (kind.kind, kind.also) if found]
     said = " y ".join(names)
@@ -3096,7 +3143,7 @@ def identity_tables(identity: dict[str, Any], kind: Kind | None = None) -> dict[
                                for year, amount in sorted(identity["discontinued"].items()))])
     extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
              if check else [])
-    if kind is not None and kind.kind == GENERAL and kind.set_by_hand and "stakes" in kind.evidence:
+    if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and "stakes" in kind.evidence:
         extra.append(HOLDING_AS_GENERAL.format(share=reasons.percent_of_share(kind.evidence["stakes"]),
                                                reason=cell_text(kind.set_by_hand["reason"])))
     # always: the absence of the row is when the reader needs it, the engine says nothing of a year

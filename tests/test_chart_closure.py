@@ -69,7 +69,7 @@ ROLES = {
     "restricted_cash": ("support", ()),  # stakes.py: the holding test of a PDF (NOT_STAKES)
     "client_funds_assets": ("metric", ()),
     "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
-    "inventories": ("metric", ()),
+    "inventories": ("metric", ()),  # metrics/ffo.py; also the holding test of a PDF (NOT_STAKES, stakes.py)
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
@@ -170,9 +170,12 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # sheet, to ask at the import whether the company is a holding: no figure of the report comes from it.
 # parts.py names the lines that can or cannot hold a part of a group, only to refuse a recorded part larger
 # than them: it computes no metric.
+# printed.py (banks, phase 1) compares recorded dividends with the tagged line, only to note that they
+# differ.
+# breaks.py names the lines each accounting standard moves, only to cut a series there.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

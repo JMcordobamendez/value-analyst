@@ -1587,7 +1587,7 @@ def full_analysis():
     return {**analysis_stub(), "series": series, "market": market, "stability": stability_stub()}
 
 
-# the tables of a property company only, or of one with parts recorded
+# the tables of a property company only, or of one with parts recorded (the sum of the parts)
 PROPERTY_TABLES = ("metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts")
 
 

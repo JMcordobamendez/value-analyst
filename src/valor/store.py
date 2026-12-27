@@ -304,8 +304,28 @@ CREATE TABLE IF NOT EXISTS group_lender (
     created_at TEXT NOT NULL);
 """
 
+# what a recorded figure says of itself (perimeter, date, what it leaves out), as JSON
+SCHEMA_V12 = """
+ALTER TABLE printed_measure ADD COLUMN qualifiers TEXT;
+"""
+
+# A change of perimeter is a reading that names the other company: one in force per name and first year, while
+# a change of standard stays one in force per event.
+SCHEMA_V13 = """
+ALTER TABLE basis_reading ADD COLUMN other_name TEXT;
+DROP INDEX basis_reading_event;
+CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
+    lower(coalesce(other_name, '')), CASE WHEN event = 'perimeter' THEN first_fiscal_year ELSE 0 END)
+    WHERE removed_at IS NULL;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+
+
+# The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
+# before the kinds.
+FIRST_SCHEMA_WITH_KINDS = 12
 
 
 def _code(value: str | None) -> str | None:
@@ -316,6 +336,14 @@ def _code(value: str | None) -> str | None:
 class StoreError(Exception):
     """The store cannot do what was asked: the database is from a newer valor, a ticker is
     ambiguous, or a transaction was nested."""
+
+
+class OlderStore(StoreError):
+    """A read-only store of an earlier schema, ``version``, which only a write command migrates."""
+
+    def __init__(self, message: str, version: int):
+        super().__init__(message)
+        self.version = version
 
 
 class AmbiguousCompany(StoreError):
@@ -453,9 +481,9 @@ class Store:
         if version > len(MIGRATIONS):
             raise self._newer(version)
         if version < len(MIGRATIONS):
-            raise StoreError(f"{self.path} has schema version {version} and this valor reads "
+            raise OlderStore(f"{self.path} has schema version {version} and this valor reads "
                              f"{len(MIGRATIONS)}: run any valor command from the command line once to "
-                             "migrate it (a read-only store never migrates)")
+                             "migrate it (a read-only store never migrates)", version)
 
     def _migrate(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]

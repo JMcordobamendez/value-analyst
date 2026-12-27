@@ -27,6 +27,12 @@ and marks them as printed.
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
   `"40@43:millions"`.
+  A few measures take parts of either sign (the hedge of the bonds, for one). The engine reads each sign from the
+  quotation where it leaves no doubt: brackets, or a dash stuck to the figure. Where it does not (a dash with a
+  space after it, which may only separate the words from the figure), it refuses, and you say the sign in the
+  part itself: `--part=-120@42` subtracts it and `--part=+120@42` adds it (with the `=`, so that the dash is not
+  taken as an option). Say only what the page shows: the record keeps that the sign was typed, and the report
+  and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
   `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
@@ -188,6 +194,29 @@ that it adds is `--effect lowers`.
    `--reason` and in the note.
 5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
 
+## Shared by banks and insurers
+
+A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
+takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
+
+- `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
+  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+- `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
+  One booked as a liability is `--absent` here.
+- `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
+  added, as the page charges it. It counts also when the principal is a liability. Record it with `--effect raises` and its
+  amount; with none, `--absent`. A coupon recorded with `--effect lowers` leaves the PER and the payout as a gap.
+- `share_repurchases`: what was paid in the year under a programme whose stated purpose is to reduce capital or to return
+  cash to shareholders. Out: shares to deliver to staff, a liquidity contract, trading. Of a programme that mixes both,
+  record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
+  in the note. The name of a programme decides nothing.
+- `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
+  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
+- `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
+  When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
+  tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
+
 ## Using one
 
 - The note names it as the company's: «valor neto de los activos según la empresa», with its definition at the first mention.
@@ -203,7 +232,8 @@ that it adds is `--effect lowers`.
   the two was read from another perimeter or year.
 - It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
   of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
-  none. Read the page again.
+  none. Read the page again. One also says that the page prints a minus sign next to a figure recorded as positive (a dash
+  with a space after it, for one): if the dash only separates, nothing changes.
   `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
   check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
   note; the coupon of the hybrids is a usual reason.

@@ -392,6 +392,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
         'anotado de su página se calculan'
     ),
+    'part_of_financial': (
+        'una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra '
+        'a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros'
+    ),
+    'parts_of_financial_company': (
+        'la sociedad es un banco o una aseguradora: no se calcula la suma de sus partes'
+    ),
     'part_goodwill_not_known': (
         'no se sabe cuánto fondo de comercio de la filial lleva el grupo'
     ),
@@ -426,6 +433,44 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'part_rest_not_small': (
         'el resto del grupo pesa demasiado para dar un descuento'
+    ),
+    'hybrid_capital_not_answered': (
+        'falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) '
+        'que hay dentro del patrimonio, o que no lo hay'
+    ),
+    'hybrid_coupon_not_answered': (
+        'falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay'
+    ),
+    'shares_outstanding_not_answered': (
+        'faltan las acciones en circulación al cierre (emitidas menos autocartera)'
+    ),
+    'dividends_paid_not_answered': (
+        'faltan los dividendos pagados a los accionistas en el año'
+    ),
+    'minorities_not_tagged': (
+        'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
+        'etiquetados: no se toman como cero. Si otra partida del informe recoge la diferencia, se puede '
+        'clasificar a mano como minoritarios'
+    ),
+    'intangibles_not_read': (
+        'no se ha leído ni el fondo de comercio ni el resto del intangible: '
+        'no se toman como cero'
+    ),
+    'intangibles_conflict': (
+        'el fondo de comercio y el resto del intangible etiquetados suman más que el total del intangible: '
+        'no se resta ninguno'
+    ),
+    'intangibles_total_disputed': (
+        'dos versiones del mismo informe dan un total del intangible distinto: no se toma ninguno'
+    ),
+    'hybrid_coupon_negative': (
+        'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
+    ),
+    'accounting_break_': (
+        'a caballo de un cambio de norma contable o de perímetro: no se compara'
+    ),
+    'first_year_of_standard': (
+        'primer año de una norma contable nueva: no hay saldo de apertura comparable'
     ),
 }
 
