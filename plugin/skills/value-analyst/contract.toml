@@ -42,7 +42,7 @@ errors = ["not_fetched", "stale_data", "ambiguous"]
 [commands.gaps]
 reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "share_counts", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
 optional_reads = ["pdf.quarantine", "pdf.quarantine.check", "pdf.quarantine.why", "pdf.unverified", "pdf.unverified.reason", "pdf.single_year", "pdf.label_not_mapped", "pdf.label_not_mapped.label", "pdf.source_counts", "debt_concepts_unread", "may_hold_a_part", "group_parts", "lender"]  # lists: empty for a company with no PDF report; the last three, of the sum of the parts, only when there is something
-errors = ["not_fetched", "ambiguous"]
+errors = ["not_fetched", "ambiguous", "usage"]
 
 [commands.override]
 reads = ["id", "next"]
@@ -187,7 +187,8 @@ errors = ["bank_check_pending", "insurer_check_pending", "note_not_checked", "no
 modules = ["kinds.py", "pdfreport.py"]
 
 [commands.check-pdf]
-reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check"]
+reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check", "warnings"]
+optional_reads = ["warnings.code", "warnings.message"]  # empty unless the second summary page is bare
 errors = ["pdf_check_failed", "pdf_unreadable", "io", "output_not_ours", "template_version_unknown"]
 modules = ["pdfcheck.py"]
 
@@ -255,7 +256,7 @@ codes = ["question_not_returned", "merged_asker_not_returned", "returned_questio
 
 [findings.check-pdf]
 modules = ["pdfcheck.py"]
-codes = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "passages_annex_missing", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
+codes = ["summary_page_two_sparse", "table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "passages_annex_missing", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
 
 [findings.check-delivery]
 modules = ["delivery.py", "pdfpages.py"]

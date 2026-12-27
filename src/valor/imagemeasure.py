@@ -253,6 +253,7 @@ def add_image_measure(
             printed.check_quotes([definition], printed.BACKS)
             printed._check_definition(definition, [], [value])
             printed.check_on_page(pdf, definition_page, [definition], printed.BACKS)
+            printed._check_not_a_row(pdf, definition, definition_page, [part])
 
     target = data_dir / "images" / f"{hashlib.sha256(taken.png).hexdigest()}.png"
     notes = list(one.reading.notes)

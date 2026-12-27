@@ -374,3 +374,15 @@ def test_other_words_of_the_heading_that_one_reader_has_are_recorded_and_shown(w
     other = {**BALANCE.reading(), "title": "Proportionate balance sheet by scope, December 2025"}
     status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, two=other)))
     assert status == 0 and out["image"]["heading_differs"] == ["proportionate"], out
+
+
+def test_the_label_of_a_row_of_a_table_defines_no_figure_of_a_picture(world, tmp_path):
+    """As of a figure of the text (``printed._check_not_a_row``)."""
+    env, _ = world
+    label = "Annualised net rents over the gross property"
+    pdf = image_pdf(tmp_path / "rows.pdf", [Sheet(lines=(f"{label} 4,100 3,900", FILLER)), *PAGES[1:]])
+    argv = niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS))
+    argv[argv.index("--definition") + 1] = label
+    status, out = run(env, *argv)
+    assert (status, out["error"]) == (1, "printed_measure_definition_not_text"), out
+    assert not list((Path(env["VALOR_DATA_DIR"]) / "images").glob("*.png"))  # nothing was left behind

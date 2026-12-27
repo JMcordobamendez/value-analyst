@@ -3,7 +3,9 @@
 `valor check-pdf` checks what code can see (tables whole, but for the long lists of the interrogation, the
 unknowns, the sources and the recorded measures, which may run on to the next page, the summary on pages one and two, margins,
 fonts, the numbers of the page). You check what it cannot: legibility, crowded or overlapping columns,
-awkward white space, marks and footnotes that can be read. The analysis is delivered only when the review
+awkward white space, marks and footnotes that can be read. `valor check-pdf` also gives `warnings[]`,
+which block nothing: `summary_page_two_sparse` is a second page that holds only the last lines of the
+summary; shorten the summary and print again. The analysis is delivered only when the review
 passes.
 
 1. `valor pdf-pages "<pdf>" --out "<working folder>/pages"`: one `page-NNN.png` per page and

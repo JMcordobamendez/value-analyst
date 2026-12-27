@@ -2060,10 +2060,10 @@ task = 10
 file = "src/valor/cli.py"
 old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(analyse'''
+        answer = analyse'''
 new = '''    today = market.now().date()
     try:
-        _emit(analyse'''
+        answer = analyse'''
 tests = ["tests/test_metrics_cli.py"]
 note = "the metrics take the UTC day instead of the exchange day"
 
@@ -2173,10 +2173,10 @@ note = "metrics shows five years by default"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+old = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc'''
-new = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+new = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError("usage", str(exc)) from exc'''
 tests = ["tests/test_metrics_cli.py"]
@@ -3864,10 +3864,10 @@ note = "valor metrics ignores the stored quote"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc'''
-new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError("usage", str(exc)) from exc'''
 tests = ["tests/test_metrics_cli.py"]
@@ -5651,8 +5651,8 @@ note = "I1: accounts reads stale data"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        _emit(analyse("
-new = "    company = _resolve_stored(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        _emit(analyse("
+old = "    company = _figures(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        answer = analyse("
+new = "    company = _resolve_stored(ctx, args.company)\n    facts = _facts(ctx, company)\n    quote = ctx.store.latest_quote(company.company_id)\n    today = market.now().astimezone(market.EXCHANGE_TZ).date()\n    try:\n        answer = analyse("
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: metrics reads stale data"
 
@@ -9183,8 +9183,8 @@ note = "a relative data folder gives a relative text path"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = '''    if _text_words(pieces) < min_words:'''
-new = '''    if False:'''
+old = """        if row is not True:\n"""
+new = """        if False:\n"""
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a number or one word passes as a quotation"
 
@@ -27234,7 +27234,7 @@ note = "a share count is told to fetch again"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''source = _judgement_page(run, str(item.get("source")), cache)'''
+old = '''source = _judgement_page(run, str(item.get("source")), cache, place)'''
 new = '''source = None'''
 tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
 note = "an answer cannot cite the page of a share count or of an own cash"
@@ -48181,6 +48181,598 @@ tests = ["tests/test_parts_group.py"]
 note = "what stays in the books beside a loan inside the group is not said to be maybe theirs"
 
 [[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = len(found) > 1 and found[-1] is not None and found[-2] is not None"
+new = "row = False"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "a row typed with its figures taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = bool(beside) and all("
+new = "row = False and all("
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "the label of another row taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = " and not wanted & set().union(*c) for c in beside)"
+new = " for c in beside)"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "the label of the row of the recorded figure refused"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:"
+new = "elif False:"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "a year read as a column figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''row = _quoted_row(pieces, source, locator, cache) if short_of_words else True'''
+new = '''row = not short_of_words'''
+tests = ["tests/test_citations.py"]
+note = "a row of a table cannot be quoted"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if start and (flat[start - 1][1] == first or not _cell(flat[start - 1][0])):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a row quoted from the middle of a line or of a wrapped label"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if not all(_cell(token) for token in rest):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a figure followed by words taken as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if rest and head.isdigit() and len(head) <= 3"
+new = "if False and len(head) <= 3"
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure taken as the figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = """    if _runs_on(text):\n        return text\n"""
+new = """    if False:\n        return text\n"""
+tests = ["tests/test_citations.py"]
+note = "a sentence that goes on taken as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "1900 <= int(core) <= 2100:\n        return False\n    return len"
+new = "1900 <= int(core) <= 0:\n        return False\n    return len"
+tests = ["tests/test_citations.py"]
+note = "a year taken as the figure of a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "return len(core) >= 3 or \"%\" in token"
+new = "return True"
+tests = ["tests/test_citations.py"]
+note = "the number of a note taken as the figure of a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if len(pieces) != 1 or not PAGE.fullmatch(locator):"
+new = "if len(pieces) != 1:"
+tests = ["tests/test_citations.py"]
+note = "a row quoted without its page"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if not any(re.search(r"[^\W\d_]{2}", word) for word in words):'''
+new = '''if False:'''
+tests = ["tests/test_citations.py"]
+note = "figures with no label quoted as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "return _paged(source, entry, cache) if PAGE.fullmatch(locator) else source"
+new = "return source"
+tests = ["tests/test_interrogation_answers.py"]
+note = "a page source refuses its page number"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "held = held or {cited_pages(entry)[0]: text}"
+new = "held = held or {1: text}"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the only page of a count numbered one"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "\"\\f\".join(held.get(n, \"\") for n in range(1, max(held) + 1))"
+new = "\"\\f\".join(held.values())"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the pages of a measure numbered in order and not as the PDF does"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "to that page; it may be left empty."
+new = "to that page."
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide loses that the locator may be empty"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "_number_pages(texts, work / \"pages\")  # before"
+new = "None  # before"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy has no numbered pages"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "if b\"\\f\" not in data:"
+new = "if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a text with no pages numbered too"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "enumerate(pages, 1)))"
+new = "enumerate(pages)))"
+tests = ["tests/test_audit_copy.py"]
+note = "the pages of the copy numbered from zero"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "    inserted.extend(again)\n"
+new = "    again = None\n"
+tests = ["tests/test_notes.py"]
+note = "a written table of sources is not told"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "out, again = _sources_again(out, run)"
+new = "again = []"
+tests = ["tests/test_notes.py"]
+note = "a pasted table of sources is left old"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "if table_base(name) == \"sources\"]\n    names"
+new = "if True]\n    names"
+tests = ["tests/test_notes.py"]
+note = "another pasted table replaced by the sources"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = " or any(text[a[1]:b[0]].strip() for a, b in pairwise(pasted)):"
+new = ":"
+tests = ["tests/test_notes.py"]
+note = "the text between two parts of the sources removed"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "SPARSE_SHARE = 0.25  #"
+new = "SPARSE_SHARE = 0.0  #"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a nearly empty second page of the summary not warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "SPARSE_SHARE = 0.25  #"
+new = "SPARSE_SHARE = 2.0  #"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a full second page of the summary warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = " or last != SUMMARY_PAGES:\n        return []\n    height"
+new = " or last is None:\n        return []\n    height"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a summary of one short page warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "if line.page == last and not _is_footer(line, height)),"
+new = "if line.page == last),"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "the footer taken as text of the summary"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "    _emit(_only(answer, args.only))\n\n\ndef cmd_latest("
+new = "    _emit(answer)\n\n\ndef cmd_latest("
+tests = ["tests/test_metrics_cli.py"]
+note = "--only of metrics does nothing"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "    _emit(_only(answer, args.only))\n\n\ndef _refetch"
+new = "    _emit(answer)\n\n\ndef _refetch"
+tests = ["tests/test_metrics_cli.py"]
+note = "--only of gaps does nothing"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "if not isinstance(source, dict) or key not in source:"
+new = "if not isinstance(source, dict):"
+tests = ["tests/test_metrics_cli.py"]
+note = "an unknown part not refused by name"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "        answer = {\"debt_concepts_unread\": [], \"printed_measures\": [], **answer}"
+new = "        answer = dict(answer)"
+tests = ["tests/test_metrics_cli.py"]
+note = "an empty list of gaps cannot be asked for"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "                source, target = source[key], target.setdefault(key, {})"
+new = "                source, target = source[key], out"
+tests = ["tests/test_metrics_cli.py"]
+note = "a part given out of its place"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "\"without it, a judge's copy: the only kind judge-brief takes\""
+new = "\"\""
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the help of --store loses what a copy without it is"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "A judge's copy is the one `audit-copy` makes without `--store`:"
+new = "A judge's copy is one of its own:"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide does not say how a judge's copy is made"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "give `--url` without `--published`, never a guessed date"
+new = "give both"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "SKILL.md does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "give `--url` without `--published`, never a"
+new = "give both, a"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the printed measures guide does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = "give `--url` without `--published`, never a guessed date"
+new = "give both"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the ESEF guide does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/sharecount.py"
+old = "accession=digest, filed=published,"
+new = "accession=digest, filed=published or today.isoformat(),"
+tests = ["tests/test_printed.py::test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_date"]
+note = "a PDF with no date stored as published today"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "exists only for the years recorded"
+new = "exists for every year"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide does not say which years a printed measure has"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "a printed measure of the company is `printed.<id>`"
+new = "a printed measure of the company is its id"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the evidence guide does not name the printed identifier"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "a round on a group of printed measures also has `falls`"
+new = "a round on a group of printed measures has the same"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the keys of a round leave out falls"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if _runs_on(lines[first][1]):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "the second line of a sentence quoted as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "and not line[1:2].isupper()"
+new = ""
+tests = ["tests/test_citations.py"]
+note = "a name such as iPad taken as the rest of a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "re.match(r\"\\d{3}(?!\\d)\", rest[0])"
+new = "re.fullmatch(r\"\\d{3}\", rest[0])"
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure with decimals or a closing sign accepted"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''head = figure.lstrip(AROUND_FIGURE)'''
+new = '''head = figure'''
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure accepted after a sign or a currency"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if noted and THOUSANDS.search('''
+new = '''if False and THOUSANDS.search('''
+tests = ["tests/test_citations.py"]
+note = "the number of a note accepted as the figure of the row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "(?:[ .,']\\d{3})+"
+new = "(?:[.,']\\d{3})+"
+tests = ["tests/test_citations.py"]
+note = "a figure with spaced thousands not seen after a note number"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = "or whose line opens with a small letter"
+new = "or any other"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the writing guide does not say what is no row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = " or DOTTED_DATE.fullmatch(core)"
+new = ""
+tests = ["tests/test_printed.py"]
+note = "a date written with points read as the figure of a column"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "stop = ends[bisect_right(ends, match.end())] - 1"
+new = "stop = len(text)"
+tests = ["tests/test_printed.py"]
+note = "the figures of the next line taken as the row of the definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = len(found) > 1 and found[-1] is not None and found[-2] is not None"
+new = "row = any(a is not None and b is not None for a, b in zip(found, found[1:]))"
+tests = ["tests/test_printed.py"]
+note = "two thresholds inside a sentence taken as a typed row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "return {*values, sum(values)}"
+new = "return set(values)"
+tests = ["tests/test_printed.py"]
+note = "the row of a measure by parts refused though it prints their sum"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "len({p.scale for p in figures}) == 1"
+new = "True"
+tests = ["tests/test_printed.py"]
+note = "parts of two scales added as printed"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "Decimal(p.figure.replace(\",\", \"\"))"
+new = "Decimal(p.figure)"
+tests = ["tests/test_printed.py"]
+note = "a figure typed with its commas breaks the row check"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''else _row_elsewhere(pieces, source, cache)))'''
+new = '''else ""))'''
+tests = ["tests/test_citations.py"]
+note = "a row cited on another page refused without its page"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = """\n             if _quoted_row(pieces, source, f\"p. {n}\", cache) is True]"""
+new = ''']'''
+tests = ["tests/test_citations.py"]
+note = "a page named for what is no row there"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''[.,]\d{1,2})*")  # the number of a note'''
+new = '''[.,]\d{1,2})?")  # the number of a note'''
+tests = ["tests/test_citations.py"]
+note = "a note 4.1.2 taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE))'''
+new = '''NOTE_LIKE.fullmatch(figure)'''
+tests = ["tests/test_citations.py"]
+note = "a note in brackets or starred taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''_cell(cell[0]), flat[start + row:])]'''
+new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:])]'''
+tests = ["tests/test_citations.py"]
+note = "a note number above the cells of its row taken as its figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''noted = not spaced and '''
+new = '''noted = '''
+tests = ["tests/test_citations.py"]
+note = "the last group of spaced thousands taken for a note"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = """\n                  and not any(map(MARKED_THOUSANDS.search, after)))"""
+new = ''')'''
+tests = ["tests/test_citations.py"]
+note = "a note after a number read as spaced thousands"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if cells == len(tokens) or cells >= 2:'''
+new = '''if cells == len(tokens) or cells >= 1:'''
+tests = ["tests/test_citations.py"]
+note = "a line that ends in a year taken as a row above"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''not tokens[-1].strip(AROUND_FIGURE) or _ends_a_row(tokens[-1])'''
+new = '''_ends_a_row(tokens[-1])'''
+tests = ["tests/test_citations.py"]
+note = "a row with a dash above read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]'''
+new = '''above = ""'''
+tests = ["tests/test_citations.py"]
+note = "the sentence of the line above is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in "([" or _table_line(tokens):'''
+new = '''if True:'''
+tests = ["tests/test_citations.py"]
+note = "a bracket below a row is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in "([" or _table_line(tokens):'''
+new = '''if text[:1] not in "([":'''
+tests = ["tests/test_citations.py"]
+note = "a row in brackets below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+new = '''return text'''
+tests = ["tests/test_citations.py"]
+note = "a row in brackets with its cells below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if row < len(words) and (rest or cut_short):'''
+new = '''if False:'''
+tests = ["tests/test_citations.py"]
+note = "part of the line below taken in"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''" ".join(word.replace(" ", "'") for line in words for word in line)'''
+new = '''" ".join(word for line in words for word in line)'''
+tests = ["tests/test_printed.py"]
+note = "spaced thousands counted as two columns"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''sentence = said.endswith(".") or text.startswith(".", match.end())'''
+new = '''sentence = False'''
+tests = ["tests/test_printed.py"]
+note = "a sentence beside a column of a table read as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''found = list(_columns(said.rstrip(".").split()))'''
+new = '''found = list(_columns(said.split()))'''
+tests = ["tests/test_printed.py"]
+note = "a typed row with its full stop taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = '''parts = PAGE_MARK.split(OTHER_MARK.split(text)[0])'''
+new = '''parts = PAGE_MARK.split(text)'''
+tests = ["tests/test_interrogation_parts.py"]
+note = "the page of another document read as one of the report"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = '''breaks = "\f" * (max(held) == 1)'''
+new = '''breaks = ""'''
+tests = ["tests/test_interrogation_parts.py"]
+note = "the only page one cannot be cited"
+
+[[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
 old = "elif _words_inside(words, box):"
@@ -49851,3 +50443,11 @@ old = 'b.id == "ifrs17" and b.condition is None'
 new = 'b.id == "ifrs17"'
 tests = ["tests/test_cuts.py"]
 note = "a bank with no figure of insurance is not stale"
+
+[[mutation]]
+task = "img-whole"
+file = "src/valor/imagemeasure.py"
+old = "            printed._check_not_a_row(pdf, definition, definition_page, [part])\n"
+new = ""
+tests = ["tests/test_image_measure.py"]
+note = "a row of a table defines a figure of a picture"
