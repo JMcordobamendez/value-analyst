@@ -1747,7 +1747,7 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("cet1_ratio", "Ratio CET1", "pct"),
     ("cet1_headroom", "Margen sobre el CET1 exigido", "points"),
     ("cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
-    ("rwa_density", "Activos ponderados por riesgo / activo total", "pct"),
+    ("rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
     ("lcr", "LCR", "pct"),
     ("loans_to_deposits", "Créditos / depósitos", "pct"),
     ("bond_gap", "Pérdida latente en bonos / CET1", "pct"),
