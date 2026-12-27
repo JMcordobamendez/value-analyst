@@ -24516,7 +24516,7 @@ task = "p7-review-3b"
 file = "src/valor/auditcopy.py"
 old = '''{d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")},'''
 new = '''{d["url"]: d["id"] for d in run.get("documents", [])
-                           if d.get("url") and d.get("kind") != "pdf_report"})'''
+                           if d.get("url") and d.get("kind") != "pdf_report"},'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copy does not point the stored PDF report at its text in the copy"
 
