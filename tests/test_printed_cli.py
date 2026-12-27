@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
-from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts
+from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts, page
 
 from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, _analysable, build_context, main
@@ -191,3 +191,67 @@ def test_the_answer_reads_the_raw_tags_of_the_company(world):
                     "--reason", "a gain")
     assert code == 0, out
     assert out.get("checks") == ["tag_sign_differs"]
+
+
+REVALUED = "Revaluation of the investment property -493,846"
+
+
+def term(pdf, measure, value="493846", effect="raises", quote=REVALUED):
+    return ["printed-measure", "MRL", "--measure", measure, "--fiscal-year", "2025", "--value", value,
+            "--effect", effect, "--scale", "thousands", "--pdf", str(pdf), "--page", "4", "--quote", quote,
+            "--reason", "a term of the FFO"]
+
+
+def test_one_line_of_the_report_under_two_terms_of_the_ffo_is_warned_and_recorded(world):
+    env, pdf = world
+    assert "warnings" not in run(env, *term(pdf, "fair_value_change"))[1]
+    other = run(env, *term(pdf, "impairments", "406", "lowers", "Change in value of the properties (406)"))[1]
+    assert "warnings" not in other, other  # another amount of the same page
+    code, out = run(env, *term(pdf, "jv_adjustments"))
+    assert code == 0, out
+    said, = out["warnings"]
+    assert "`fair_value_change`" in said and "page 4" in said and "counts once" in said
+    assert "if it is the same line, remove the one that is over" in said
+
+
+def test_a_part_of_minorities_the_accounts_do_not_show_is_warned_and_recorded(world):
+    env, pdf = world
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    balance = [Fact(LEI, line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(8_000))
+               for line in ("total_equity", "equity_attrib")]
+    store.replace_facts(LEI, Source.ESEF_XBRL, [*facts(), *balance])
+    store.close()
+    code, out = run(env, *term(pdf, "minority_adjustments"))
+    assert code == 0, out
+    said, = out["warnings"]
+    assert "no minorities in 2025" in said and "--effect absent" in said
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    nothing = ["printed-measure", "MRL", "--measure", "minority_adjustments", "--fiscal-year", "2025",
+               "--effect", "absent", "--pdf", str(pdf), "--page", "4", "--quote",
+               "Change in value of the properties (406)", "--reason", "none"]
+    code, out = run(env, *nothing)
+    assert code == 0 and "warnings" not in out, out
+
+
+def test_no_advice_of_absent_where_the_profit_shows_minorities_the_close_does_not(world):
+    env, pdf = world
+    balance = [Fact(LEI, line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(value))
+               for line, value in (("total_equity", 8_000), ("equity_attrib", 8_000), ("net_profit", 900_000),
+                                   ("net_profit_attrib", 800_000))]
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    store.replace_facts(LEI, Source.ESEF_XBRL, [*facts(), *balance])
+    store.close()
+    code, out = run(env, *term(pdf, "minority_adjustments"))
+    assert code == 0 and "warnings" not in out, out
+
+
+def test_the_same_amount_on_two_pages_is_two_lines_and_not_warned(world, tmp_path):
+    env, _ = world
+    again = page("Alternative measures", ("Impairment of the holdings of the year", "-493,846"))
+    pdf = make_pdf(tmp_path / "twice.pdf", [*PAGES, again])
+    assert run(env, *term(pdf, "fair_value_change"))[0] == 0
+    elsewhere = term(pdf, "impairments", effect="lowers",
+                     quote="Impairment of the holdings of the year -493,846")
+    elsewhere[elsewhere.index("--page") + 1] = str(len(PAGES) + 1)
+    code, out = run(env, *elsewhere)
+    assert code == 0 and "warnings" not in out, out

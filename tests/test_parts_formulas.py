@@ -54,7 +54,7 @@ CASH = dict(equity_attrib=175806, minorities_bs=44298, total_equity=220104, cash
 # the subsidiary says that it holds nothing in the lines a part may come from: what the engine keeps of it
 NOTHING_THERE = {"lei:CASH": stakes.balance_signs(
     [RawFact(concept, "EUR", None, date(2025, 12, 31), Decimal(0), "a", "AFR", date(2026, 3, 1), None, None)
-     for concept in stakes.WHOLE_LINES], "EUR", [date(2025, 12, 31)])["2025"]}
+     for concept in stakes.WHOLE_LINES], "EUR", [date(2025, 12, 31)]).get("2025", {})}
 PROSEGUR = [
     part("Prosegur", 1385102, own=True, ident=1),
     part("Prosegur Cash", 761961, held="consolidated", share="0.8145", sub="lei:CASH", ident=2,

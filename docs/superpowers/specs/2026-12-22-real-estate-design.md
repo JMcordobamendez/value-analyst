@@ -195,7 +195,8 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
    (16,000) but not what it earned, so they cannot be taken out of the group figure. Its segment does print it, and there
    they are subtracted; a fixed sentence gives the amount. It is also after overheads, so `operating_yield` is **not** a cap rate nor an
    EPRA net initial yield.
-2. **No FFO of the engine's own.** Subtracting a gross revaluation from a profit that is already net of deferred tax and
+2. **No FFO of the engine's own.** (Amended on 2026-12-27 by `2026-12-27-ffo-design.md`: the engine computes one, with
+   the tax and the minorities of what it removes as terms of their own, so the case below comes out as 100.) Subtracting a gross revaluation from a profit that is already net of deferred tax and
    minorities is wrong outside a tax-exempt vehicle (the review's case: 100 of recurring profit comes out as 0), and Insur
    has both. `epra_earnings` is used when printed (Merlin); Insur prints no EPRA figure and no FFO, so that row is
    «no lo sé» and the note says why.
@@ -374,7 +375,8 @@ Tolerance 0.5 % unless said. A figure the frozen files contradict is reported, n
 6. The whole reports of the frozen general companies are identical byte for byte to a baseline **captured before the first
    task**, on the commit that has the two engine fixes merged, except version stamps.
 7. A bank and an insurer are refused with and without `--kind`; `--kind developer` alone is `kind_not_ready`.
-8. No first page of these kinds shows a FCF yield, ROCE or an FFO of the engine's.
+8. No first page of these kinds shows a FCF yield or ROCE, and only that of an owner that does not develop shows an FFO
+   of the engine's (amended on 2026-12-27 by `2026-12-27-ffo-design.md`).
 9. One paid note of Merlin and one of Insur pass `check-delivery` and are read whole by Josemi **[J10]**.
 
 ## What was cut, and why it can be

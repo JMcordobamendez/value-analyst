@@ -42,6 +42,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
 from valor.evidence import VerbatimError, read_manifest
+from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
@@ -1224,9 +1225,11 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    checks = cross_checks(created.as_entry(),
-                          Grid(_facts(ctx, company), raw=detail.get("real_estate")))
+    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    checks = cross_checks(created.as_entry(), g)
+    warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
+           **({"warnings": warnings} if warnings else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor printed-measure {name} remove {created.id}`"})
 

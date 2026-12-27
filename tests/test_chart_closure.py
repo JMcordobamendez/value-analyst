@@ -69,7 +69,7 @@ ROLES = {
     "restricted_cash": ("support", ()),  # stakes.py: the holding test of a PDF (NOT_STAKES)
     "client_funds_assets": ("metric", ()),
     "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
-    "inventories": ("support", ()),  # stakes.py: the holding test of a PDF (NOT_STAKES)
+    "inventories": ("metric", ()),
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),

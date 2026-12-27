@@ -110,6 +110,7 @@ ACRONYMS = {
     "ESEF": "the European electronic format of the annual report",
     "EUR": "the currency",
     "FCF": "free cash flow, as the trade writes it",
+    "FFO": "funds from operations, as the trade writes it",
     "GAAP": "US GAAP, the accounting standard",
     "IFRS": "the accounting standard, beside its Spanish name",
     "NIIF": "IFRS, in Spanish",
