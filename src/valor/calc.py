@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import PER_SHARE_LINES, PERIMETER, events_for
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -206,7 +206,8 @@ class Grid:
                  chart: Chart | None = None, *, standard: str | None = None,
                  possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
                  kind: Kind | None = None, printed: Printed | None = None,
-                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = ()):
+                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = (),
+                 reports: Mapping[str, int] | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -238,7 +239,11 @@ class Grid:
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
         if self.years and kind is not None:  # ``conditions``: what of the company a change needs to move it
-            self.events += events_for(kind.kind, self.years[-1], conditions)
+            read: dict[int, set[int]] = {}  # ``reports``: filing -> the year of the report it is
+            for f in annual:
+                if f.value is not None and f.document in (reports or {}):
+                    read.setdefault(f.fiscal_year, set()).add(reports[f.document])
+            self.events += events_for(kind.kind, self.years[-1], conditions, read)
         self._ends: dict[int, str] = {}
         self._starts: dict[int, str] = {}
         for f in annual:  # a year displaced by a label collision has no figure, hence no date
@@ -324,10 +329,21 @@ class Grid:
             return assumed_zero(found.name, f"{line}@{year}", self._pdf_years.get(year, Status.OFFICIAL))
         return found
 
+    def _known(self, lines: Sequence[str]) -> None:
+        """A mistyped name must fail loudly, as in ``v``: here it would read as a series nothing cuts."""
+        from valor.printed import catalogue  # both import this module
+        from valor.realestate import RAW_SIGNS  # the tags a restatement may name, with no chart line
+
+        if self._chart is None:
+            self._chart = load_chart()
+        if unknown := set(lines) - set(self._chart.ids()) - NAMED - set(catalogue()) - RAW_SIGNS:
+            raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")
+
     def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None:
         """``restated_basis:<year>`` when a change that restated ``lines`` leaves the figure of ``start`` as
         it was published and that of ``end`` restated, and ``accounting_break_<id>:<year>`` when a change of
         ``valor.breaks`` does: no mean or growth is computed between the two."""
+        self._known(lines)
         for e in self.events:
             if (e["id"] == RESTATED_BASIS and start < e["first_fiscal_year"] <= end
                     and set(lines) & set(e["lines"])):
@@ -350,6 +366,7 @@ class Grid:
         balance is then on the old basis. Across a restated basis or a change that cuts there is no mean: a
         gap. ``across_perimeter`` keeps the mean over a change of perimeter, flagged: the return on equity of
         an insurer alone."""
+        self._known(lines)
         cuts = self._cuts(year - 1, year, lines)
         if any(e["id"] != PERIMETER for e in cuts):
             return missing(name, f"first_year_of_standard:{year}")

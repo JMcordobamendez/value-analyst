@@ -16,8 +16,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from valor.metrics.blocks import UNQUALIFIED
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS
-from valor.printed import catalogue
+from valor.printed import MeasureDef, catalogue, qualifiers_es
 from valor.report import (
     BALANCE_ROWS,
     DISCOUNT_ROWS,
@@ -31,6 +32,7 @@ from valor.report import (
     STABILITY_ROWS,
     UNIT_KIND,
     Notes,
+    clean,
     ffo_rows,
     figure,
     metric_groups,
@@ -120,6 +122,23 @@ def _entry(label: str, kind: str, unit: str, currency: str, cells: dict[str, dic
             "scale": format(KINDS[kind][0], "f"), "series": series, "values": values}
 
 
+def recorded_reference(measure: str, definition: MeasureDef, cells: dict[str, dict[str, Any]],
+                       currency: str) -> dict[str, Any]:
+    """What was read on a page, to quote. An absence is no figure, never a zero (and one of an item outside
+    the operating result says so); a figure says its qualifiers after it."""
+    why = ("change_not_in_operating_result" if measure == "fair_value_change"
+           else "item_not_in_operating_result" if measure in ITEMS else "recorded_as_absent")
+    quotable = {y: {"value": None, "reason": why}
+                if c["entry"]["effect"] == "absent" and not str(c.get("reason") or "").startswith(UNQUALIFIED)
+                else c for y, c in cells.items()}
+    kind, unit = PRINTED_KINDS[definition.unit]
+    out = _entry(definition.label_es, kind, unit, currency, quotable, series=True)
+    for year, value in out["values"].items():
+        if value["text"] is not None and (said := qualifiers_es(cells[year]["entry"])):
+            value["text"] += f" ({clean(said)})"
+    return out
+
+
 def _count(value: int) -> dict[str, Any]:
     return {"value": Decimal(value), "mark": ""}
 
@@ -154,14 +173,7 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                     {y: ffo["series"][key].get(y) for y in metric_years}, series=True)
     for measure, definition in catalogue().items():  # what was read on a page, by the years recorded
         if cells := (analysis.get("recorded") or {}).get(measure):
-            if measure in ITEMS:  # an item outside the operating result has no figure to quote, not a zero
-                why = ("change_not_in_operating_result" if measure == "fair_value_change"
-                       else "item_not_in_operating_result")
-                cells = {y: {"value": None, "reason": why} if c["entry"]["effect"] == "absent" else c
-                         for y, c in cells.items()}
-            kind, unit = PRINTED_KINDS[definition.unit]
-            refs[f"printed.{measure}"] = _entry(definition.label_es, kind, unit, analysis["currency"],
-                                                cells, series=True)
+            refs[f"printed.{measure}"] = recorded_reference(measure, definition, cells, analysis["currency"])
     for name, windows in analysis["averages"].items():
         for window, cell in windows.items():
             refs[f"avg.{name}.{window}"] = _entry(

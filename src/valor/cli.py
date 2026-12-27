@@ -103,6 +103,7 @@ from valor.printed import (
     add_printed_measure,
     catalogue,
     cross_checks,
+    group_of,
     printed_measures_for,
     qualifier_defs,
     remove_printed_measure,
@@ -1718,11 +1719,11 @@ def _kind_judgement(kind: Kind) -> list[dict[str, Any]]:
     return [{"id": 1, "kind": kind.kind, "also": kind.also, **kind.set_by_hand, "evidence": kind.evidence}]
 
 
-def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
+def _measure_judgement(record: PrintedMeasure, kind: str) -> dict[str, Any]:
     """A record as the auditors read it in the run: with the group it is asked by, what it is called and,
     where the name could be read two ways, what it holds."""
     definition = catalogue()[record.measure]
-    return {**record.as_entry(), "group": definition.group, "label_es": definition.label_es,
+    return {**record.as_entry(), "group": group_of(definition, kind), "label_es": definition.label_es,
             "unit": definition.unit, **({"scope": definition.scope} if definition.scope else {})}
 
 
@@ -1827,6 +1828,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
     # any company but a property one can quote its debt and its leases alone
     every = kinds.spec(kind.kind).all_records
+    record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups are those the auditors ask by
     printed = [r for r in records if r.active and (every or r.measure in GENERAL_MEASURES)]
     theirs = [(sub.name, r) for sub in subsidiaries
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
@@ -1877,14 +1879,15 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "own_cash": [o.as_entry() for o in owns],
                             "company_kind": _kind_judgement(kind),
                             "printed_measures": [
-                                *(_measure_judgement(r) for r in printed),
-                                *({**_measure_judgement(r), "company": name} for name, r in their_printed)],
+                                *(_measure_judgement(r, record_kind) for r in printed),
+                                *({**_measure_judgement(r, record_kind), "company": name}
+                                  for name, r in their_printed)],
                             "group_parts": [{**_part_judgement(r, lender), "lender": block["lender"]}
                                             for r in group_parts]},
                 kind=kind.as_dict() if not kinds.spec(kind.kind).plain or kind.set_by_hand else None,
                 removed_measures=[
-                    *(_measure_judgement(r) for r in records if r not in printed),
-                    *({**_measure_judgement(r), "company": name} for name, r in theirs
+                    *(_measure_judgement(r, record_kind) for r in records if r not in printed),
+                    *({**_measure_judgement(r, record_kind), "company": name} for name, r in theirs
                       if (name, r) not in their_printed)],
                 removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],
                 removed_share_counts=[

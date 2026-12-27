@@ -455,10 +455,11 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
         for measure, entry in printed.get(str(y), {}).items():
             if g.spec.all_records or measure in blocks.GENERAL_MEASURES:
                 cell = blocks.recorded(g, measure, y, "")
-                if "at_most" in entry:  # the line only bounds it: no reader may print or quote a zero
+                left_out = blocks.unqualified(g, entry)
+                if "at_most" in entry and not left_out:  # only bounded: no reader may print or quote a zero
                     cell = missing(cell.name, blocks.TOTAL_LEASES_NO_AMOUNT)
                 found.setdefault(measure, {})[str(y)] = {
-                    **cell.as_dict(), "entry": entry, "checks": cross_checks(entry, g)}
+                    **cell.as_dict(), "entry": entry, "checks": [] if left_out else cross_checks(entry, g)}
     return found
 
 

@@ -254,10 +254,12 @@ id = "hybrid_coupon"
 label_es = "Cupón de los híbridos contabilizado en el patrimonio"
 unit = "money"
 group = "result"
+groups = { bank = "check_result", insurer = "capital" }
 needs_definition = false
 effect = true
-read_by = "metric ffo"
-scope = "the coupon of hybrids booked in equity, never one already charged to the profit"
+absent = true
+read_by = "metric ffo, metric per and payout"
+scope = "paid in the year on perpetual instruments and charged to equity, never to profit: every issue added, as the page charges it; it counts also when the principal is a liability"
 
 [[measure]]
 id = "trading_margin"
@@ -373,6 +375,67 @@ group = "value"
 needs_definition = true
 effect = false
 read_by = "section 4 of a mixed company"
+
+# Shared by banks and insurers. ``group`` is what any other kind reads; ``groups`` says it kind by kind.
+[[measure]]
+id = "insurance_liabilities"
+label_es = "Pasivos por contratos de seguro emitidos"
+unit = "money"
+group = "value"
+groups = { bank = "check_result", insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "the check of a bank and of an insurer"
+scope = "on the balance sheet; investment contracts without insurance risk are out"
+
+[[measure]]
+id = "hybrid_capital"
+label_es = "Capital híbrido dentro del patrimonio"
+unit = "money"
+group = "value"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric tangible_equity"
+scope = "principal at the close of the perpetual instruments booked inside equity, every issue added; one booked as a liability does not count: there is none here"
+
+[[measure]]
+id = "shares_outstanding"
+label_es = "Acciones en circulación al cierre"
+unit = "shares"
+group = "value"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+places = ["treasury"]
+read_by = "metric tbv_per_share"
+scope = "issued less treasury shares at the close (the latter as <N>@<page>/treasury); never the average"
+
+[[measure]]
+id = "dividends_paid"
+label_es = "Dividendos pagados en efectivo a las acciones ordinarias"
+unit = "money"
+group = "result"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+zero = true
+read_by = "metric payout"
+scope = "paid in the year to the owners' ordinary shares: no coupon of hybrids, no minorities' part"
+
+[[measure]]
+id = "share_repurchases"
+label_es = "Recompra de acciones para reducir capital o retribuir"
+unit = "money"
+group = "result"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric payout"
+scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"
 
 # A bank's own figures (spec of banks, B).
 [[measure]]

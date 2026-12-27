@@ -134,6 +134,14 @@ def qualifier_defs() -> dict[str, Qualifier]:
     return {row["id"]: Qualifier(**row) for row in data.get("qualifier", [])}
 
 
+def group_of(definition: MeasureDef, kind: str) -> str:
+    """The group a measure is asked in for a company of ``kind``: one of that kind's groups (the last one for
+    a measure that says none of them)."""
+    own = [group for group, _ in kind_spec(kind).groups]
+    group = definition.groups.get(kind, definition.group)
+    return group if group in own else own[-1]
+
+
 def qualifiers_es(entry: Mapping[str, Any]) -> str:
     """The qualifiers of a record as they are printed; "" when it has none."""
     given = entry.get("qualifiers") or {}
@@ -333,6 +341,9 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_sign_differs")
         if abs(abs(value) - abs(tag)) > abs(tag) * CHECK_TOLERANCE:
             found.append("tag_amount_differs")
+    if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
+        if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
+            found.append("dividends_paid_differ_from_tag")
     return found
 
 
@@ -600,11 +611,15 @@ def add_printed_measure(
     # what the measure is, and what it asks for
     if absent:  # an answer, not an effect: it is stored as the effect "absent", which counts as 0
         if not found.absent:
-            raise _usage(f"--absent is of {', '.join(m.id for m in catalogue().values() if m.absent)} only")
+            takes = ", ".join(m.id for m in catalogue().values() if m.absent)
+            raise _usage(f"--absent is of {takes} only" if takes
+                         else "no measure of the catalogue takes --absent")
         if effect not in (None, "absent"):
             raise _usage(f"--absent says there is none: it goes with no --effect {effect}")
         if negative:
             raise _usage("--absent says there is none: it goes with no --negative")
+        if currency is not None:
+            raise _usage("--absent says there is none: it goes with no --currency")
         effect = "absent"
     elif found.effect != (effect is not None) or effect not in (None, *EFFECTS):
         raise _usage(f"--effect {'|'.join(EFFECTS)} is compulsory for the measures that have one and for "

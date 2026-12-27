@@ -356,6 +356,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
          "ni su cifra ni que no la haya"),
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
+    _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
+         "banco: no se usa hasta quitarla y registrarla de nuevo"),
+    _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
@@ -384,17 +387,25 @@ FAMILIES: tuple[Family, ...] = (
          "faltan las acciones en circulación"),
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
+    _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
+         "minoritarios no están etiquetados: no se toman como cero", "los minoritarios no están etiquetados"),
     _gap("intangibles_not_read",
          "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
          "no se ha leído el intangible"),
     _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
          "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
+    _gap("intangibles_total_disputed", "dos versiones del mismo informe dan un total del intangible "
+         "distinto: no se toma ninguno", "el total del intangible está en disputa"),
+    _note("intangibles_total_over_parts", "se resta el total del intangible, que es mayor que la suma del "
+          "fondo de comercio y del resto etiquetados"),
     _note("intangibles_without_goodwill",
           "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
     _note("intangibles_without_other",
           "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
     _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
          "al beneficio", "el cupón anotado es negativo"),
+    _note("payout_dividends_from_tag", "el dividendo es el etiquetado en las cuentas: puede llevar dentro el "
+          "cupón de los híbridos o la parte de los minoritarios"),
     _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
@@ -454,6 +465,9 @@ FAMILIES: tuple[Family, ...] = (
           shown=False),
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
+    _note("dividends_paid_differ_from_tag",
+          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
+          "la parte de los minoritarios"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
