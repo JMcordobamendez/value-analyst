@@ -283,7 +283,7 @@ def test_a_mixed_ratio_that_would_mean_nothing_is_still_the_cut():
 
 
 def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_results(
-        capsys, tmp_path, monkeypatch):
+        capsys, tmp_path):
     """Reports of 2021, 2022 and 2024, none of 2023; that of 2024 gives the balances of 31.12.2022."""
     cache, items = tmp_path / "cache", []
     opening = [fact("ifrs-full:Equity", 800_000_000, year(2022)[1]),
@@ -295,17 +295,14 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
                           comparative={"revenue": 100, "assets": assets - 100}, extra=extra)
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
-    monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
-    # joined with the insurers: their fetch keeps one basis per year and would take no balance of 2022 from
-    # the report of 2024; the cut is what is looked at here, so the reports are read as they come
-    monkeypatch.setattr("valor.insurer.clean", lambda reports: [f for r in reports for f in r.facts])
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
     store = Store(tmp_path / "valor.sqlite")
     try:
         company, facts = store.company(f"lei:{LEI}"), store.facts(f"lei:{LEI}")
     finally:
         store.close()
-    g = Grid(facts, kind=Kind("insurer", None, None, {}, None),
+    # a company with an insurer inside: an insurer's own fetch reads no figure of its year of IFRS 4
+    g = Grid(facts, kind=Kind("general", None, None, {}, None), conditions={breaks.INSIDE},
              reports=breaks.report_years(company.detail))
     assert g.crossed(2022, 2023, ["net_profit"]) == "accounting_break_ifrs17:2023"
     assert mean(g, "net_profit", 2023).reason == "first_year_of_standard:2023:ifrs17"

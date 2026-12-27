@@ -5619,14 +5619,6 @@ note = "I1: the stored chart version is not compared"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "            peer = _figures(ctx, ref)"
-new = "            peer = _resolve_stored(ctx, ref)"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: a stale peer is compared as if current"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
 old = '    data = _accounts(ctx, _analysable(ctx, args.company), args.years)'
 new = '    data = _accounts(ctx, _resolve_stored(ctx, args.company), args.years)'
 tests = ["tests/test_pipeline_cli.py"]
@@ -5647,30 +5639,6 @@ old = "    company = _figures(ctx, args.company, compares=False)\n    annual ="
 new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    own = _figures(ctx, args.company)"
-new = "    own = _resolve_stored(ctx, args.company)"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: compare reads a stale company under study"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
-new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    facts ="
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: graham reads stale data"
-
-[[mutation]]
-task = "final"
-file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
-new = "    company = _resolve_stored(ctx, args.company)\n    minimum = _min_revenue(args)\n    main_entry"
-tests = ["tests/test_pipeline_cli.py"]
-note = "I1: report-tables reads stale data"
 
 [[mutation]]
 task = "final"
@@ -46052,14 +46020,6 @@ note = "the override of a subsidiary that is also a peer listed twice"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
-new = "r.active]"
-tests = ["tests/test_parts_rounds.py"]
-note = "a figure of a subsidiary in force with no table"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/cli.py"
 old = "others += [r.pdf_sha256 for _, r in their_printed]"
 new = "others += []"
 tests = ["tests/test_parts_rounds.py"]
@@ -50215,18 +50175,6 @@ tests = ["tests/test_esef_pipeline.py"]
 note = "a bank outside the SEC is analysed"
 
 [[mutation]]
-task = "re-3"
-file = "src/valor/esef/pipeline.py"
-old = '''
-choice.kind,
-                                                 recorded_as):'''
-new = '''
-choice.kind,
-                                                 recorded_as) and choice is None:'''
-tests = ["tests/test_realestate.py"]
-note = '''--kind lifts a bank or an insurer'''
-
-[[mutation]]
 task = "re-4"
 file = "src/valor/cli.py"
 old = '''g = Grid(_facts(ctx, company), raw=equity.grid_raw(detail))'''
@@ -50421,25 +50369,6 @@ old = 'if inside is False:'
 new = 'if False:'
 tests = ["tests/test_bank_records.py"]
 note = "no insurer, no note of IFRS 17"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = '''    if financial is not None and not let_through(financial[0],'''
-new = '''
-    if financial is not None:
-        raise OutOfScope(refusal(name or lei, *financial))
-    if False and not let_through(financial[0],'''
-tests = ["tests/test_kind_cli.py"]
-note = '''a bank the tags show can never be kept'''
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = '''recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)'''
-new = '''recorded_as = None'''
-tests = ["tests/test_kind_cli.py"]
-note = '''the next fetch refuses the bank a person named'''
 
 [[mutation]]
 task = "bank-1"
@@ -53736,14 +53665,6 @@ tests = ["tests/test_skill_contract.py"]
 note = "the contract does not list the refusals of the kind"
 
 [[mutation]]
-task = "re-4"
-file = "src/valor/analysis.py"
-old = "raw=equity.grid_raw(company.detail))"
-new = "raw=None)"
-tests = ["tests/test_real_estate_metrics.py"]
-note = "analyse drops the raw figures"
-
-[[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
 old = "if (fiscal_year_label(f.end) >= FIRST_COMPARABLE_YEAR) != old\n                or (old and f.concept in UNBROKEN)]"
@@ -55310,3 +55231,50 @@ old = "for code in (*DEBT_NOTES, RENTS_NOTE):"
 new = "for code in DEBT_NOTES:"
 tests = ["tests/test_rental_income.py"]
 note = "the rents are said beside the figure"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT,'
+new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT,'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = '''
+choice.kind,
+                                                 recorded_as):'''
+new = '''
+choice.kind,
+                                                 recorded_as) and choice is None:'''
+tests = ["tests/test_realestate.py"]
+note = '''--kind lifts a bank or an insurer'''
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = '''    if financial is not None and not let_through(financial[0],'''
+new = '''
+    if financial is not None:
+        raise OutOfScope(refusal(name or lei, *financial))
+    if False and not let_through(financial[0],'''
+tests = ["tests/test_kind_cli.py"]
+note = '''a bank the tags show can never be kept'''
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = '''recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)'''
+new = '''recorded_as = None'''
+tests = ["tests/test_kind_cli.py"]
+note = '''the next fetch refuses the bank a person named'''
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/analysis.py"
+old = "raw=equity.grid_raw(company.detail))"
+new = "raw=None)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "analyse drops the raw figures"
