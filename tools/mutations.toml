@@ -49214,184 +49214,6 @@ tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
 note = 'unknown is not no'
 
 [[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if abs(a - b) > ROTE_APART:'''
-new = '''if True:'''
-tests = ["tests/test_bank_report.py"]
-note = "printed ROTE only when it differs"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if abs((new - old) - (new_without - old_without)) < EFFICIENCY_APART:'''
-new = '''if False:'''
-tests = ["tests/test_bank_report.py"]
-note = "efficiency sentence only when the changes differ"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["compares_years"]:
-        said += _bank_efficiency'''
-new = '''if True:
-        said += _bank_efficiency'''
-tests = ["tests/test_bank_report.py"]
-note = "no comparison across a merger"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["compares_years"] and facts["hedges"]'''
-new = '''if facts["hedges"]'''
-tests = ["tests/test_bank_report.py"]
-note = "hedges: no comparison across a merger"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''and book - fair < old_book - old_fair:'''
-new = ''':'''
-tests = ["tests/test_bank_report.py"]
-note = "hedges only when the latent loss fell"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if block["first_year"] >= CYCLE_FROM:'''
-new = '''if True:'''
-tests = ["tests/test_bank_report.py"]
-note = "no crisis in the series"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["held_over_limit"]:'''
-new = '''if facts["held_over_limit"] is not None:'''
-tests = ["tests/test_bank_report.py"]
-note = "held for sale over the limit"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["held_over_limit"] is None:'''
-new = '''if False:'''
-tests = ["tests/test_bank_report.py"]
-note = "that it cannot be told what is held for sale is said"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["rules"] == "transitional":'''
-new = '''if True:'''
-tests = ["tests/test_bank_report.py"]
-note = "transitional rules"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if facts["average"] == "closing":'''
-new = '''if True:'''
-tests = ["tests/test_bank_report.py"]
-note = "LCR at close"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''own = f" ({words})" if any(bound) and not all(bound) else ""'''
-new = '''own = ""'''
-tests = ["tests/test_bank_report.py"]
-note = "a bound of one year only is said of that year"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/keyfigures.py"
-old = '''BANK_NOTES = ("bank_", "payout_")'''
-new = '''BANK_NOTES = ("payout_",)'''
-tests = ["tests/test_bank_report.py"]
-note = "«al menos» on the first page and in the table"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/keyfigures.py"
-old = '''BANK_NOTES = ("bank_", "payout_")'''
-new = '''BANK_NOTES = ("bank_",)'''
-tests = ["tests/test_bank_report.py"]
-note = "«solo dividendos» on the first page"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/keyfigures.py"
-old = '''series["cost_of_risk"][max(values)[1]], "pct_two")'''
-new = '''series["cost_of_risk"][min(values)[1]], "pct_two")'''
-tests = ["tests/test_bank_report.py"]
-note = "the worst year of the series"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''noted=group == BANK_BLOCK)'''
-new = '''noted=False)'''
-tests = ["tests/test_bank_report.py"]
-note = "the table of a bank says the notes of its figures"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if not any("bank_coverage_computed" in c.get("notes", ())'''
-new = '''if any("bank_coverage_computed" in c.get("notes", ())'''
-tests = ["tests/test_bank_report.py"]
-note = "a coverage of ours is not called the bank's"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if len({name for _, name in said}) > 1:'''
-new = '''if said:'''
-tests = ["tests/test_bank_report.py"]
-note = "the base by year only when it changes"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''RULE_REASONS = (KIND_RULE, "bank_rule")'''
-new = '''RULE_REASONS = (KIND_RULE,)'''
-tests = ["tests/test_bank_report.py"]
-note = "a row ruled out for a bank is named, not dashed"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''f"por regla, {BANK_BY_RULE[1]}")'''
-new = '''f"por regla, {BANK_BY_RULE[0]}")'''
-tests = ["tests/test_bank_report.py"]
-note = "a bank is not called a property company"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''*([BANK_RULED_WHY] if bank else [])]'''
-new = ''']'''
-tests = ["tests/test_bank_report.py"]
-note = "why a bank is not shown them"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''book = "Precio / valor contable tangible" if bank else "Precio / valor contable"'''
-new = '''book = "Precio / valor contable"'''
-tests = ["tests/test_bank_report.py"]
-note = "the price of a bank is over tangible book"
-
-[[mutation]]
-task = "bank-9"
-file = "src/valor/report.py"
-old = '''if not (analysis.get(REAL_ESTATE) or analysis.get(BANK_BLOCK)):'''
-new = '''if not analysis.get(REAL_ESTATE):'''
-tests = ["tests/test_bank_report.py"]
-note = "a bank has the table of recorded figures"
-
-[[mutation]]
 task = "bank-8"
 file = "src/valor/kinds.py"
 old = '"eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3"'
@@ -49516,23 +49338,203 @@ note = "what is not asked can be quoted"
 [[mutation]]
 task = "bank-9"
 file = "src/valor/report.py"
-old = '''if old_book - old_fair > 0 and book'''
-new = '''if book'''
+old = '''if abs(a - b) > ROTE_APART:'''
+new = '''if True:'''
 tests = ["tests/test_bank_report.py"]
-note = "hedges only where there was a latent loss before"
+note = '''printed ROTE only when it differs'''
 
 [[mutation]]
 task = "bank-9"
 file = "src/valor/report.py"
-old = ''''un beneficio' if discontinued > 0 else 'una pérdida''''
-new = ''''un beneficio''''
+old = '''if abs((new - old) - (new_without - old_without)) < EFFICIENCY_APART:'''
+new = '''if False:'''
 tests = ["tests/test_bank_report.py"]
-note = "a discontinued loss is called a loss"
+note = '''efficiency sentence only when the changes differ'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"]:
+        said += _bank_efficiency'''
+new = '''if True:
+        said += _bank_efficiency'''
+tests = ["tests/test_bank_report.py"]
+note = '''no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"] and facts["hedges"]'''
+new = '''if facts["hedges"]'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges: no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if old_book > old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges only when the latent loss fell'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if book - fair < old_book - old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no hedges sentence without a latent loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if block["first_year"] >= CYCLE_FROM:'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no crisis in the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"]:'''
+new = '''if facts["held_over_limit"] is not None:'''
+tests = ["tests/test_bank_report.py"]
+note = '''held for sale over the limit'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"] is None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''that it cannot be told what is held for sale is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["rules"] == "transitional":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''transitional rules'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["average"] == "closing":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''LCR at close'''
 
 [[mutation]]
 task = "bank-9"
 file = "src/valor/keyfigures.py"
-old = '''return has_value(cell) and Decimal(cell["value"]) > 0'''
-new = '''return False'''
+old = '''series["cost_of_risk"][max(values)[1]], "pct_two")'''
+new = '''series["cost_of_risk"][min(values)[1]], "pct_two")'''
 tests = ["tests/test_bank_report.py"]
-note = "a latent gain is not called a loss"
+note = '''the worst year of the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",'''
+new = '''"bank_charges_at_most", "bank_charges_not_added",'''
+tests = ["tests/test_bank_report.py"]
+note = '''«al menos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"bank_tag_part_only", "payout_dividends_only",'''
+new = '''"bank_tag_part_only",'''
+tests = ["tests/test_bank_report.py"]
+note = '''«solo dividendos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''result="un beneficio" if discontinued > 0 else "una pérdida",'''
+new = '''result="un beneficio",'''
+tests = ["tests/test_bank_report.py"]
+note = '''a loss is told as a loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f" ({_million_text(discontinued, currency)})" if discontinued'''
+new = '''f" ({_million_text(abs(discontinued), currency)})" if discontinued'''
+tests = ["tests/test_bank_report.py"]
+note = '''the amount keeps its sign'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if not any(computed):
+        return rows'''
+new = '''if True:
+        return rows'''
+tests = ["tests/test_bank_report.py"]
+note = '''a coverage of ours is not said to be the bank's'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/keyfigures.py"
+old = '''row("Ganancia (+) o pérdida (−) latente en bonos / CET1"'''
+new = '''row("Pérdida latente en bonos / CET1"'''
+tests = ["tests/test_bank_report.py"]
+note = '''the sign of the bond gap is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''own = f" ({words})" if any(bound) and not all(bound) else ""'''
+new = '''own = ""'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bound of one year only is said of that year'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if len({name for _, name in said}) > 1:'''
+new = '''if said:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the base by year only when it changes'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''RULE_REASONS = (KIND_RULE, "bank_rule")'''
+new = '''RULE_REASONS = (KIND_RULE,)'''
+tests = ["tests/test_bank_report.py"]
+note = '''a row ruled out for a bank is named, not dashed'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f"por regla, {BANK_BY_RULE[1]}")'''
+new = '''f"por regla, {BANK_BY_RULE[0]}")'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank is not called a property company'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''*([BANK_RULED_WHY] if bank else [])]'''
+new = ''']'''
+tests = ["tests/test_bank_report.py"]
+note = '''why a bank is not shown them'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''book = "Precio / valor contable tangible" if bank else "Precio / valor contable"'''
+new = '''book = "Precio / valor contable"'''
+tests = ["tests/test_bank_report.py"]
+note = '''the price of a bank is over tangible book'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if not (analysis.get(REAL_ESTATE) or analysis.get(BANK_BLOCK)):'''
+new = '''if not analysis.get(REAL_ESTATE):'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank has the table of recorded figures'''

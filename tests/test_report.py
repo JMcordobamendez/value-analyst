@@ -295,7 +295,7 @@ def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
 
 def metrics_stub():
     sample = {"millions": 2_500_000, "pct": "0.5", "times": "2.5", "plain": "1.5",
-              "net_millions": 2_500_000, "net_times": "2.5", "pct_two": "0.005", "points": "0.02"}
+              "net_millions": 2_500_000, "net_times": "2.5", "pct_two": "0.012", "points": "0.044"}
     series = {group: {key: {"2023": cell(sample[kind])} for key, _, kind in rows}
               for _, group, rows in METRIC_GROUPS.values()}
     return {"currency": "USD", "fiscal_years": [2023], "series": series}
@@ -952,7 +952,7 @@ PINNED_METRICS = {
         ("bank_cost_of_risk", "Coste del riesgo", "pct_two"),
         ("bank_losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
         ("bank_bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
-        ("bank_coverage", "Cobertura", "pct"),
+        ("bank_coverage", "Cobertura, según el banco", "pct"),
         ("bank_uncovered_bad_loans", "Dudosos menos todas las provisiones / patrimonio tangible", "pct"),
         ("bank_cet1_ratio", "Ratio CET1", "pct"),
         ("bank_cet1_headroom", "Margen sobre el CET1 exigido", "points"),
@@ -960,7 +960,7 @@ PINNED_METRICS = {
         ("bank_rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
         ("bank_lcr", "LCR", "pct"),
         ("bank_loans_to_deposits", "Créditos / depósitos", "pct"),
-        ("bank_bond_gap", "Pérdida latente en bonos / CET1", "pct"),
+        ("bank_bond_gap", "Ganancia (+) o pérdida (−) latente en bonos / CET1", "pct"),
         ("bank_tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
         ("bank_payout", "Pagado en el año / beneficio", "pct")]),
     "metrics_returns": ("Rentabilidad", "returns", [

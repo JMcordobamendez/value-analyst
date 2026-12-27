@@ -38,14 +38,12 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
-    bank_notes,
     ev_dates_note,
     first_stored_year,
     has_client_funds,
     has_value,
     is_rule,
     key_rows,
-    latent_gain,
     shares_growth_label,
     window_label,
     years_text,
@@ -265,6 +263,11 @@ NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el 
                      "arrendamientos financieros y se toma como 0")
 DEBT_NOTES = ("total_less_current_debt", "total_without_current_debt", "debt_total_explained_by_leases",
               "debt_total_slightly_above", "debt_other_concepts_unread")
+# what the engine noted on a figure of a bank («al menos», «sin comprobar»): said wherever it is printed
+BANK_NOTES = ("bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",
+              "bank_refunds_not_added", "bank_ratio_unchecked", "bank_coverage_computed", "bank_base_changed",
+              "bank_rules_changed", "bank_two_perimeters", "bank_tag_part_only", "payout_dividends_only",
+              "payout_dividends_from_tag")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
@@ -395,7 +398,7 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
-    for code in DEBT_NOTES:  # a debt that may not be the whole one, or was netted: said under the figure
+    for code in (*DEBT_NOTES, *BANK_NOTES):  # a figure that is not the whole or the usual one: said under it
         if code in cell.get("notes", ()):
             text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
@@ -699,7 +702,7 @@ BANK_EQUITY_CHARGES = "Además, {amount} se cargaron directamente al patrimonio,
 BANK_FOR_SALE = ("El ROTE incluye el resultado del negocio en venta{amount}; los créditos y depósitos de la "
                  "tabla no lo incluyen, el capital sí.")
 BANK_FOR_SALE_UNKNOWN = "No se sabe si hay un negocio en venta de más del 1 % del activo: {why}."
-BANK_DISCONTINUED = "El ROTE incluye {amount} de negocios vendidos o en venta."
+BANK_DISCONTINUED = "El ROTE incluye {result} de {amount} de negocios vendidos o en venta."
 BANK_HEDGES = ("El valor en libros de los bonos ya recoge {amount} de coberturas: que baje la pérdida "
                "latente no indica por sí solo que los bonos se hayan recuperado.")
 BANK_NO_CYCLE = ("La serie no incluye una crisis de crédito: el coste del riesgo no es el de un ciclo "
@@ -762,22 +765,22 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
     if facts["equity_charges"] is not None:
         said.append(BANK_EQUITY_CHARGES.format(amount=_million_text(facts["equity_charges"], currency)))
     discontinued = Decimal(facts["discontinued"] or 0)
-    # the sentence says the sign, as a word: the amount is printed without it
-    amount = (f"{'un beneficio' if discontinued > 0 else 'una pérdida'} de "
-              f"{_million_text(abs(discontinued), currency)}") if discontinued else None
     if facts["held_over_limit"] is None:
         why = reasons.cell_sentence(facts["held_over_limit_reason"])
         said.append(BANK_FOR_SALE_UNKNOWN.format(why=why))
     if has_value(ours):  # «El ROTE incluye» is true only of a ROTE that is there
-        if facts["held_over_limit"]:
-            said.append(BANK_FOR_SALE.format(amount=f" ({amount})" if amount else ""))
-        elif amount:
-            said.append(BANK_DISCONTINUED.format(amount=amount))
+        if facts["held_over_limit"]:  # the amount keeps its sign
+            said.append(BANK_FOR_SALE.format(
+                amount=f" ({_million_text(discontinued, currency)})" if discontinued else ""))
+        elif discontinued:
+            said.append(BANK_DISCONTINUED.format(
+                result="un beneficio" if discontinued > 0 else "una pérdida",
+                amount=_million_text(abs(discontinued), currency)))
     hedges = recorded("bond_hedges")
     books = [recorded(m, y) for y in (before, last) for m in ("bonds_book", "bonds_fair_value")]
     if facts["compares_years"] and facts["hedges"] and hedges and all(books):
         old_book, old_fair, book, fair = (Decimal(c["value"]) for c in books)
-        if old_book - old_fair > 0 and book - fair < old_book - old_fair:  # a loss that was there fell
+        if old_book > old_fair and book - fair < old_book - old_fair:  # a latent loss, now smaller
             said.append(BANK_HEDGES.format(amount=_amount(hedges, currency)))
     if block["first_year"] >= CYCLE_FROM:
         said.append(BANK_NO_CYCLE)
@@ -1543,19 +1546,8 @@ def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
     return unit
 
 
-def _line_row(label: str, cells: Sequence[dict[str, Any] | None], kind: str, bridge: bool = False,
-              noted: bool = False) -> Row:
-    """``noted``: under each figure, what the engine noted on it (a bank's table)."""
-    def row(notes: Notes) -> list[str]:
-        out = [label]
-        for cell in cells:
-            text = figure(cell, kind, notes, bridge=bridge)
-            if noted:
-                text += "".join(f" [{notes.ref(said)}]" for said in bank_notes(cell))
-            out.append(text)
-        return out
-
-    return row
+def _line_row(label: str, cells: Sequence[dict[str, Any] | None], kind: str, bridge: bool = False) -> Row:
+    return lambda notes: [label, *(figure(c, kind, notes, bridge=bridge) for c in cells)]
 
 
 def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
@@ -1733,6 +1725,9 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 REAL_ESTATE = "real_estate"
 BANK_BLOCK = "bank"
 # the rows of the table of a bank, over the series of its block; the prefix keeps their references apart
+BANK_COVERAGE_PUBLISHED = "Cobertura, según el banco"
+BANK_COVERAGE_OURS = "Cobertura, calculada con las provisiones y los dudosos"
+BANK_COVERAGE_BOTH = "Cobertura, según el banco salvo donde se dice"
 BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("tangible_equity", "Patrimonio tangible", "millions"),
     ("tbv_per_share", "Valor contable tangible por acción", "plain"),
@@ -1745,7 +1740,7 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("cost_of_risk", "Coste del riesgo", "pct_two"),
     ("losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
     ("bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
-    ("coverage", "Cobertura", "pct"),
+    ("coverage", BANK_COVERAGE_PUBLISHED, "pct"),
     ("uncovered_bad_loans", "Dudosos menos todas las provisiones / patrimonio tangible", "pct"),
     ("cet1_ratio", "Ratio CET1", "pct"),
     ("cet1_headroom", "Margen sobre el CET1 exigido", "points"),
@@ -1753,11 +1748,9 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
     ("lcr", "LCR", "pct"),
     ("loans_to_deposits", "Créditos / depósitos", "pct"),
-    ("bond_gap", "Pérdida latente en bonos / CET1", "pct"),
+    ("bond_gap", "Ganancia (+) o pérdida (−) latente en bonos / CET1", "pct"),
     ("tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
     ("payout", "Pagado en el año / beneficio", "pct"))]
-BANK_BOND_GAP_EITHER = "Valor razonable menos valor en libros de los bonos / CET1"  # a year shows a gain
-BANK_COVERAGE_THEIRS = "Cobertura, según el banco"  # only when no year of the row is our own division
 BANK_BY_YEAR = (("bad_loan_base", "Base de la morosidad", BASE_NAMES),
                 ("cet1_rules", "Reglas del CET1", RULES_NAMES))
 BANK_RULED_WHY = (
@@ -2083,6 +2076,17 @@ def contrast_line(analysis: dict[str, Any]) -> list[str]:
         normalised=_million_text(window["normalised"]["value"], currency), ratio=percent)]
 
 
+def _coverage_labelled(rows: list[tuple[str, str, str]],
+                       cells: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """The rows of the table of a bank, the one of the coverage saying whose its figures are."""
+    computed = ["bank_coverage_computed" in c.get("notes", ()) for c in cells.values()
+                if c.get("value") is not None]
+    if not any(computed):
+        return rows
+    label = BANK_COVERAGE_OURS if all(computed) else BANK_COVERAGE_BOTH
+    return [(key, label if key == "bank_coverage" else said, kind) for key, said, kind in rows]
+
+
 def metric_groups(analysis: Mapping[str, Any]
                   ) -> Iterator[tuple[str, str, str, list[tuple[str, str, str]], Mapping[str, Any]]]:
     """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
@@ -2091,14 +2095,7 @@ def metric_groups(analysis: Mapping[str, Any]
         if group == BANK_BLOCK:
             if block := analysis.get(BANK_BLOCK):
                 series = {f"bank_{key}": cells for key, cells in block["series"].items()}
-                if not any("bank_coverage_computed" in c.get("notes", ())
-                           for c in block["series"]["coverage"].values()):
-                    rows = [(key, BANK_COVERAGE_THEIRS if key == "bank_coverage" else label, kind)
-                            for key, label, kind in rows]
-                if any(latent_gain(c) for c in block["series"]["bond_gap"].values()):
-                    rows = [(key, BANK_BOND_GAP_EITHER if key == "bank_bond_gap" else label, kind)
-                            for key, label, kind in rows]
-                yield name, title, group, rows, series
+                yield name, title, group, _coverage_labelled(rows, series["bank_coverage"]), series
         elif group != REAL_ESTATE:
             yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
         elif block := analysis.get(REAL_ESTATE):
@@ -2135,8 +2132,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         entries, without = _without_empty_rows(entries, years, first_stored_year(analysis))
         normalised = {label for key, label, _ in rows_def
                       if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}
-        rows = [_line_row(label, cells, kind, label in normalised, noted=group == BANK_BLOCK)
-                for label, cells, kind in entries]
+        rows = [_line_row(label, cells, kind, label in normalised) for label, cells, kind in entries]
         shown = {label for label, _, _ in entries}
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
