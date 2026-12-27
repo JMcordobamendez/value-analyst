@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import accumulate, groupby, takewhile
@@ -77,6 +78,15 @@ SECTION = re.compile(r"\d{1,2}(?:[.,]\d{1,2})+")  # ``4.1``, the number of a sec
 # a year or a date that heads a column of figures
 YEAR_HEAD = re.compile(r"(?:fy)?(?:19|20)\d\d[ae]?|\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d\d")
 FOOTNOTE = "*¹²³"  # what opens a footnote
+# words that say a figure leaves something out: beside a row, the short quotation of it is in doubt
+EXCLUDES = re.compile(r"(?<!\w)(?:exclu\w+|sin incluir|no (?:se )?incluyen?|not includ\w+|net of|neto de|"
+                      r"except\w*|salvo)(?!\w)", re.IGNORECASE)
+# the mark that ties a footnote to a row: ``(1)``, ``(a)``, ``*``, ``¹``, or ``1)`` opening the footnote
+ROW_MARK = re.compile(r"\((\d|[a-z])\)|(\*+)|([¹²³])")
+NOTE_MARK = re.compile(r"\s*(?:\((\d|[a-z])\)|(\d)\)|(\*+)|([¹²³]))")
+NOTE_REF = re.compile(r"\d{1,2}(?:[.,]\d{1,2})*\*?")  # a cell that may be the number of a note
+WINDOW_ROWS = 6  # the rows of a table looked at on each side of one
+SENTENCE_WORDS = 7  # a line this long that ends in a figure is taken for a sentence
 # what opens a line that comments on the one above: a bracket, a dash, a bullet, a footnote mark, a quote
 ASIDE = "([-–—*•▪●◦¹²³«“‘\"'"
 MARKED_THOUSANDS = re.compile(r"\d[.,']\d{3}(?!\d)")
@@ -459,6 +469,125 @@ def _note_not_figure(cells: int, years: int, notes: bool) -> str:
     return "the row has more cells than the heading has years" if cells > years else ""
 
 
+def _figure_runs(flat: list[tuple[str, int]]) -> list[tuple[int, int]]:
+    """Where the cells that close a line start and stop: the figures of a row, or of a heading of years. A
+    number in the middle of a label closes none."""
+    runs, start = [], 0
+    while start < len(flat):
+        stop = start
+        while stop < len(flat) and _cell(flat[stop][0]):
+            stop += 1
+        closed = stop
+        while closed > start and closed < len(flat) and flat[closed][1] == flat[closed - 1][1]:
+            closed -= 1
+        if closed > start:
+            runs.append((start, closed))
+        start = max(stop, start + 1)
+    return runs
+
+
+def _years_only(cells: list[str]) -> bool:
+    return all(YEAR_HEAD.fullmatch(cell.strip(AROUND_FIGURE)) for cell in cells)
+
+
+def _figures(row: list[tuple[str, int]], notes: bool) -> int:
+    """How many columns of figures a row fills: one for a figure with spaced thousands (``4 700``, ``100
+    000``), none for a lone sign, a footnote mark or, on a page that speaks of notes, the number of a note."""
+    cells, grouped, last = [], False, None
+    for cell, line in row:
+        group = re.fullmatch(r"\d{3}(?:[.,]\d{1,2})?%?\)?", cell) if line == last and cells else None
+        if group and (grouped and cells[-1][-1:].isdigit() or re.fullmatch(r"\(?\d{1,2}", cells[-1])
+                      or re.fullmatch(r"\(?\d{1,3}", cells[-1]) and cell.startswith("0")):
+            cells[-1], grouped = f"{cells[-1]} {cell}", True
+        elif any(map(str.isdigit, cell)) or cell.strip("()[]€$£%+*") == "-":
+            cells.append(cell)
+            grouped = False
+        last = line
+    if len(cells) > 1 and re.fullmatch(r"\(\d\)", cells[0]):
+        cells = cells[1:]
+    if notes and len(cells) > 1 and NOTE_REF.fullmatch(cells[0].strip("()[]")):
+        if re.search(r"\d{3}|\d[.,]\d", cells[1]):
+            cells = cells[1:]
+    return len(cells)
+
+
+def _short_row(flat: list[tuple[str, int]], runs: list[tuple[int, int]], k: int, notes: bool) -> bool:
+    """The row ``runs[k]`` has fewer figures than most rows of its table, or than the years that head it: a
+    cell is empty, and the text of a PDF keeps no gap to tell which."""
+    rows = [flat[start:stop] for start, stop in runs]
+    near = Counter(_figures(row, notes) for row in rows[max(k - WINDOW_ROWS, 0):k + WINDOW_ROWS + 1]
+                   if not _years_only([token for token, _ in row]))
+    usual = max((n for n, times in near.items() if times == max(near.values())), default=0)
+    return _figures(rows[k], notes) < max(usual, _years_above(flat, runs[k][0]))
+
+
+def _doubt_above(lines: list[tuple[list[str], str]], first: int, flat: list[tuple[str, int]],
+                 runs: list[tuple[int, int]], notes: bool) -> bool:
+    """The line above the row ends in a figure or a percentage and is no row: it has no label, or it is a
+    sentence (a word of exclusion, or many words and not the figures of a row of the table)."""
+    if not first or not any(char.isdigit() for char in lines[first - 1][0][-1]):
+        return False
+    end = max(n for n, (_, line) in enumerate(flat) if line == first - 1) + 1
+    k = next((k for k, (start, stop) in enumerate(runs) if start < end <= stop), None)
+    if k is None:
+        return False
+    start, stop = runs[k]
+    years = _years_only([token for token, _ in flat[start:stop]])  # a heading of the table, or a sentence
+    if not start:
+        return not years  # figures with no label
+    tokens, text = lines[flat[start - 1][1]]
+    if EXCLUDES.search(text):
+        return True
+    words = sum(1 for token in tokens if not _cell(token))
+    return words >= SENTENCE_WORDS and (years or _short_row(flat, runs, k, notes))
+
+
+def _marks(match: re.Match) -> str:
+    return next(group for group in match.groups() if group).translate(str.maketrans("¹²³", "123"))
+
+
+def _doubt_below(lines: list[tuple[list[str], str]], first: int, last: int) -> str:
+    """The line below the row, if it holds a word of exclusion or is the footnote of a mark of the row."""
+    under = next((n for n in range(last + 1, len(lines)) if not all(map(_cell, lines[n][0]))), None)
+    if under is None:
+        return ""
+    text = lines[under][1]
+    if EXCLUDES.search(text):
+        return text
+    opens = NOTE_MARK.match(text)
+    row = " ".join(line for _, line in lines[first:last + 1])
+    return text if opens and _marks(opens) in {_marks(m) for m in ROW_MARK.finditer(row)} else ""
+
+
+def _empty_cell(pieces: list[str], source: Source, locator: str, cache: dict) -> bool:
+    """A longer quotation of a page that quotes a row with a cell missing, wherever the page has it."""
+    if not PAGE.fullmatch(locator):
+        return False
+    for piece in pieces:
+        words = _row_tokens(piece)
+        ends_in_a_figure = words and _cell(words[-1]) and any(map(str.isdigit, words[-1]))
+        if not ends_in_a_figure or _years_only(words[-1:]):
+            continue
+        short = []
+        for page in printed_places(source, locator, cache):
+            lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
+            flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
+            runs, notes = _figure_runs(flat), _speaks_of_notes(flat)
+            for at in range(len(flat) - len(words) + 1):
+                if [token for token, _ in flat[at:at + len(words)]] != words:
+                    continue
+                end = at + len(words) - 1
+                k = next((k for k, (start, stop) in enumerate(runs) if start <= end < stop), None)
+                short.append(k is not None and runs[k][0] > at and _short_row(flat, runs, k, notes))
+        if short and all(short):
+            return True
+    return False
+
+
+def _speaks_of_notes(flat: list[tuple[str, int]]) -> bool:
+    return any(token.strip(AROUND_NOTE + ".,:;") in NOTE_WORDS for token, _ in flat)
+
+
 def _goes_on_below(lines: list[tuple[list[str], str]], last: int) -> str:
     """The line under line ``last`` that carries on a sentence of it, or nothing: the next one with words,
     if it opens with a small letter or as a footnote (``FOOTNOTE``), if it is all in brackets, or if it opens
@@ -485,7 +614,7 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
     lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
     flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
     held: bool | str = False
-    notes = any(token.strip(AROUND_NOTE + ".,:;") in NOTE_WORDS for token, _ in flat)
+    notes, runs = _speaks_of_notes(flat), _figure_runs(flat)
     for start in range(len(flat) - len(words) + 1):
         if [token for token, _ in flat[start:start + len(words)]] != words:
             continue
@@ -534,8 +663,20 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
                                 f"({why}): quote the sentence")
                 continue
         above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]
-        if beside := above or _goes_on_below(lines, end):
+        if not above and _doubt_above(lines, first, flat, runs, notes):
+            above = lines[first - 1][1]
+        if beside := above or _goes_on_below(lines, end) or _doubt_below(lines, first, end):
             held = _take_in(beside)
+            continue
+        grouped = spaced and flat[start + row - 2][1] == flat[start + row - 1][1]  # the ``700`` of ``4 700``
+        if notes and after and not grouped and re.fullmatch(r"\d{1,3}\*?", figure.strip("()[]")):
+            held = held or (f"; here «{figure}» may be the number of a note and not a figure of the row (the "
+                            "page speaks of notes): quote the sentence")
+            continue
+        if any(_short_row(flat, runs, k, notes) for k, (begin, stop) in enumerate(runs)
+               if begin < start + len(words) and stop > start + row - 1):
+            held = held or ("; here the row has fewer figures than its table, so a cell is empty and the "
+                            "figure may be of another year: look at the page")
             continue
         return True
     return held
@@ -601,6 +742,16 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
     except SourceProblem as exc:
         return exc.code, str(exc)
     if any(occurs(pieces, span) for span in place):
+        if row is True and short_of_words:
+            return None
+        try:
+            if _empty_cell(pieces, source, locator, cache):
+                return "citation_quote_too_short", (
+                    "the quotation is a row of a table with fewer figures than the others: a cell is empty "
+                    "and the figure may be of another year: look at the page, and quote the sentence or "
+                    "the whole table rows that show it")
+        except SourceProblem as exc:
+            return exc.code, str(exc)
         return None
     if occurs(pieces, whole):
         pages = _on_pages(source, pieces, cache)
