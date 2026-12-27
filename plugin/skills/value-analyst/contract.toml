@@ -50,7 +50,7 @@ errors = ["override", "not_fetched", "usage", "ambiguous"]
 
 [commands.basis-reading]
 reads = ["id", "next"]
-errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "reading_wrong_kind", "reading_quote_name", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
 modules = ["readings.py", "citations.py"]
 
 [commands.share-count]
@@ -74,7 +74,8 @@ modules = ["printed.py"]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
           "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
-          "group_part_pdf_of_another_company", "ambiguous", "not_fetched",
+          "group_part_pdf_of_another_company", "group_part_from_financial", "ambiguous", "not_fetched",
+          "bank_check_pending", "insurer_check_pending",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
           "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
@@ -82,7 +83,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
           "group_part_settled_without_group", "group_part_settled_by_other_company"]
-modules = ["parts.py", "pagequote.py"]
+modules = ["parts.py", "pagequote.py", "kinds.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]
@@ -285,7 +286,7 @@ fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagge
 real_estate = ["kind.kind", "kind.also", "kind.candidate", "property_owner", "developer", "holding", "total_debt", "total_leases", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv", "jv_net_debt_share", "fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains", "epra_earnings", "shareholder_distributions", "rent_result", "development_result", "development_one_off_sales", "development_margin", "impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments", "minority_adjustments", "hybrid_coupon", "trading_margin", "trading_sales", "trading_cost", "company_ffo", "nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy", "development_inventory", "order_book", "property_operating_result", "operating_yield", "result_on_property", "net_debt_operating_result", "interest_cover_property", "debt_due_3y_share", "fair_value_share", "payout_epra", "diluted_shares_growth", "distributions", "shares_diluted", "rent_yield", "debt_cost", "development_return", "mixed_company", "absent", "lowers", "total_debt_below_tags", "total_leases_differ_from_tags", "tag_sign_differs", "tag_amount_differs"]
 
 # the measures and the check that banks and insurers share
-financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent", "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "reinsurance_assets", "insurance_assets", "reinsurance_liabilities", "paa_liabilities", "non_attributable_expenses", "insurance_finance_result", "combined_ratio", "reinsurance_expense", "combined_ratio_base", "loss_ratio", "expense_ratio", "gross_written_premiums", "past_claims_estimate", "risk_adjustment_confidence", "risk_adjustment_service_change", "invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments", "gross", "insurer_with_bank", "insurer_mixed"]
+financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent", "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "reinsurance_assets", "insurance_assets", "reinsurance_liabilities", "paa_liabilities", "non_attributable_expenses", "insurance_finance_result", "combined_ratio", "reinsurance_expense", "combined_ratio_base", "loss_ratio", "expense_ratio", "gross_written_premiums", "past_claims_estimate", "risk_adjustment_confidence", "risk_adjustment_service_change", "invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments", "gross", "insurer_with_bank", "insurer_mixed", "in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown", "customer_loans", "net_interest_income", "gross_income", "loan_impairment", "operating_costs", "regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges", "bank"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen", "falls", "group", "asked", "listed", "at_most"]

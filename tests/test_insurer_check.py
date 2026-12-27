@@ -10,7 +10,7 @@ from test_insurer_fetch import fetch, filing
 from test_kind_cli import run
 
 from valor import insurer as filed
-from valor import kinds
+from valor import kinds, reasons
 from valor.metrics import insurer
 
 PAA = "los pasivos de 2025 medidos por el método de asignación de la prima"
@@ -58,4 +58,5 @@ def test_the_command_names_what_is_missing(capsys, tmp_path, monkeypatch):
     assert fetch(capsys, root, "insurer")[0] == 0
     code, out = run(capsys, root, "metrics", LEI)
     assert (code, out["error"]) == (1, "insurer_check_pending"), out
-    assert out["message"].endswith(f"lo que falta: {PAA}."), out["message"]
+    way_out = reasons.KIND_UNDO.format(one="una aseguradora")
+    assert out["message"].endswith(f"lo que falta: {PAA}.{way_out}"), out["message"]

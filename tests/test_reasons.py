@@ -290,6 +290,10 @@ def test_a_window_with_several_holes_names_every_year_it_lacks():
 
 
 FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family whose cell sentence differs
+    'record_against_tag:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: '
+        'no se usa ninguna'
+    ),
     'insufficient_history': (
         'historia insuficiente: no hay años bastantes para calcularla'
     ),
@@ -391,6 +395,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'part_leases_not_tagged': (
         'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
         'anotado de su página se calculan'
+    ),
+    'part_of_financial': (
+        'una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra '
+        'a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros'
+    ),
+    'parts_of_financial_company': (
+        'la sociedad es un banco o una aseguradora: no se calcula la suma de sus partes'
     ),
     'part_goodwill_not_known': (
         'no se sabe cuánto fondo de comercio de la filial lleva el grupo'

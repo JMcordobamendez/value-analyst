@@ -8,7 +8,7 @@ that compare kinds, and fails when a new one appears.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -91,6 +91,7 @@ class KindSpec:
     # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
     # figures of that account; its analysis has the insurer block, and Graham asks it its own way
     insurance: bool = False
+    bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -104,7 +105,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
-             intangibles_total=True),
+             intangibles_total=True, bank_tags=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
              insurance=True),
@@ -114,6 +115,11 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
 def spec(kind: str | None) -> KindSpec:
     """The entry of a kind; ``None`` reads as general. ``holding`` is no kind and raises ``KeyError``."""
     return SPECS[kind or GENERAL]
+
+
+# The check of each financial kind, put here by its plan (``cli.KIND_CHECKS`` is this table). A kind with no
+# entry is not analysed yet, and what is said of its candidates says so.
+KIND_CHECKS: dict[str, Callable[..., list[str]]] = {}
 
 
 def pending(candidate: Mapping[str, Any] | None) -> str | None:
@@ -130,6 +136,12 @@ def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
 def is_open(kind: str) -> bool:
     """Whether some command answers this kind yet (``NOT_READY``)."""
     return kind not in NOT_READY
+
+
+def financial(kind: str, candidate: Mapping[str, Any] | None) -> str | None:
+    """The financial kind of a company, candidate or not, or ``None``."""
+    found = record_kind(kind, candidate)
+    return found if found in FINANCIAL else None
 
 
 def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:

@@ -29,6 +29,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
+from valor.breaks import PERIMETER
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -59,6 +60,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
+from valor.metrics import equity
 from valor.metrics import parts as parts_metrics
 from valor.metrics.blocks import (
     GENERAL_MEASURES,
@@ -111,8 +113,9 @@ from valor.printed import (
 )
 from valor.printrefs import name_problem, same_name
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
+from valor.readings import by_event as readings_by_event
 from valor.realestate import Kind, KindError, kind_in
-from valor.reasons import CHECK_NOT_BUILT, kind_candidate_sentence, kind_pending_sentence
+from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
@@ -586,7 +589,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
 
 # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
 # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
-KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {}
+KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
 
 
 def _check_insurer(ctx: Context, company: Company) -> list[str]:
@@ -613,9 +616,9 @@ def _answered(ctx: Context, company: Company) -> Company:
     if waiting is None:
         return company
     check = KIND_CHECKS.get(waiting)
-    missing = [CHECK_NOT_BUILT] if check is None else check(ctx, company)
-    if missing:
-        raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing))
+    missing = None if check is None else check(ctx, company)  # no check: it cannot be accepted
+    if missing is None or missing:
+        raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing or ()))
     accepted = replace(kind, kind=waiting, candidate=None).as_dict()
     return replace(company, detail={**(company.detail or {}), "kind": accepted})
 
@@ -964,7 +967,9 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         year = latest[0]  # ``(fiscal year, period end)``
         held = grid.v("associates_investments", year).value
         lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
-    if lines and not parts.sec_filer(company) and kinds.spec(realestate.kind_in(company).kind).has_parts:
+    kind = realestate.kind_in(company)
+    records_as = kinds.record_kind(kind.kind, kind.candidate)  # a candidate bank records no part
+    if lines and not parts.sec_filer(company) and kinds.spec(records_as).has_parts:
         of_parts["may_hold_a_part"] = lines
     if recorded := parts.group_parts_for(ctx.store, company.company_id):
         of_parts["group_parts"] = [p.as_entry() for p in recorded]
@@ -993,7 +998,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
-        "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
+        "basis_readings": [r.as_row() for r in readings_for(ctx.store, company.company_id,
                                                                  include_removed=True)],
         "share_counts": [c.as_entry() | {"removed_at": c.removed_at} for c in share_counts_for(
             ctx.store, company.company_id, include_removed=True)],
@@ -1065,6 +1070,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
 BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606|ifrs15|ifrs9 --first-year <FY> --method '
                        'full_retrospective|modified_retrospective|not_material --document <id> '
                        '--section "<section>" --quote "<text>" --reason "<text>"; '
+                       'or: valor basis-reading <company> perimeter --first-year <FY> --name "<other>" '
+                       '--document <id> --section "<section>" --quote "<text>" --reason "<text>"; '
                        'or: valor basis-reading remove <id>')
 
 
@@ -1078,25 +1085,29 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
             if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal() and len(rest[1]) <= 18):
                 raise CliError("usage", "usage: valor basis-reading remove <id>")
             removed = remove_reading(ctx.store, int(rest[1]))
-            _emit({**removed.__dict__, "next": "removed; the next `valor report-tables ... --run` no "
+            _emit({**removed.as_row(), "next": "removed; the next `valor report-tables ... --run` no "
                                                "longer uses it"})
             return
-        given = (args.first_year, args.method, args.document, args.section, args.quote, args.reason)
+        perimeter = len(rest) == 2 and rest[1] == PERIMETER
+        given = (args.first_year, args.name if perimeter else args.method, args.document, args.section,
+                 args.quote, args.reason)
         if len(rest) != 2 or any(v is None for v in given):
             raise CliError("usage", BASIS_READING_USAGE)
         company = _resolve_stored(ctx, rest[0])
         stored = _documents(ctx, company)
         sources = sources_of({"documents": document_entries(stored)})
         filed = next((d.filed for d in stored if document_id(d) == args.document), None)
+        kind = realestate.kind_in(company)
         created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
                               first_fiscal_year=args.first_year, method=args.method,
                               document=args.document, section=args.section, quote=args.quote,
                               reason=args.reason, filed=filed,
-                              standard=company.accounting_standard or "us-gaap")
+                              standard=company.accounting_standard or "us-gaap", name=args.name,
+                              kind=kinds.record_kind(kind.kind, kind.candidate))
     except ReadingError as exc:
         raise CliError(exc.code, str(exc)) from exc
     ref = company.ticker or company.company_id
-    _emit({**created.__dict__, "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
+    _emit({**created.as_row(), "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
                                        f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
@@ -1225,6 +1236,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
                  '--quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>] '
                  '[--basis nta|nrv|ndv|assets_less_debt --appraiser "<name>"] [--holders parent|all] '
                  '[--later "<N>@<page>" --later-quote "<text>" --later-page <N> --later-until <year>] '
+                 '[--unquantified <place>@<page>] '
                  '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
                  'or: valor printed-measure <company> remove <id>')
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
@@ -1242,8 +1254,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     try:
         removing = len(rest) == 3 and rest[1] == "remove"
         if removing:
-            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values(),
-                      *answers.values())
+            others = (args.pdf, args.part, args.unquantified, args.quote, args.url, args.published,
+                      *given.values(), *answers.values())
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                     v is not None for v in others):
                 raise CliError("usage", PRINTED_USAGE)
@@ -1267,7 +1279,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         kind = kind_in(company)
         created = add_printed_measure(
             ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
-            parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
+            parts=args.part or (), unquantified=args.unquantified or (),
+            facts=_facts(ctx, company), today=today, reporting_currency=currency,
             basis_events=detail.get("basis_events", ()), url=url, published=published,
             own_companies=[other.company_id] if other is not None else [],
             folder=ctx.config.docs_dir / "pdf", report=report,
@@ -1275,7 +1288,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    g = Grid(_facts(ctx, company), raw=equity.grid_raw(detail))
     checks = cross_checks(created.as_entry(), g)
     warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     if minus := report.pop("minus", None):
@@ -1313,11 +1326,29 @@ GROUP_PART_OPTIONS = ("name", "method", "held", "line", "value", "shares", "pric
                       "settled_page")
 
 
+def _financial(company: Company) -> str | None:
+    """A bank or an insurer, candidate or accepted: the sum of the parts reads none of its figures."""
+    kind = kind_in(company)
+    return kinds.financial(kind.kind, kind.candidate)
+
+
 def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
     """The stored subsidiary of a consolidated part: its name, its currency and the close of its accounts
     of the year."""
     try:
-        parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data
+        stored = _resolve_stored(ctx, ref)
+        parts.check_filer(stored)  # before any stale_data
+        if _financial(stored):
+            code = "group_part_from_financial"  # accepted by its check: it still gives nothing to a parent
+            try:
+                _figures(ctx, ref)
+            except CliError as exc:
+                code = exc.code  # a candidate with something missing
+            raise CliError(code, (
+                f"{stored.name} is a bank or an insurer: its accounts give no figure to its parent, so "
+                "--from does not read them. Record the part by hand, without --from, with its market value, "
+                "appraisal or book value; a subsidiary the group consolidates has no such form yet: record "
+                "nothing and it stays in the rest, at its book value"))
         found = _analysable(ctx, ref)
     except CliError as exc:
         if exc.code != "not_fetched":
@@ -1341,7 +1372,9 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             _emit({**removed.as_entry(), "removed_at": removed.removed_at})
             return
         parts.check_filer(company)
-        company = _analysable(ctx, rest[0])  # figures of an older mapping would be read against this chart
+        # figures of an older mapping would be read against this chart; a candidate bank or insurer records
+        # no part, and one its check accepts has none either (``parts._check_kind``)
+        company = _figures(ctx, rest[0])
         kind = realestate.kind_in(company)
         other = _linked(ctx, company)
         linked = [other.company_id] if other is not None else []
@@ -1786,13 +1819,14 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
     used = [r for r in records if r.fiscal_year == y]
     if not used:
         return None
-    subs = {ref: _grid(ctx, _analysable(ctx, ref))
+    subs = {ref: None if _financial(_resolve_stored(ctx, ref)) else _grid(ctx, _analysable(ctx, ref))
             for ref in sorted({r.from_company for r in used if r.from_company})}
     currency = analysis["currency"]
     fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
     block = parts_metrics.compute(
         _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
-        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}))
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}),
+        financial=_financial(company))
     if block is None:
         return None
     lender = parts.lender_for(ctx.store, company.company_id)
@@ -1836,7 +1870,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     analysis["basis"] = accounts["basis"] = {
         "standard": company.accounting_standard or "us-gaap",
         "events": list((company.detail or {}).get("basis_events", ())),
-        "readings": {r["event"]: r for r in readings}}
+        "readings": readings_by_event(readings)}
     every_part = parts.group_parts_for(ctx.store, company.company_id, include_removed=True)
     active = [r for r in every_part if r.removed_at is None]
     if block := _parts_block(ctx, company, analysis, active):
@@ -1851,10 +1885,13 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     subsidiaries = [_resolve_stored(ctx, ref) for ref in sorted(
         {r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]
     listed_apart = {company.company_id, *(peer.company.company_id for peer in peers)}
+    # what a bank or an insurer had recorded or overridden is in no figure: of it, only the filings are kept
+    read = [sub for sub in subsidiaries if not _financial(sub)]
+    read_ids = {sub.company_id for sub in read}
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),
-         *(row for sub in subsidiaries if sub.company_id not in listed_apart
+         *(row for sub in read if sub.company_id not in listed_apart
            for row in _overrides_in_force(ctx, sub, _facts(ctx, sub)))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     counts = sorted(  # the count of a competitor gives its shares in the table: a judgement of the run too
@@ -1871,7 +1908,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
               if r.measure in GENERAL_MEASURES]
     their_printed = [(name, r) for name, r in theirs
-                     if r.active and block and r.fiscal_year == block["fiscal_year"]]
+                     if r.company_id in read_ids
+                     and r.active and block and r.fiscal_year == block["fiscal_year"]]
     documents = document_entries(_documents(ctx, company))
     # the filings of the subsidiaries of the parts, removed ones too: a source the auditors have and the note
     # can cite (before the PDFs below, so that one the store holds keeps its text)
@@ -2638,10 +2676,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
-                                             "(ASC 606, IFRS 15, IFRS 9), or `basis-reading remove <id>`")
+                                             "(ASC 606, IFRS 15, IFRS 9) or of a change of perimeter, or "
+                                             "`basis-reading remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
     s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
+    s.add_argument("--name", help="with perimeter: the other company or business, as the quotation names it")
     s.add_argument("--document", help="the stored filing it was read in (its accession)")
     s.add_argument("--section", help="where in that filing (Item 8, Note 1...)")
     s.add_argument("--quote", help="the passage that says it, as the filing prints it")
@@ -2695,6 +2735,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--scale", help="units, thousands, millions or billions (money and shares)")
     s.add_argument("--part", action="append", help="<N>@<page>[:<scale>], 2 to 8, added up, in place of "
                                                    "--value and --page")
+    s.add_argument("--unquantified", action="append", metavar="PLACE@PAGE",
+                   help="regulatory_charges: a place that holds part of it with no amount of its own")
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")

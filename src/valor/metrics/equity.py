@@ -51,7 +51,7 @@ def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
     """The raw signs a ``Grid`` is given from the detail of a company: those of its property and the tagged
     total of its intangibles."""
     out: dict[str, dict[str, str]] = {}
-    for key in ("real_estate", "intangibles_total"):
+    for key in ("real_estate", "intangibles_total", "bank"):
         for year, figures in (detail or {}).get(key, {}).items():
             out.setdefault(year, {}).update(figures)
     return out

@@ -190,7 +190,7 @@ def test_the_scope_of_the_finance_result_says_which_sign_is_which():
 
 def test_a_solvency_figure_is_that_of_the_close_of_the_year_and_of_no_other_date():
     """Mapfre prints a ratio of September beside the one of December: only the close is taken."""
-    assert {m for m, d in catalogue().items() if d.as_of_close} == {
+    assert {m for m, d in catalogue().items() if d.as_of_close and m in MINE} == {
         "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted",
         "scr_deferred_tax_adjustment"}
 
