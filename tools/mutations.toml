@@ -47981,3 +47981,43 @@ old = "gaps = [y for y in every if y not in margins or margins[y].value is None]
 new = "gaps = [y for y, m in margins.items() if m.value is None]"
 tests = ["tests/test_insurer_underwriting.py"]
 note = "a year the list skips is no mean of the others"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if line == \"insurance_assets\" and value == 0:"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "a tagged zero is not a presence"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if discontinued.reason != NOT_TAGGED:"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "discontinued operations in conflict are not a zero"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if _joined_rates(g, y):"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "no float cost when the finance result joins the change of rates (B)"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if mean <= 0:"
+new = "if mean == 0:"
+tests = ["tests/test_insurer_float.py"]
+note = "no cost of a float below zero (C)"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if portfolio_moved(g, y):\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
+new = "if False:\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
+tests = ["tests/test_insurer_float.py"]
+note = "no yield when the portfolio moved (C)"

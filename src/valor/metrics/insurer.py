@@ -14,9 +14,10 @@ from decimal import Decimal
 from typing import Any
 
 from valor import insurer as filed
-from valor.calc import Grid, Val, calc, div, missing
+from valor.breaks import PERIMETER
+from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
-from valor.model import Status
+from valor.model import NOT_TAGGED, Status
 
 FIRST = filed.FIRST_COMPARABLE_YEAR
 UNPROVED = "underwriting_result_unproved"
@@ -188,3 +189,78 @@ def _growth(g: Grid, line: str, y: int, series: Callable[[int], Val]) -> Val:
     if reason := g.crossed(y - 1, y, (line,)):
         return missing(name, reason)
     return calc(name, lambda new, old: div(new, old, "previous_year") - 1, series(y), series(y - 1))
+
+
+def float_(g: Grid, y: int) -> Val:
+    """The money of the policyholders: what is owed to them, less what they and the reinsurers owe."""
+    return calc(f"float@{y}", lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers,
+                *(figure(g, line, y) for line in FLOAT_TERMS))
+
+
+def _mean(g: Grid, name: str, y: int, series: Callable[[int], Val], lines: tuple[str, ...], *,
+          across_perimeter: bool = False) -> Val:
+    """The mean of two closing balances. 2022 has no opening one: the balances of 1 January 2022 are not
+    read."""
+    if y <= FIRST:
+        return missing(name, f"first_year_of_standard:{y}")
+    return g.average(name, y, series, lines, across_perimeter=across_perimeter)
+
+
+def portfolio_moved(g: Grid, y: int) -> bool:
+    """Whether contracts were sold, bought or set aside for sale in the year, so that no result of the year is
+    divided by a mean balance (spec C)."""
+    discontinued = g.v("discontinued_ops", y)
+    if discontinued.value is None:
+        if discontinued.reason != NOT_TAGGED:  # a conflict is not a zero
+            return True
+    elif discontinued.value != 0:
+        return True
+    for year in (y - 1, y):
+        found = g.insurance.get(year, {})
+        if filed.HELD_FOR_SALE in found and (found[filed.HELD_FOR_SALE] is None
+                                             or Decimal(found[filed.HELD_FOR_SALE]) != 0):
+            return True
+    return any(e["id"] == PERIMETER and e["first_fiscal_year"] == y for e in g.events)
+
+
+def _joined_rates(g: Grid, y: int) -> bool:
+    entry = g.recorded("insurance_finance_result", y)
+    return entry is not None and entry.get("qualifiers", {}).get("rates") == "joined"
+
+
+def float_cost(g: Grid, y: int) -> Val:
+    """What the float cost: the loss of underwriting and the interest on the liabilities, over its mean."""
+    name = f"float_cost@{y}"
+    if y <= FIRST:
+        return missing(name, f"first_year_of_standard:{y}")
+    moved = portfolio_moved(g, y)
+    if _joined_rates(g, y):
+        return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)
+    if moved:
+        return missing(name, MOVED)
+
+    def cost(result: Decimal, interest: Decimal, mean: Decimal) -> Decimal:
+        if mean <= 0:
+            raise NotMeaningful(FLOAT_NOT_POSITIVE)
+        return -(result + interest) / mean
+
+    return calc(name, cost, underwriting_result(g, y), _recorded(g, "insurance_finance_result", y),
+                _mean(g, f"float_mean@{y}", y, lambda year: float_(g, year), ("float",)))
+
+
+def past_claims_points(g: Grid, y: int) -> Val:
+    """The change of the estimate of the claims of earlier years, in points of the revenue of the year."""
+    return calc(f"past_claims_points@{y}", lambda change, revenue: div(change, revenue, "insurance_revenue"),
+                _recorded(g, "past_claims_estimate", y), figure(g, "insurance_revenue", y))
+
+
+def investment_yield(g: Grid, y: int) -> Val:
+    name = f"investment_yield@{y}"
+    if y <= FIRST:
+        return missing(name, f"first_year_of_standard:{y}")
+    if portfolio_moved(g, y):
+        return missing(name, MOVED)
+    return calc(name, lambda result, mean: div(result, mean, "invested_assets"),
+                _recorded(g, "investment_result", y),
+                _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),
+                      ("investment_yield",)))
