@@ -73,7 +73,8 @@ modules = ["printed.py"]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
           "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
-          "group_part_pdf_of_another_company", "ambiguous", "not_fetched",
+          "group_part_pdf_of_another_company", "group_part_from_financial", "ambiguous", "not_fetched",
+          "bank_check_pending", "insurer_check_pending",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
           "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
@@ -81,7 +82,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
           "group_part_settled_without_group", "group_part_settled_by_other_company"]
-modules = ["parts.py", "pagequote.py"]
+modules = ["parts.py", "pagequote.py", "kinds.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]

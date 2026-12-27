@@ -391,6 +391,11 @@ FAMILIES: tuple[Family, ...] = (
          "como liquidez, y se restaría dos veces"),
     _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
          "falta una cifra de una filial"),
+    _gap("part_of_financial", "una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra "
+         "a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros",
+         "sus cuentas no dan cifras a la matriz por ser banco o aseguradora"),
+    _gap("parts_of_financial_company", "la sociedad es un banco o una aseguradora: no se calcula la suma de "
+         "sus partes", "es un banco o una aseguradora"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
          "falta el fondo de comercio del grupo"),
     _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "

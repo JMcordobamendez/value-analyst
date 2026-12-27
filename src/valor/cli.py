@@ -1283,11 +1283,29 @@ GROUP_PART_OPTIONS = ("name", "method", "held", "line", "value", "shares", "pric
                       "settled_page")
 
 
+def _financial(company: Company) -> str | None:
+    """A bank or an insurer, candidate or accepted: the sum of the parts reads none of its figures."""
+    kind = kind_in(company)
+    return kinds.financial(kind.kind, kind.candidate)
+
+
 def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
     """The stored subsidiary of a consolidated part: its name, its currency and the close of its accounts
     of the year."""
     try:
-        parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data
+        stored = _resolve_stored(ctx, ref)
+        parts.check_filer(stored)  # before any stale_data
+        if _financial(stored):
+            code = "group_part_from_financial"  # accepted by its check: it still gives nothing to a parent
+            try:
+                _figures(ctx, ref)
+            except CliError as exc:
+                code = exc.code  # a candidate with something missing
+            raise CliError(code, (
+                f"{stored.name} is a bank or an insurer: its accounts give no figure to its parent, so "
+                "--from does not read them. Record the part by hand, without --from, with its market value, "
+                "appraisal or book value; a subsidiary the group consolidates has no such form yet: record "
+                "nothing and it stays in the rest, at its book value"))
         found = _analysable(ctx, ref)
     except CliError as exc:
         if exc.code != "not_fetched":
@@ -1311,7 +1329,9 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             _emit({**removed.as_entry(), "removed_at": removed.removed_at})
             return
         parts.check_filer(company)
-        company = _analysable(ctx, rest[0])  # figures of an older mapping would be read against this chart
+        # figures of an older mapping would be read against this chart; a candidate bank or insurer records
+        # no part, and one its check accepts has none either (``parts._check_kind``)
+        company = _figures(ctx, rest[0])
         kind = realestate.kind_in(company)
         other = _linked(ctx, company)
         linked = [other.company_id] if other is not None else []
@@ -1756,13 +1776,14 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
     used = [r for r in records if r.fiscal_year == y]
     if not used:
         return None
-    subs = {ref: _grid(ctx, _analysable(ctx, ref))
+    subs = {ref: None if _financial(_resolve_stored(ctx, ref)) else _grid(ctx, _analysable(ctx, ref))
             for ref in sorted({r.from_company for r in used if r.from_company})}
     currency = analysis["currency"]
     fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
     block = parts_metrics.compute(
         _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
-        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}))
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}),
+        financial=_financial(company))
     if block is None:
         return None
     lender = parts.lender_for(ctx.store, company.company_id)
@@ -1821,10 +1842,13 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     subsidiaries = [_resolve_stored(ctx, ref) for ref in sorted(
         {r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]
     listed_apart = {company.company_id, *(peer.company.company_id for peer in peers)}
+    # what a bank or an insurer had recorded or overridden is in no figure: of it, only the filings are kept
+    read = [sub for sub in subsidiaries if not _financial(sub)]
+    read_ids = {sub.company_id for sub in read}
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),
-         *(row for sub in subsidiaries if sub.company_id not in listed_apart
+         *(row for sub in read if sub.company_id not in listed_apart
            for row in _overrides_in_force(ctx, sub, _facts(ctx, sub)))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     counts = sorted(  # the count of a competitor gives its shares in the table: a judgement of the run too
@@ -1840,7 +1864,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
               if r.measure in GENERAL_MEASURES]
     their_printed = [(name, r) for name, r in theirs
-                     if r.active and block and r.fiscal_year == block["fiscal_year"]]
+                     if r.company_id in read_ids
+                     and r.active and block and r.fiscal_year == block["fiscal_year"]]
     documents = document_entries(_documents(ctx, company))
     # the filings of the subsidiaries of the parts, removed ones too: a source the auditors have and the note
     # can cite (before the PDFs below, so that one the store holds keeps its text)

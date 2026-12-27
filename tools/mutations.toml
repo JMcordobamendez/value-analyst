@@ -46478,3 +46478,67 @@ old = 'return _answered(ctx, _analysable(ctx, ref))'
 new = 'return _analysable(ctx, ref)'
 tests = ["tests/test_kind_pending.py"]
 note = "the figures of a candidate are computed as a general company's"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/kinds.py"
+old = 'found = record_kind(kind, candidate)'
+new = 'found = kind'
+tests = ["tests/test_parts_financial.py"]
+note = "a candidate bank gives its figures to its parent"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/cli.py"
+old = '        if _financial(stored):'
+new = '        if False:'
+tests = ["tests/test_parts_financial.py"]
+note = "--from records a part from a bank"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/cli.py"
+old = 'subs = {ref: None if _financial(_resolve_stored(ctx, ref)) else _grid(ctx, _analysable(ctx, ref))'
+new = 'subs = {ref: _grid(ctx, _analysable(ctx, ref))'
+tests = ["tests/test_parts_financial.py"]
+note = "a stored part of a bank is computed from its accounts"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/metrics/parts.py"
+old = 'if closed is not None:'
+new = 'if False:'
+tests = ["tests/test_parts_financial.py"]
+note = "the sum leaves out what a bank would give and prints the rest as figures"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/metrics/parts.py"
+old = 'recorded = () if financial else ("parts_value", "cap")'
+new = 'recorded = ("parts_value", "cap")'
+tests = ["tests/test_parts_financial.py"]
+note = "a bank keeps a market value of its own parts"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/cli.py"
+old = '        financial=_financial(company))'
+new = '        financial=False)'
+tests = ["tests/test_parts_financial.py"]
+note = "an accepted bank gets the sum of its parts"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/cli.py"
+old = "        company = _figures(ctx, rest[0])\n        kind = realestate.kind_in(company)"
+new = "        company = _analysable(ctx, rest[0])\n        kind = realestate.kind_in(company)"
+tests = ["tests/test_parts_financial.py"]
+note = "a candidate bank is told its kind is undecided when it records a part"
+
+[[mutation]]
+task = "fin-4b"
+file = "src/valor/cli.py"
+old = 'if r.company_id in read_ids'
+new = 'if True'
+tests = ["tests/test_parts_financial.py"]
+note = "the debt recorded for a bank is a judgement of a sum that never read it"
