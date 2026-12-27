@@ -131,6 +131,7 @@ from valor.report import (
     report_tables,
     restrict_years,
     with_sources,
+    without_sales_lines,
     without_tagged_debt,
     without_tagged_identity,
 )
@@ -1911,6 +1912,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
     # a property company's tagged debt is in no table, reference or restatement
     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
+    accounts = without_sales_lines(accounts, kind)  # an insurer's revenue is in the table of the insurer
     readings = [r.as_entry() for r in that_count(company, readings_for(ctx.store, company.company_id))]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read

@@ -22,6 +22,7 @@ from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.debtsigns import TAGGED_DEBT
+from valor.insurer import FIRST_COMPARABLE_YEAR
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     AMOUNT_KIND,
     BASIS_NAMES,
@@ -38,6 +39,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
+    basis_es,
     ev_dates_note,
     first_stored_year,
     has_client_funds,
@@ -48,6 +50,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     window_label,
     years_text,
 )
+from valor.kinds import SPECS
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
@@ -76,7 +79,8 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts",
+    "metrics_real_estate", "ffo", "metrics_insurer", "old_standard", "printed_measures", "price_discount",
+    "sum_of_parts",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -691,9 +695,9 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
 
 
 def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
-    """Every recorded figure of a property company with what the page prints, in the order of the
-    catalogue. A general company has no such table."""
-    if not analysis.get(REAL_ESTATE):
+    """Every recorded figure of a property company or an insurer with what the page prints, in the order of
+    the catalogue. A general company has no such table."""
+    if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):
         return {}
     recorded = analysis.get("recorded") or {}
     rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
@@ -1465,8 +1469,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
                                   for line in lines]}
 
 
-TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger "
-                    "solo una parte. La deuda financiera total {totals}")
+TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una {kind} pueden recoger solo "
+                    "una parte. La deuda financiera total {totals}")
 
 
 def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
@@ -1491,7 +1495,8 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     else:
         totals = f"se copia del informe y no está copiada: {year_ranges(sorted(lacking))}"
     return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
-            "tagged_debt_note": TAGGED_DEBT_NOTE.format(totals=totals)}
+            "tagged_debt_note": TAGGED_DEBT_NOTE.format(
+                kind="aseguradora" if kind_spec(kind.kind).insurance else "inmobiliaria", totals=totals)}
 
 
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
@@ -1499,6 +1504,8 @@ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, A
     other measures of them, which carry figures."""
     if kind_spec(kind.kind).tagged_debt:
         return identity
+    if kind_spec(kind.kind).insurance:  # no enterprise value, so nothing is taken from it as cash
+        identity = {key: value for key, value in identity.items() if key != "ev_cash"}
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
 
@@ -1553,6 +1560,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             extra += basis_extra((int(y) for y in years), accounts)
         else:
             extra += perimeter_extra((int(y) for y in years), accounts)
+        if statement == "is" and accounts.get("no_sales_note"):
+            extra.append(accounts["no_sales_note"])
         if statement == "bs" and accounts.get("tagged_debt_note"):
             extra.append(accounts["tagged_debt_note"])
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
@@ -1702,6 +1711,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 
 # (id in the answer of ``analyse``, label, how it is shown)
 REAL_ESTATE = "real_estate"
+INSURER_BLOCK = "insurer"
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
@@ -1986,7 +1996,7 @@ def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
     """The kind of the company refuses the row in every year or figure it has (``real_estate.rule_out``): it
     is not printed as a row of dashes, and a line below the table names it."""
     found = list(cells)
-    return bool(found) and all(c is not None and c.get("reason") == KIND_RULE for c in found)
+    return bool(found) and all(c is not None and c.get("reason") in RULE_REASONS for c in found)
 
 
 def by_rule(labels: Sequence[str]) -> list[str]:
@@ -2019,7 +2029,10 @@ def metric_groups(analysis: Mapping[str, Any]
     """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
     ``real_estate`` block is a property company's only, with the returns of its kind."""
     for name, (title, group, rows) in METRIC_GROUPS.items():
-        if group != REAL_ESTATE:
+        if group == INSURER_BLOCK:
+            if block := analysis.get(INSURER_BLOCK):
+                yield name, title, group, rows, block["series"]
+        elif group != REAL_ESTATE:
             yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
         elif block := analysis.get(REAL_ESTATE):
             not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
@@ -2050,10 +2063,16 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
                  *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
+        row_extra: list[list[str]] = []  # the lines that go only with the part that holds their row
         if name == "metrics_solidity" and _obligations_missing(analysis):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
+        if name == "metrics_insurer":
+            row_extra, own = insurer_table_lines(analysis, rows_def, [e[0] for e in entries], years)
+            extra += own
+        if name in REVENUE_TABLES and analysis.get(INSURER_BLOCK):
+            extra.append(NO_SALES_NOTE)
         extra += by_rule(refused) + closing + without
         if name == "metrics_cash":
             extra += contrast_line(analysis)
@@ -2062,8 +2081,191 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         elif name != "metrics_per_share":  # no figure per share is cut
             extra += perimeter_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
-                     first_year=first_stored_year(analysis))
+                     row_extra=row_extra, first_year=first_stored_year(analysis))
     return out
+
+
+# ---- the tables of an insurer ------------------------------------------------------------------------------
+
+PAST_CLAIMS_SIGN = ("positivo: se había reservado de más y suma al resultado; negativo: se reservó de menos "
+                    "y resta")
+RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo: resta."
+OLD_STANDARD_ROWS = (("earned_premiums", "Primas imputadas netas de reaseguro", "millions"),
+                     ("combined_ratio", "Ratio combinado, según la empresa", "pct"),
+                     ("technical_provisions", "Provisiones técnicas", "millions"),
+                     ("equity", "Patrimonio total", "millions"),
+                     ("profit", "Beneficio consolidado", "millions"))
+OLD_STANDARD_NOTE = ("Norma antigua (NIIF 4): estas cifras no se comparan con las de las otras tablas y no "
+                     "entran en ninguna media ni en ningún crecimiento")
+
+
+def old_standard_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """The years of an insurer before the new standard, each figure as it was published (spec F)."""
+    found = (analysis.get(INSURER_BLOCK) or {}).get("old_standard") or {}
+    if not found:
+        return {}
+    years = sorted(found, key=int)
+    notes = Notes(first_stored_year(analysis))
+    rows = [[label, *(figure(found[y][key], kind, notes, marked=False) for y in years)]
+            for key, label, kind in OLD_STANDARD_ROWS]
+    return {"old_standard": table("old_standard", f"Norma antigua (millones de {analysis['currency']}, salvo "
+                                  "ratios)", ["Cifra", *years], rows, notes, [OLD_STANDARD_NOTE])}
+
+
+BASIS_ROWS = (("combined_ratio", "combined_ratio", "Ratio combinado"),
+              ("past_claims_estimate", "past_claims_estimate", "Siniestros de años anteriores"),
+              ("solvency_ratio", "solvency_ratio", "Ratio de solvencia"),
+              ("solvency_without_deferred_tax", "own_funds",
+               "Solvencia sin el ajuste por impuestos diferidos"),
+              ("solvency_ratio_unadjusted", "solvency_ratio_unadjusted",
+               "Solvencia sin medidas transitorias ni de ajuste"))
+FIRST_YEAR_NOTE = ("2022 sale de las cifras comparativas del informe de 2023. La norma de instrumentos "
+                   "financieros (NIIF 9) no obliga a rehacerlas: las cifras de inversiones de 2022 pueden no "
+                   "llevar la provisión por pérdidas esperadas.")
+
+
+def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[str, list[str]]:
+    """What a row of the table says of itself, under the part that holds it: its basis year by year, and
+    what the sign of the risk adjustment means (spec of insurers, B and F)."""
+    block = analysis[INSURER_BLOCK]
+    series = block["series"]
+
+    def has(name: str, year: str) -> bool:
+        return (series[name].get(year) or {}).get("value") is not None
+
+    out: dict[str, list[str]] = {}
+    for row, measure, label in BASIS_ROWS:
+        by_basis: dict[str, list[int]] = {}
+        for year in years:
+            given = dict(block["qualifiers"][measure].get(year) or {})
+            given.pop("as_of", None)  # each year has its own date
+            if given and has(row, year):
+                by_basis.setdefault(basis_es(analysis, measure, given), []).append(int(year))
+        found = [f"{year_ranges(found_years)}: {clean(said)}" for said, found_years in by_basis.items()]
+        if len(found) == 1:
+            out[row] = [f"{label}, {found[0]}."]
+        elif found:
+            out[row] = [f"{label} cambia de base y las cifras de bases distintas no se comparan. "
+                        + ". ".join(found) + "."]
+    if any(has("risk_adjustment_service_change", y) for y in years):
+        out["risk_adjustment_service_change"] = [RISK_ADJUSTMENT_SIGN]
+    return out
+
+
+def insurer_check_lines(analysis: dict[str, Any]) -> list[str]:
+    """Where a record replaced a tag, and what the arithmetic says of the printed ratios (spec B)."""
+    block = analysis[INSURER_BLOCK]
+    out, unproven = [], []
+    for item in block["tag_differences"]:
+        recorded, tagged = (spanish(Decimal(item[k]) / MILLION, 1) for k in ("recorded", "tagged"))
+        label = catalogue()[item["line"]].label_es
+        out.append(f"{label} {item['year']}: cuenta la cifra anotada, {recorded} millones de "
+                   f"{analysis['currency']}; la etiqueta del informe dice {tagged}.")
+    said: dict[str, list[int]] = {}  # what was found -> the years it was found in
+    differs = []
+    for year, check in sorted(block["combined_checks"].items()):
+        if check["reproduce"]:
+            found = f"la cifra sale con: {'; '.join(check['reproduce'])}"
+        elif check["tried"]:
+            found = "ninguna de las fórmulas probadas da la cifra"
+        else:
+            found = "no se puede probar ninguna fórmula"
+        untried = f" (sin probar: {'; '.join(check['untried'])})" if check["untried"] else ""
+        said.setdefault(f"{found}{untried}", []).append(int(year))
+        if check["declared_differs"]:
+            differs.append(f"Ratio combinado {year}: la definición anotada no es la que da la cifra.")
+        if not check["proven"]:
+            unproven.append(int(year))
+    out += [f"Ratio combinado {year_ranges(years)}: {found}." for found, years in said.items()]
+    out += differs
+    if unproven:
+        out.append(f"La aritmética no demuestra qué definición usa la empresa ({year_ranges(unproven)}).")
+    for year, check in sorted(block["parts_checks"].items()):
+        if not check["agrees"]:
+            out.append(f"La siniestralidad y los gastos de {year} suman "
+                       f"{spanish(Decimal(check['sum']) * 100, 1)} % y el ratio combinado impreso es "
+                       f"{spanish(Decimal(check['printed']) * 100, 1)} %: no cuadran.")
+    for year, check in sorted(block["solvency_checks"].items()):
+        if not check["agrees"]:
+            out.append(f"El ratio de solvencia de {year} no sale de los fondos propios entre el capital "
+                       f"obligatorio: impreso {spanish(Decimal(check['printed']) * 100, 0)} %, calculado "
+                       f"{spanish(Decimal(check['computed']) * 100, 0)} %.")
+    return out
+
+
+def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[str, str, str]],
+                        labels: Sequence[str], years: Sequence[str]) -> tuple[list[list[str]], list[str]]:
+    """What goes under the table of the insurer: the lines of each row that is printed, which stay with the
+    part that holds it, and those of the whole table."""
+    keys = {label: key for key, label, _ in rows_def}
+    said = insurer_row_lines(analysis, years)
+    shown = {keys[label] for label in labels}
+    extra = []
+    if {"past_claims_estimate", "past_claims_points"} & shown:
+        extra.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
+    if str(FIRST_COMPARABLE_YEAR) in years:
+        extra.append(FIRST_YEAR_NOTE)
+    return [said.get(keys[label], []) for label in labels], extra + insurer_check_lines(analysis)
+
+
+SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
+NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
+                 "la tabla «Asegurar, reservas, inversiones y solvencia».")
+
+
+def without_sales_lines(accounts: dict[str, Any], kind: Kind) -> dict[str, Any]:
+    """The income statement of an insurer without the lines that read the sales of a company that sells:
+    neither their figures nor «sin dato», and a note that says where its revenue is."""
+    if not kind_spec(kind.kind).insurance:
+        return accounts
+    return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in SALES_LINES],
+            "no_sales_note": NO_SALES_NOTE}
+
+
+RULE_REASONS = frozenset({KIND_RULE, *(s.rule_out.reason for s in SPECS.values() if s.rule_out)})
+INSURER_RULE_LINE = "No se muestran, por regla, en una aseguradora: {rows}"
+
+
+def named_by_kind(tables: dict[str, str], analysis: Mapping[str, Any]) -> dict[str, str]:
+    """The line under a table that says what is not shown by rule names the kind of the company it is of. The
+    tables of the latest period do not take the analysis, so it is done once here, over all of them."""
+    if not analysis.get(INSURER_BLOCK):
+        return tables
+    property_line, insurer_line = (line.format(rows="") for line in (BY_RULE_LINE, INSURER_RULE_LINE))
+    return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}
+
+
+METRIC_GROUPS["metrics_insurer"] = ("Asegurar, reservas, inversiones y solvencia", "insurer", [
+        ("insurance_revenue", "Ingresos por contratos de seguro", "millions"),
+        ("insurance_revenue_growth", "Crecimiento de los ingresos por seguro", "pct"),
+        ("gross_written_premiums", "Primas devengadas brutas", "millions"),
+        ("written_premiums_growth", "Crecimiento de las primas", "pct"),
+        ("underwriting_result", "Resultado técnico, neto de reaseguro", "millions"),
+        ("underwriting_margin", "Margen técnico", "pct"),
+        ("underwriting_margin_after_other", "Margen técnico tras los gastos de fuera del servicio", "pct"),
+        ("combined_ratio", "Ratio combinado, según la empresa", "pct"),
+        ("loss_ratio", "Siniestralidad, según la empresa", "pct"),
+        ("expense_ratio", "Gastos, según la empresa", "pct"),
+        ("float", "Dinero de los asegurados", "millions"),
+        ("float_cost", "Coste de ese dinero", "pct"),
+        ("past_claims_estimate", "Siniestros de años anteriores: cambio de la estimación", "millions"),
+        ("past_claims_points", "Cambio de siniestros anteriores, en puntos de los ingresos", "pct"),
+        ("risk_adjustment_service_change", "Ajuste por riesgo: cambio en el resultado", "millions"),
+        ("investment_yield", "Rentabilidad de las inversiones", "pct"),
+        ("valuation_adjustments",
+         "Plusvalías y minusvalías no llevadas a resultados dentro del patrimonio", "millions"),
+        ("owners_equity", "Patrimonio de los accionistas", "millions"),
+        ("insurer_roe", "Rentabilidad sobre el patrimonio", "pct"),
+        ("book_per_share", "Valor contable por acción", "plain"),
+        ("tbv_per_share", "Valor contable tangible por acción", "plain"),
+        ("insurer_dividends", "Dividendos pagados", "millions"),
+        ("insurer_payout", "Pagado en el año / beneficio", "pct"),
+        ("shares_outstanding_growth", "Acciones en circulación, variación anual", "pct"),
+        ("book_growth_with_dividends", "Valor contable por acción más dividendos, crecimiento", "pct"),
+        ("revenue_to_equity", "Ingresos por seguro / patrimonio", "times"),
+        ("solvency_ratio", "Ratio de solvencia", "pct"),
+        ("solvency_without_deferred_tax", "Solvencia sin el ajuste por impuestos diferidos", "pct"),
+        ("solvency_ratio_unadjusted", "Solvencia sin medidas transitorias ni de ajuste", "pct")])
 
 
 STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "Margen EBIT"),
@@ -2085,7 +2287,8 @@ def stability_table(analysis: dict[str, Any]) -> str:
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
                  [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
-                  *basis_extra(years, analysis, gaps)])
+                  *basis_extra(years, analysis, gaps),
+                  *([NO_SALES_NOTE] if analysis.get(INSURER_BLOCK) else [])])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -2795,7 +2998,8 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             **ffo_tables(analysis), **printed_tables(analysis),
+                             **ffo_tables(analysis), **old_standard_tables(analysis),
+                             **printed_tables(analysis),
                              **price_discount_tables(analysis), **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
@@ -2806,6 +3010,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))
+    built = named_by_kind(built, analysis)
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
 
