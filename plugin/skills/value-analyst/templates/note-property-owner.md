@@ -3,8 +3,12 @@ heading, except the first. The text in English stays out of the note.
 
 In section 4, «la rentabilidad del capital» is here the yield on the property against the cost of the debt.
 The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` and `compare`
-markers are deleted. In «Último periodo» of the summary the change of EBIT holds changes of value: give instead
-the change of the rents (and, if it also develops, of the homes delivered), quoted from the interim report.
+markers are deleted. If the run has no `price_discount` table (the company also develops, or no figure of it exists),
+first look in «Lo que no sé» for the figure it says is missing or copied at another scale. If the report prints it,
+record it (again) and run `valor report-tables` again. Only if there is still no table, delete the heading, the
+marker and the paragraph of «Qué descuenta el precio».
+In «Último periodo» of the summary the change of EBIT holds changes of value: give instead the change of the rents
+(and, if it also develops, of the homes delivered), quoted from the interim report.
 
 **Resumen**, in place of the line «De qué depende»:
 
@@ -29,6 +33,12 @@ De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y c
 <<La deuda: lo que vence en tres años y a qué tipo está, lo que pagó la empresa en su última emisión, coberturas, compromisos con los bancos, quién responde de cada préstamo y qué parte no se sabe; deuda de los negocios conjuntos y avales. Si la deuda neta de la empresa no es la del motor, las dos y la diferencia.>> [juicio: inmuebles.deuda=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
 
 <<Lo que queda para el accionista: lo que cuesta mantener la renta según la empresa y según las cuentas; de dónde sale el dividendo; las acciones emitidas en la década, a qué precio frente al valor neto de los activos, y qué fue después de lo que gana cada acción.>> [juicio: inmuebles.reparto=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+
+### Qué descuenta el precio
+
+{{valor-table:price_discount}}
+
+<<Qué tiene que ser verdad para que el precio esté bien, y qué para que acierten los tasadores: la rentabilidad que sale a ese precio frente a la que publica la empresa. Al lado, la sensibilidad que publica la propia empresa, con su pasaje y su base: si mueve una rentabilidad de salida, mueve menos que una rentabilidad inicial, así que no las presentes como la misma prueba. Sin ninguna palabra que recomiende.>>
 
 **Section 9**
 

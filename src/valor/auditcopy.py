@@ -245,8 +245,10 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
         again = check_note(text, _pointing_at(run, work, hashes))
         if not follow_up and not again.ok:
             first = again.findings[0]
-            raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
-                                 f"(line {first.line}: {first.message}): the copy is not what was checked")
+            raise AuditCopyError("audit_copy_check_failed", "the note does not pass today's check-note "
+                                 f"(line {first.line}: {first.message}): run `valor check-note` on it again "
+                                 "and mend it before the copy; if it passes there, the copy is not what "
+                                 "was checked")
         write_json(work / run_path.name, _pointing_at(run, out, hashes))
         files = sorted([*(str(p.relative_to(work)) for p in work.rglob("*") if p.is_file()), MANIFEST])
         manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,

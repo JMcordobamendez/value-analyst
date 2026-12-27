@@ -255,7 +255,9 @@ key figure, yield and comparison is now the «FCF normalizado» (`fcf_normalised
 consolidated net profit (`docs/decisions/0015-normalised-fcf.md`); the mean of five years is no longer called
 normalised and is `fcf_cash_means`, and the former cash figure stays beside it as «FCF de caja». A company stored
 before it needs `valor fetch` again (and `valor pdf-recheck` where it has PDF figures): the chart is at version
-2026.4, so a stored company answers `stale_data` until then. Next is the second tranche of plan 8
+2026.4, so a stored company answers `stale_data` until then. The same holds for the IFRS mapping 2026.12, which
+turns borrowings and leases that no line reads into gaps: every stored IFRS company needs `valor fetch` again
+(and `valor pdf-recheck` where it has PDF figures). Next is the second tranche of plan 8
 (`docs/PENDIENTES.md`, section 5, items 4 to 9).
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).

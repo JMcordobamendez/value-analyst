@@ -50,13 +50,16 @@ def test_the_entries_come_in_the_order_of_the_fixed_legend_with_their_spanish_te
     assert legend_entries(["sin tablas"]) == [] and legend_entries([]) == []
 
 
-def test_version_2_adds_the_hand_given_figure_to_the_text_of_p_half_and_nothing_else():
+def test_version_2_adds_the_hand_given_figure_to_p_half_says_j_in_words_and_nothing_else():
     assert list(LEGEND_ES_V2) == list(LEGEND_ES)
+    assert LEGEND_ES["J"] == "juicio (override o mapeo por criterio)"  # the printed runs keep it
+    assert LEGEND_ES_V2["J"] == ("juicio (una partida clasificada a mano o un criterio aplicado por el motor "
+                                 "o por el analista)")
     assert "cifra dada a mano" not in LEGEND_ES["P½"]
     assert LEGEND_ES_V2["P½"] == (LEGEND_ES["P½"]
                                   + ", o cifra dada a mano, citada a una página y comprobada literalmente")
-    assert {k: v for k, v in LEGEND_ES_V2.items() if k != "P½"} == {
-        k: v for k, v in LEGEND_ES.items() if k != "P½"}
+    assert {k: v for k, v in LEGEND_ES_V2.items() if k not in ("P½", "J")} == {
+        k: v for k, v in LEGEND_ES.items() if k not in ("P½", "J")}
     (entry,) = [e for e in legend_entries(["| x | 1 P½ |"])]
     assert entry["text"] == LEGEND_ES_V2["P½"]
 

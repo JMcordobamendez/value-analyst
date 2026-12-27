@@ -21,7 +21,9 @@ everything: "no lo sé" is always better than a figure or a judgement without ev
    PDF, the section for a filing (`Item 1A`, the heading text). A source you cannot store cannot be
    quoted, only linked as context. The page prints the name of the source, not its id: step 10.
    A figure or a fact of a source that needs no literal wording is said in the prose, with its passage
-   behind it in a `[dato: ...]` marker (`references/writing.md`).
+   behind it in a `[dato: ...]` marker (`references/writing.md`). A source in another language is said
+   in Spanish with a `[dato]` passage, unless its exact words are what is being judged. That passage
+   supports a Fisher point answered as a quotation and its citation do.
 4. **Every judgement carries its marker** `[juicio: <key>=<value>; fuentes: <ids>]` with the
    qualifiers the evidence asks for («evidencia débil», «según la empresa», «fuente antigua»,
    `muestra=N`). The keys, values and the evidence rule are in `references/research.md`.
@@ -186,7 +188,10 @@ Each step names the command it runs; the fields and codes written after a comman
      overridden.) A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
      `debt_concepts_unread`. Either no line reads them (`not_tagged_but_debt_concept_unread`, or
      `not_tagged_but_debt_interest_unread` when only interest shows) or they are a total above the debt read
-     (`debt_total_above_debt_read`). An override replaces its line and two on one line conflict, so mapping a
+     (`debt_total_above_debt_read`). `debt_borrowings_unread` is borrowings tagged apart that no line reads
+     (by type: other borrowings, bank loans, notes, commercial paper; or short-term ones beside a long-term debt
+     that is read): no override closes it, so
+     record the total the report prints (below). An override replaces its line and two on one line conflict, so mapping a
      component as the whole debt is an error: `valor override` onto the long-term debt line only a concept
      that the report shows to be all of the long-term debt (a total that also holds the current part is netted
      of it; with no current part tagged it is taken whole). Debt split among several concepts cannot be closed
@@ -195,6 +200,15 @@ Each step names the command it runs; the fields and codes written after a comman
      `references/printed-measures.md` says. It is financial debt without lease liabilities. If one is overridden all the same, or the
      company tags further debt, the figure carries a note that other debt is not read (`valor gaps <TICKER>`
      lists it in `debt_concepts_unread`): say it in «Lo que no sé».
+   - `lease_liabilities_not_tagged`: the accounts show IFRS 16 leases (right-of-use assets of 0.1 % of the total
+     assets or more, property that includes them, lease interest or lease payments) and tag no lease liability,
+     so the figures that count the leases as debt are gaps, never zero. Override onto the lease lines only a
+     concept the report shows to be lease liabilities and nothing else; otherwise say it in «Lo que no sé», and
+     check in the report whether the short-term debt is inside «other financial liabilities» too.
+   - `lease_total_not_split`: the accounts tag the total of the lease liabilities and neither the current nor
+     the non-current part. Close it with `valor override <TICKER> ifrs-full:LeaseLiabilities lease_noncurrent`
+     (the total then counts once, as non-current), after checking that the report gives that figure as all of
+     the lease liabilities.
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
      a figure, the `concept` of its cell (`lines[].values`) says which fed it (the mapping reads
      `ifrs-full:OtherCurrentFinancialAssets`); read the note of the report that describes it. Money held for

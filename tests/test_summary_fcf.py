@@ -3,6 +3,7 @@ warning when the cash FCF and the normalised FCF are apart."""
 
 from decimal import Decimal
 
+from summary_support import quality_marks
 from test_report import ASC606_LINE, cell, summary_stub, summary_world
 
 from valor.keyfigures import CFO_CLIENT_FUNDS_NOTE
@@ -71,7 +72,7 @@ def test_the_range_of_a_link_that_falls_through_is_the_range_of_that_link():
         "fcf_normalised_total_capex_yield_adjusted_range_high": end("0.06", 2021, [2019, 2020, 2021])}
     label = "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)"
     line = row(summary_figures(stub), label)
-    assert "5,0 % Q (entre 4,0 % y 6,0 % en 2019-2021) [1]" in line
+    assert "5,0 % (entre 4,0 % y 6,0 % en 2019-2021) [1]" in line
 
 
 def test_a_company_analysed_as_cyclical_carries_the_fixed_footnote_on_both_yield_rows():
@@ -84,7 +85,7 @@ def test_a_company_analysed_as_cyclical_carries_the_fixed_footnote_on_both_yield
             "7 últimos.")
     assert f"- [1] {note}\n" in text
     assert row(text, "Rentabilidad FCF normalizado sobre VE ajustado (2023)").endswith("en 2017-2023) [1] |")
-    assert row(text, "Rentabilidad FCF normalizado sobre VE conservador (2023)").endswith("6,0 % Q [1] |")
+    assert row(text, "Rentabilidad FCF normalizado sobre VE conservador (2023)").endswith("6,0 % [1] |")
     assert "Empresa analizada como cíclica" not in summary_figures(summary_stub())
 
 
@@ -141,7 +142,8 @@ def test_the_warning_comes_after_the_price_line_and_before_the_asc_606_note():
     stub = summary_world() | {"fcf_contrast": block()}
     stub["market"]["yields"]["fcf_normalised_yield_adjusted"]["detail"]["years_used"] = [2017, 2023]
     lines = [x for x in summary_figures(stub).splitlines() if x.startswith("- ") and not x.startswith("- [")]
-    assert [x.split(":")[0].split(" (")[0] for x in lines] == ["- Precio", "- Aviso", "- ASC 606"]
+    openings = [x.split(":")[0].split(" (")[0] for x in lines]
+    assert openings == ["- Calidad de cada cifra", "- Precio", "- Aviso", "- ASC 606"]
 
 
 # ---- the range, word for word, at its edges ---------------------------------------------------------
@@ -170,14 +172,14 @@ def test_the_first_page_prints_the_range_of_a_one_year_history_and_a_negative_yi
         "fcf_normalised_yield_adjusted_range_high": end("-0.021", 2023, [2023])}
     line = row(summary_figures(stub), "Rentabilidad FCF normalizado sobre VE ajustado (2023)")
     assert line == ("| Rentabilidad FCF normalizado sobre VE ajustado (2023) | "
-                    "-2,1 % Q (entre -2,1 % y -2,1 % en 2023) |")
+                    "-2,1 % (entre -2,1 % y -2,1 % en 2023) |")
 
 
 def test_a_row_without_a_range_prints_the_figure_alone():
     stub = summary_stub()
     stub["market"]["yields"]["fcf_normalised_yield_conservative"] = year_cell("0.0611")
     line = row(summary_figures(stub), "Rentabilidad FCF normalizado sobre VE conservador (2023)")
-    assert line == "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % Q |"
+    assert line == "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % |"
 
 
 # ---- the twins of the own cash -------------------------------------------------------------------
@@ -202,7 +204,8 @@ def own_world(window=None):
 
 def test_the_row_of_the_own_cash_prints_its_own_range_and_not_the_one_of_the_whole_cash():
     text = summary_figures(own_world())
-    assert "9,0 % P½J (entre 6,1 % y 9,3 % en 2019-2023)" in row(text, OWN_ADJUSTED)
+    assert "9,0 % (entre 6,1 % y 9,3 % en 2019-2023)" in row(text, OWN_ADJUSTED)
+    assert quality_marks(text)["FCF sobre VE ajustado"] == "P½J"
     assert "3,9 %" not in row(text, OWN_ADJUSTED) and WHOLE_ADJUSTED not in text
 
 
@@ -286,7 +289,7 @@ def test_the_ends_of_the_range_are_printed_bare_and_leave_no_footnote_of_their_o
                                  "fcf_normalised_yield_adjusted_range_high": high}
     text = summary_figures(stub)
     line = row(text, "Rentabilidad FCF normalizado sobre VE ajustado (2023)")
-    assert line == ("| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q [1] "
+    assert line == ("| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % [1] "
                     "(entre 3,9 % y 8,1 % en 2019-2023) |")
     notes = [x for x in text.splitlines() if x.startswith("- [")]  # the ends numbered nothing: [3] is theirs
     assert len(notes) == 2 and notes[0].startswith("- [1] antes del efecto del cambio")

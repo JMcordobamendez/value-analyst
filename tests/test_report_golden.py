@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 from golden_support import M, golden_cache
 from golden_tables import APPLE_FY2025, KO_FY2025
+from summary_support import with_marks
 from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_cli
 
 import valor.quote as market
@@ -162,7 +163,7 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Deuda financiera neta |" in apple and "— [" in apple
     assert ("falta «Valores negociables, corrientes» de 2025: el concepto del informe puede ser esta "
             "línea, otra línea parecida o un total que las suma") in apple
-    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in apple
+    assert "- No cubierta: NOPE (no se ha descargado todavía)" in apple
     assert "- No cubierta: KO (ya está en la comparación)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
 
@@ -209,11 +210,6 @@ def test_the_financial_debt_metric_says_it_uses_a_sum_of_rows_in_every_year(repo
         "usa una cifra calculada como suma de filas del balance"}
 
 
-def number(text):
-    """A figure printed in Spanish format, read back."""
-    return D(text.replace(".", "").replace(",", "."))
-
-
 def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(report):
     tables = report[0]["AAPL"]["tables"]
     market, balance = tables["latest_market"], tables["latest_balance"]
@@ -222,13 +218,12 @@ def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(
     # profit of the last twelve months: FY2025 + nine months - the same nine months a year ago
     profit = (D(APPLE_FY2025["net_profit_attrib"][2025]) + 101_464 - 84_544) * M
     assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
-    # the yield is the free cash flow of the last twelve months (136.683 M) over the EV that counts
-    # the leases, which the same table prints
-    leases_ev = re.search(r"\| VE con arrendamientos, balance intermedio \(M\) \| ([\d.,]+) QJ", market)
-    ev = number(leases_ev[1]) * M
-    assert ev > cap
-    assert (f"| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | "
-            f"{spanish(D(136_683) * M / ev * 100, 1)} % QJ") in market
+    # the 10-Q tags no lease line and the last fiscal year gave leases, so neither the EV that counts them nor
+    # the yield over it is a figure: a zero of leases would print the adjusted EV under their name
+    assert "| VE con arrendamientos, balance intermedio (M) | — [3] |" in market
+    assert ("| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | "
+            "— [3] |") in market
+    assert "el informe intermedio no etiqueta los pasivos por arrendamiento" in market
     assert "- Balance del 2026-06-27 (desfase de" in market
     assert "- Acciones: recuento de la portada del 2026-07-17" in market  # the date of the 10-Q cover
     assert balance.splitlines()[1] == (
@@ -293,7 +288,7 @@ def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_
         shown = report[0][name]["tables"]
         last = next(x for x in shown["metrics_solidity"].splitlines()
                     if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
-        assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own
+        assert with_marks(shown["summary_figures"])["Cobertura de intereses"].startswith(last.split(" [")[0])
 
 
 def parts_of(answer, base):
@@ -339,8 +334,6 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
             for line in text.splitlines():
                 if line.startswith("<!--"):
                     continue
-                if table_base(name) == "unknowns" and line.startswith("| "):
-                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
 

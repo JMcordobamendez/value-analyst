@@ -39,7 +39,7 @@ FUNDS = {"2023": cell(-5)}
 ENTRY = {"id": 3, "amount": "678000000", "printed": "678", "scale": "millions",
          "pdf_sha256": "ab" * 32, "pdf_page": 87, "exceeds_liquid": False}
 SOURCE_LINE = ("Caja propia: 678,0 M USD, cifra del ejercicio 2023 del informe anual (PDF, p. 87; "
-               "registro 3 de `valor own-cash`, juicio J)")
+               "leída por el analista, juicio J)")
 
 
 def labels(text: str) -> list[str]:
@@ -74,10 +74,11 @@ def own_block(*, exceeds=False, engine=True):
                 "fcf_simple_yield_conservative_own_cash_last5": at("0.082", [2022, 2023])}}
 
 
-# sha256 of the tables of a company without client funds, as printed before own cash led
+# sha256 of the tables of a company without client funds, as printed before own cash led (the two summaries
+# written again when their marks moved from the cells to the closing line)
 NO_FUNDS_SHA256 = {
-    "summary": "659da258837cd689eea23acf83dfc64294cecdba35ed78962e82b1f7dae433a2",
-    "summary_market": "0be8ba1a2cf500cda6e4fed64158903c33412485404add4d3b86a2ef9c8b9eee",
+    "summary": "db6a41992bb428a3c963768a4980a36426dd392d8f78cce8363427af85ebc161",
+    "summary_market": "63c12981f3f6b9bf1a80256832bbb21d8858d3e727871e4f8e28eb4dcdf1b293",
     "market": "302174a0079621f5d7bde41b1ceeed463c4638b862d634e492556365b403f6c2",
     "solidity": "2c7c3303152db7a5e126bdc5f42c5187fbf4ed2922d892aef57ba888ea913182"}
 
@@ -134,10 +135,10 @@ def test_a_company_with_client_funds_and_no_own_cash_keeps_today_s_note_and_adds
     text = market_table(with_funds(market_world()))
     assert "\n- Deuda neta y VE: los fondos de clientes restringidos quedan fuera de la caja" in text
     assert f"\n- {OWN_CASH_HINT}" in text
-    assert OWN_CASH_HINT == ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, "
-                             "la orden `valor own-cash` la registra: con la del último ejercicio, la primera "
-                             "página usa solo la caja propia, y las tablas enseñan las dos bases («toda la "
-                             "caja» y «solo caja propia»)")
+    assert OWN_CASH_HINT == ("No se ha anotado la caja propia, la que no es de los clientes. Si el informe "
+                             "anual la separa, con la del último ejercicio la primera página usaría solo "
+                             "esa, y las tablas enseñarían las dos bases («toda la caja» y «solo caja "
+                             "propia»)")
     assert OWN_CASH_HINT not in market_table(market_world())  # no client funds: nothing to add
 
 
@@ -327,8 +328,8 @@ def test_the_ficha_adds_the_own_cash_and_its_source_to_the_row_of_the_cash_the_e
     identity, text = ficha(monkeypatch, {"2025": {**ENTRY, "amount": "500000"}})
     assert identity["own_cash"] == {"year": 2025, "id": 3, "amount": "500000", "pdf_page": 87}
     row = next(r for r in text.splitlines() if r.startswith("| Restado del VE como caja"))
-    assert row.endswith(". Caja propia registrada: 0,5 M EUR (informe anual, PDF p. 87; registro 3 de "
-                        "`valor own-cash`, juicio J) |")
+    assert row.endswith(". Caja propia registrada: 0,5 M EUR (informe anual, PDF p. 87; leída por el "
+                        "analista, juicio J) |")
     _, without = ficha(monkeypatch, None)
     assert "Caja propia registrada" not in without
     other_year = ficha(monkeypatch, {"2024": {**ENTRY, "amount": "500000"}})[1]

@@ -179,11 +179,14 @@ div.wide .tbl ul {{ line-height: 1.2; margin-top: 3pt; }}
 div.flow {{ margin: 4pt 0 11pt; }}
 td.partnotes {{ border-bottom: 0.9pt solid {RULE}; background: {WASH}; }}
 td.partnotes ul.notes {{ margin: 0; }}
-.q {{ break-inside: avoid; border-left: 2pt solid {RULE}; padding: 0 0 0 8pt; margin: 0 0 9pt; }}
+.q {{ break-inside: avoid; border-left: 2pt solid {RULE}; padding: 0 0 0 8pt; margin: 0 0 9pt;
+  overflow-wrap: anywhere; }}
 .q .qh {{ font-size: 7pt; color: {MUTED}; margin-bottom: 1.5pt; }}
 .q .qh b {{ color: {WARM}; font-size: 9pt; margin-right: 4pt; }}
 .q p {{ font-size: 8.5pt; line-height: 1.45; margin: 0 0 2pt; }}
+.q p.ask {{ font-size: 8pt; color: {MUTED}; }}
 .q ul.notes {{ margin-top: 2pt; }}
+.q.moved {{ border-left-color: {WARM}; background: {WASH}; padding-top: 3pt; padding-bottom: 2pt; }}
 .theses p {{ font-size: 8.5pt; background: {WASH}; padding: 5pt 7pt; margin: 0 0 5pt; break-inside: avoid; }}
 .tiles {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5pt; margin: 2pt 0 5pt; }}
 .t-summary_figures ul.notes {{ columns: 2; column-gap: 12pt; }}
@@ -197,7 +200,7 @@ td.partnotes ul.notes {{ margin: 0; }}
 .t-restatements table {{ font-size: 7.3pt; line-height: 1.25; }}
 .t-unknowns td:nth-child(4), .t-sources td:nth-child(4) {{ overflow-wrap: anywhere; }}
 .t-unknowns td:nth-child(4) {{ font-size: 6pt; color: {MUTED}; }}
-.t-unknowns th:nth-child(1) {{ width: 28%; }} .t-unknowns th:nth-child(3) {{ width: 11%; }}
+.t-unknowns th:nth-child(1) {{ width: 34%; }} .t-unknowns th:nth-child(3) {{ width: 12%; }}
 .t-unknowns th:nth-child(4) {{ width: 17%; }}
 .t-sources th:nth-child(1) {{ width: 26.5%; }} .t-sources th:nth-child(2) {{ width: 6%; }}
 .t-sources th:nth-child(3) {{ width: 11%; }} .t-sources th:nth-child(4) {{ width: 20.5%; }}

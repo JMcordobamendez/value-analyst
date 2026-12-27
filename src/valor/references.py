@@ -16,10 +16,11 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from valor.metrics.real_estate import ITEMS
+from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS
 from valor.printed import catalogue
 from valor.report import (
     BALANCE_ROWS,
+    DISCOUNT_ROWS,
     KINDS,
     LATEST_MARKET_ROWS,
     LATEST_ROWS,
@@ -160,6 +161,11 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
         market_rows += own_cash_rows(own)
     for key, label, kind in PROPERTY_MARKET_ROWS if analysis.get("real_estate") else ():
         market_rows.append((key, label, kind, "", analysis["real_estate"]["market"][key]))
+    discount = (analysis.get("real_estate") or {}).get("discount")
+    for key, label, kind in DISCOUNT_ROWS if discount else ():
+        if key in DISCOUNT_FIGURES:  # the other rows are quoted as the price and the recorded figures
+            market_rows.append((key, label, kind, "per_share" if kind == "plain" else "",
+                                discount["cells"][key]))
     for key, label, kind, unit, cell in market_rows:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)

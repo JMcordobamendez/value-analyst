@@ -121,6 +121,7 @@ Rules of the questions:
 - before you write them, read the filings in `sources/` for what the note does not tell, and make at least
   one an `omision`, if you find something that matters;
 - your thesis and your questions are written in Spanish: they are printed in the note as you write them;
+  write for the reader: no command and no internal word (nothing of the engine or of the run file, no number of a record);
 - each anchored to one sentence, figure or table cell, copied exactly from the note;
 - the four types:
   - `dato`: a figure or a comparison of the note. Where does it come from, and is it what the sentence
@@ -151,7 +152,8 @@ issued minus the treasury shares at that date, as the cited page prints them? Fo
 PDF this company's annual report, and does the cited page print this amount as cash of the company itself,
 apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
 revenue and the profit by segment of the latest report show that the company is what
-`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question. A figure a
+`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question, in Spanish words
+(«propietaria de inmuebles», «promotora»). A figure a
 later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
 report that restated it and what that report says.
 
@@ -169,4 +171,4 @@ close: does the passage say which debt and until when, and was it inside the thr
 in parts: is each part in the unit of its own table? For a development result: does it hold sales of land or
 of whole premises that nobody recorded? Whether the report prints another value elsewhere can only be
 answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
-that you could not check it; do not guess.
+that you could not check it, without naming the folder; do not guess.

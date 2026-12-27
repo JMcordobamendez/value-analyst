@@ -53,7 +53,8 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     bases = list(dict.fromkeys(table_base(n) for n in first["order"]))  # `unknowns` may come in parts
     assert [n for n in bases if n not in ("restatements", "sources", "identity")] == [
         n for n in TABLE_ORDER
-        if n not in ("compare", "restatements", "overrides", "metrics_real_estate", "printed_measures")]
+        if n not in ("compare", "restatements", "overrides", "metrics_real_estate", "printed_measures",
+                     "price_discount")]
     assert bases[1] == "identity"  # the Ficha's table (Plan 5): after the summary and the overrides
     assert first["order"][-1] == "sources"  # the filing it stored, which a note may cite
     assert first["company"] == "Acme Corp"
@@ -84,7 +85,7 @@ def test_the_peers_add_the_comparison_and_say_who_is_not_covered(capsys, env):
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "NOPE")
     bases = list(dict.fromkeys(table_base(n) for n in out["order"]))
     assert bases[-4:] == ["compare", "fcf_bridge", "unknowns", "sources"]
-    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in out["tables"]["compare"]
+    assert "- No cubierta: NOPE (no se ha descargado todavía)" in out["tables"]["compare"]
     assert "| Ventas |" in out["tables"]["compare"]
 
 
@@ -240,11 +241,11 @@ def test_the_identity_table_lists_the_figures_check_3_did_not_look_at_with_their
         {"line_item": "ebit", "fiscal_year": 2016, "why": "other_layout"},
         {"line_item": "ebit", "fiscal_year": 2017, "why": "other_layout"},
         {"line_item": "revenue", "fiscal_year": 2019, "why": "esef_year"}])
-    row = row_of(text, "Cifras que la comprobación 3 no miró")
+    row = row_of(text, "Cifras que la comparación con ESEF no miró")
     assert "no comparada: Intereses de arrendamientos 2018" in row
     assert "otro diseño: EBIT (resultado de explotación) 2016-2017" in row
     assert "año del informe ESEF: Ingresos 2019" in row
-    assert "Cifras que la comprobación 3 no miró" not in ficha()  # nothing to say, no row
+    assert "Cifras que la comparación con ESEF no miró" not in ficha()  # nothing to say, no row
 
 
 def test_the_identity_table_says_derived_pdf_lines_take_the_weakest_status_of_their_inputs():
@@ -259,8 +260,8 @@ def test_the_identity_table_says_derived_pdf_lines_take_the_weakest_status_of_th
 
 def test_the_identity_table_says_the_last_pre_esef_year_had_check_2_and_3_as_one_comparison():
     text = ficha(check2_is_check3=[2018])
-    assert ("en 2018, último año anterior a ESEF, las comprobaciones 2 y 3 son una sola comparación: "
-            "el comparativo del primer informe ESEF") in text
+    assert ("en 2018, último año anterior a ESEF, la comprobación con el informe siguiente y la comprobación "
+            "con ESEF son una sola comparación: el comparativo del primer informe ESEF") in text
     assert "una sola comparación" not in ficha()
 
 
@@ -285,7 +286,8 @@ def test_the_identity_table_lists_carve_out_years_short_periods_and_what_was_lef
     assert "2015: 7 meses" in short and "no se anualiza" in text
     left = row_of(text, "Años de PDF dejados fuera")
     assert "2014: cifras en otra moneda (GBP, no EUR); nunca se convierten" in left
-    assert "Intereses de arrendamientos" in row_of(text, "Huecos note_only rellenados desde el PDF")
+    filled = row_of(text, "Huecos de cifras que ESEF solo da en las notas, rellenados desde el PDF")
+    assert "Intereses de arrendamientos" in filled
     quiet = ficha()
     for name in ("Años con carve-out", "Periodos cortos fuera de la serie", "Años de PDF dejados fuera"):
         assert f"| {name} |" not in quiet
@@ -304,10 +306,10 @@ def test_the_pdf_source_has_its_name_and_its_documents_their_kind():
 def test_a_pdf_check_failed_gap_and_a_label_not_mapped_gap_have_their_own_text():
     from valor.report import GAP_TEXT, _explained, unknowns_tables
 
-    for check in ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-                  "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check"):
-        text = _explained(f"pdf_check_failed:{check}", GAP_TEXT)
-        assert text and check in text and text != _explained("pdf_check_failed:other", GAP_TEXT), check
+    checks = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
+              "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
+    texts = [_explained(f"pdf_check_failed:{check}", GAP_TEXT) for check in (*checks, "other")]
+    assert all(texts) and len(set(texts)) == len(texts), "each check says its own"
     assert _explained("pdf_check_failed:something_new", GAP_TEXT)  # a check we do not know still has a text
     assert "etiqueta" in _explained("label_not_mapped", GAP_TEXT)
     accounts = {"lines": [{"label": "Ingresos", "values": {
@@ -315,8 +317,9 @@ def test_a_pdf_check_failed_gap_and_a_label_not_mapped_gap_have_their_own_text()
         "2018": {"value": None, "reason": "label_not_mapped", "mark": "—"}}}]}
     analysis = {"series": {}, "averages": {}, "stability": {}}
     text = unknowns_tables(analysis, accounts)["unknowns"]
-    assert "sin valor" not in text and "pdf_check_failed" in text and "label_not_mapped" in text
-    assert "comparative" in text
+    assert "sin valor" not in text and "pdf_check_failed" not in text and "label_not_mapped" not in text
+    assert "una etiqueta del informe PDF" in text
+    assert "no coincide con el comparativo de otro informe" in text
 
 
 def test_the_net_change_row_is_after_fx_in_every_year_of_the_accounts_table():
@@ -348,7 +351,8 @@ def test_the_net_change_row_is_after_fx_in_every_year_of_the_accounts_table():
 def test_the_ficha_says_the_statement_rule_as_it_is_with_its_crossings():
     text = ficha()
     assert "solo da una línea del estado que su tabla presenta" in text
-    assert "depreciación y amortización" in text and "(CROSSINGS)" in text and "(NOTE_LINES)" in text
+    assert "depreciación y amortización" in text and "de un estado a otro" in text
+    assert "las que una nota imprime" in text
     assert "el total de depreciación y amortización de una nota solo vale si casa" in text
     assert "STATEMENT_LINES" not in text
 

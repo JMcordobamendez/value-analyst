@@ -17,7 +17,7 @@ def test_an_old_run_without_share_counts_reads_an_empty_list():
 
 def test_the_share_count_is_a_mandatory_kind_dealt_first_to_the_third_auditor():
     assert MANDATORY_KINDS["share_count"] == "share_counts"
-    assert SHOWN_KIND["share_count"] == "recuento de acciones"
+    assert SHOWN_KIND["share_count"] == "número de acciones"
     assert [turn_of(kind, 1) for kind in ("override", "basis_reading", "share_count")] == [0, 1, 2]
     assert REMOVE_COMMAND == {"override": "valor override remove",
                               "basis_reading": "valor basis-reading remove",
