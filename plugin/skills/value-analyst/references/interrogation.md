@@ -66,12 +66,14 @@ readings of `judgements.basis_readings`, the share counts of `judgements.share_c
 of `judgements.own_cash`. Its turn is fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
 to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B; own cash 1 goes to B, 2 to C, 3 to A.
 Removing one judgement never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
-`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. The
+`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. Each copy also holds, for every
+stored text of a PDF, `pages/<id>.txt` with the page written before each one, to cite `p. N`. The
 page a share count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in
 `judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
 "share-count-<id>"`, and the quotation must be in that text (two pages, when the treasury shares are on another). The page an own cash cites is in each copy
 as `sources/own-cash-<id>.txt` (its `text_path` in `judgements.own_cash`), and an answer quotes it with
-`"source": "own-cash-<id>"` in the same way. Each entry of `judgements.share_counts` says whose count it is, by the id of its
+`"source": "own-cash-<id>"` in the same way. A `"locator": "p. N"`, the page of the PDF, holds the quotation of any of these page sources
+(`share-count-<id>`, `own-cash-<id>`, `printed-measure-<id>`) to that page; it may be left empty. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
@@ -160,11 +162,13 @@ The total debt, the leases and the overrides recorded for a consolidated subsidi
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",
-"brief_sha256"}` (the last two come from the judge, in step 4).
+"brief_sha256"}` (the last two come from the judge, in step 4; a round on a group of printed measures also has `falls`, as the
+judge returned it).
 The outcome is one of four, never prose alone:
 
 - `sostenida`: backed by evidence the engine can check: `{"kind": "valor", "ref": "<id>", "year": "<FY>"}`
-  (a figure of the run), `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
+  (a figure of the run; a printed measure of the company is `printed.<id>`, with a recorded year),
+  `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
   (a quotation the engine finds in the stored text), or `{"kind": "command", "argv": ["valor", "<read-only
   command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
   command whose JSON answer you saved beside the record);
@@ -260,7 +264,9 @@ For each answer that is not `no_lo_se`, build its brief with the engine, never b
 `briefs/<id>-<n>.md` in the judge's copy and `evidence/judge-<id>-<n>.md` beside the record, from the record
 and the saved command outputs it names (their text is in the brief, because the judge cannot read the
 working folder), and prints `{"brief", "sha256"}`. It refuses a round that already has its verdict
-(`judge_brief_ruled`) and a copy that is not a judge's. Then dispatch a **fresh** `value-judge` agent
+(`judge_brief_ruled`) and a copy that is not a judge's.
+A judge's copy is the one `audit-copy` makes without `--store`:
+`judge-brief` refuses any other (`judge_brief_not_judge_copy`), and it has no read-only commands. Then dispatch a **fresh** `value-judge` agent
 with only two paths: the judge's copy and the brief inside it. The judge reads the brief from the file: no
 prompt is written by hand. Nothing else: never the auditor's contrary thesis, never the path of the working
 folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`, and `falls` when it returns it) for the

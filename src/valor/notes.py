@@ -11,19 +11,21 @@ A note is Markdown written in Spanish. The engine's figures never appear in it a
   named by its base (``accounts_bs``) and becomes all its parts, in order.
 
 Rendering again is harmless: an anchor already there is refreshed from the run, a table already
-pasted is left as it is (``check-note`` compares it byte for byte).
+pasted is left as it is (``check-note`` compares it byte for byte), but for the table of sources,
+which changes as sources are stored (``_sources_again``).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from valor.references import RefError, resolve
 from valor.report import table_base
 from valor.tablesyntax import NAME as TABLE_NAME
-from valor.tablesyntax import TABLE_OPEN
+from valor.tablesyntax import TABLE_OPEN, table_blocks
 
 ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
 REFERENCE = re.compile(r"(?<!\{)\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}(?!\})")
@@ -122,6 +124,8 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
     out = _pass(TABLE_PLACEHOLDER, out, table)
     if issues:
         raise RenderError(sorted(issues, key=lambda i: i.line))
+    out, again = _sources_again(out, run)
+    inserted.extend(again)
     return Rendered(out, done["references"], done["refreshed"], inserted)
 
 
@@ -133,6 +137,21 @@ _MALFORMED = ("a reference is {{valor:<id>:<FY>}}, {{valor:<id>}} or {{valor-tab
               "all in lower case and with both braces at each end")
 _MALFORMED_ANCHOR = ("an anchor is <!--valor:<id>@<FY>-->text<!--/valor--> on a single line: "
                      "one of its two ends is missing or damaged")
+
+
+def _sources_again(text: str, run: dict[str, Any]) -> tuple[str, list[str]]:
+    """The table of sources already pasted, written again if the run's is another: a source stored after
+    the note was rendered changes it. Its parts go together; with text between them the note is left as it
+    is, and check-note says where it differs."""
+    pasted = [(start, end) for start, end, name in table_blocks(text) if table_base(name) == "sources"]
+    names = [n for n in run["order"] if n in run["tables"] and table_base(n) == "sources"]
+    if not pasted or not names or any(text[a[1]:b[0]].strip() for a, b in pairwise(pasted)):
+        return text, []
+    start, end = pasted[0][0], pasted[-1][1]
+    block = "\n\n".join(run["tables"][n] for n in names)
+    if text[start:end] == block:
+        return text, []
+    return text[:start] + block + text[end:], names
 
 
 def _tables_once(text: str, issues: list[RenderIssue]) -> None:

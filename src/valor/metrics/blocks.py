@@ -235,8 +235,7 @@ def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
     lacking = next((q for q in g.spec.qualifiers if q not in given), None)
     if lacking is not None:
         return f"{UNQUALIFIED}:{lacking}"
-    if (docmarks.PARENT_ONLY in entry.get("marks", ()) and given.get("perimeter") == "group"
-            and entry.get("group_page") is None):
+    if docmarks.PARENT_ONLY in entry.get("marks", ()) and entry.get("group_page") is None:
         return PARENT_UNPROVEN  # recorded before the document was said to hold the parent's accounts
     return against_tag(g, entry)
 

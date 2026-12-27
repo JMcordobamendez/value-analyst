@@ -422,3 +422,47 @@ def test_the_guide_says_how_to_quote_the_page_of_a_share_count():
     guide = " ".join((Path(__file__).parent.parent / "plugin/skills/value-analyst/references/"
                       "interrogation.md").read_text(encoding="utf-8").split())
     assert '"kind": "cita"` with `"source": "share-count-<id>"`' in guide
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_the_page_of_a_count_is_quoted_with_its_number(aapl_world, tmp_path, copied):
+    run, text = _count_run(aapl_world.run, tmp_path, copied=copied)
+    quote = " ".join(text.split()[:10])
+    assert codes(one(backed(evidence=[cita(quote, "share-count-1", "p. 2")])), run, tmp_path) == []
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, "share-count-1", "p. 1")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "citation_quote_elsewhere" in problem.message
+    assert "it is on p. 2" in problem.message
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_each_page_of_a_printed_measure_is_quoted_with_its_number(aapl_world, tmp_path, copied):
+    from pdf_support import Page, make_pdf
+
+    from valor.interrogation import page_source_text
+    from valor.runfile import sha256_file
+
+    pages = [Page(title=title, years=None, rows=((row, None, None),)) for title, row in (
+        ("Alternative measures of the group", "The net debt takes off all the cash of the group"),
+        ("Cover of the annual report", "Nothing of this page is ever cited by the measure"),
+        ("Financial debt of the year", "The gross debt of the group is carried at cost"))]
+    pdf = make_pdf(tmp_path / "annual.pdf", pages)
+    entry = {"id": 1, "printed": [{"page": 3}], "definition_page": 1, "pdf_path": str(pdf),
+             "pdf_sha256": sha256_file(pdf)}
+    if copied:
+        page = tmp_path / "printed-measure-1.txt"
+        page.write_text(page_source_text(pdf, entry), encoding="utf-8")
+        entry = {k: v for k, v in entry.items() if k != "pdf_path"} | {
+            "text_path": str(page), "text_sha256": sha256_file(page)}
+    run = run_with(aapl_world.run)
+    run["judgements"]["printed_measures"] = [entry]
+
+    def said(quote, locator):
+        item = cita(quote, "printed-measure-1", locator)
+        return [p.message for p in check_answers(one(backed(evidence=[item])), run, tmp_path)]
+
+    assert said("The gross debt of the group is carried at cost", "p. 3") == []
+    assert said("The net debt takes off all the cash of the group", "p. 1") == []
+    assert said("The gross debt of the group is carried at cost", "") == []
+    assert "citation_quote_elsewhere" in said("The gross debt of the group is carried at cost", "p. 1")[0]
+    assert "citation_quote_not_found" in said("Nothing of this page is ever cited by the measure", "p. 2")[0]
+    assert "citation_page_missing" in said("The gross debt of the group is carried at cost", "p. 9")[0]

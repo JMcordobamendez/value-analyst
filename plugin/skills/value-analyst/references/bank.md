@@ -44,8 +44,9 @@ write that it is a bank this version analyses until `valor metrics` answers with
   `record_of_parent_document`.
 - When the company's site refuses the PDF (403 or 429), do not try another way.
 - If the register of the CNMV gives the tagged page of the report, print it:
-  `valor register-print <address> --close 2025-12-31 --name "<razón social>" --tax-id <NIF>` (`--lei` also names the
-  company, and `--file` takes a page already saved). Add `--accounts parent` for a parent's report. One PDF page is one
+  `valor register-print <address> --close 2025-12-31 --lei <LEI> --name "<razón social>" --tax-id <NIF>`. Give `--lei`
+  always: the filing carries it, and the first pages of a report may be images with no name (`--file` takes a page
+  already saved). Add `--accounts parent` for a parent's report. One PDF page is one
   block of the page: cite the block number as the page. A whole report takes many minutes. `register_wrong_company` or
   `register_wrong_close` means it is not the report you asked for: check the address.
 - The Pillar 3 report is a second PDF, the bank's report of capital and risk. It fills what the annual report does not
@@ -62,6 +63,10 @@ write that it is a bank this version analyses until `valor metrics` answers with
 Every record carries `--url`, the address the PDF came from, and `--published`, the date of the report, and so does
 `valor share-count`. Without them the text of the PDF is not kept, and `valor check-note` later refuses the note's
 quotation of it (`citation_text_missing`).
+
+`valor printed-measure` takes a quotation of three words, but citing it in the note asks five: when the line is shorter,
+give a second `--quote`, a sentence of prose of five words or more. A row that is only figures is not a quotation:
+quote the whole row above it too, with its words.
 
 One record is one figure of one fiscal year, read on one page. Type the figure without marks of thousands, and say the
 scale. A percentage is typed in per cent (1.94, never 0.0194). What is not printed is not estimated: it goes in «Lo que
@@ -124,10 +129,10 @@ could close.
    `bonds_book`, `bonds_fair_value`, `shares_outstanding`, `hybrid_capital`, `hybrid_coupon`, `dividends_paid`; then
    `share_repurchases`, `bond_hedges`, `nsfr`, `insured_deposits`.
 
-`customer_loans` also takes the closing before the two years, from the older report: the cost of risk of the earlier
-year needs a mean of two balances. `hybrid_capital` takes the same three closings. `hybrid_coupon` and
-`shares_outstanding` also take the year before the two: Graham's PER is a mean of three years of earnings per share,
-and without it the criterion is «Desconocido».
+`customer_loans`, `hybrid_capital` and `shares_outstanding` also take the closing before the two years. It is read
+from the report of the year before. The cost of risk of the earlier year needs a mean of two balances. Graham's PER is a
+mean of three years of earnings per share. So `hybrid_coupon` takes the same three closings as `hybrid_capital`. With two,
+Graham's PER and price to tangible book are always «Desconocido». The third year also counts as «sin cifra» in dividends.
 
 `hybrid_coupon` is the coupon charged to equity in the year, of every issue, also when the principal is a liability. Its
 `valor printed-measure` takes `--effect raises`; with none, `--absent`. `hybrid_capital` is `--absent` when every
@@ -151,7 +156,8 @@ Two figures can have the other sign:
 With a place unquantified, the sum of levies is a floor. `{{valor:printed.regulatory_charges:2025}}` writes «al menos»
 itself: do not type it before the reference.
 
-The price to tangible book and the PER also need the count of shares of `valor share-count` (`references/esef.md`).
+The price to tangible book and the PER also need the count of shares of `valor share-count` (`references/esef.md`):
+`shares_outstanding` does not do this.
 Take the latest the bank prints, no older than six months before the price: with an older one there is no figure.
 
 ## Where each figure is

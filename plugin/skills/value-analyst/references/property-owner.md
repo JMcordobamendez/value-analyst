@@ -12,6 +12,11 @@ is left for the shareholder after keeping the rent, and whether each share has m
   alone is wrong: the deferred tax and the minorities' share that go with it come off too. With a term missing there is no figure:
   say which one is not known.
 
+**When the revenue is the rents.** An owner that tags `ifrs-full:RentalIncome` and no revenue has the rents as its
+«Ingresos»/«Ventas», with a note beside each figure: call them rents in your prose, and expect no gross margin and no growth
+across a change of tag. Where any report of the year tags other sales too (goods, services, works, hotels,
+royalties, «other revenue»), however small, the revenue is a gap: read the total in the report.
+
 ## Measures to record
 
 | | |

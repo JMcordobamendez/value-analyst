@@ -118,3 +118,95 @@ def test_the_address_of_a_printed_page_is_that_of_what_is_recorded_from_it(store
     docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, "https://register.example/other")
     add(store, pdf, folder=tmp_path / "docs")
     assert [d.detail["url"] for d in store.documents(LEI)] == ["https://register.example/doc?e=1"]
+
+
+# ---- the review of task 7 ----------
+
+# a general company records no figure of a bank: its total debt, read on the same line
+GENERAL = dict(kind="general", qualifiers={}, measure="total_debt")
+
+
+def mark_parent(store, pdf):
+    digest = printed.sha256_file(pdf)
+    docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    return digest
+
+
+def refused(store, pdf, **changes):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        add(store, pdf, **changes)
+    assert printed.printed_measures_for(store, LEI) == []
+    return caught.value.code
+
+
+def test_every_kind_asks_for_the_groups_passage_in_a_parents_document(store, pdf):
+    mark_parent(store, pdf)
+    assert refused(store, pdf, **GENERAL) == "printed_measure_no_group_passage"
+    assert add(store, pdf, group_quote=GROUP, group_page=1, **GENERAL).group_page == 1
+
+
+def test_a_general_companys_figure_recorded_before_the_mark_is_not_used(store, pdf):
+    created = add(store, pdf, **GENERAL)
+    digest = mark_parent(store, pdf)
+    assert [r["id"] for r in docmarks.unproven(store, digest)] == [created.id]
+    entry = printed.printed_measures_for(store, LEI)[0].as_entry()
+    g = Grid(facts(), printed={2025: {"total_debt": entry}})
+    got = blocks.recorded(g, "total_debt", 2025, "not_recorded")
+    assert (got.value, got.reason) == (None, "record_of_parent_document"), got
+
+
+def test_only_the_records_of_the_document_marked_are_unproven(store, pdf, tmp_path):
+    other = make_pdf(tmp_path / "other.pdf", [Page(title="Other", years=None, note="Invented.",
+                                                   rows=PAGES[0].rows)])
+    one = add(store, pdf)
+    add(store, other, measure="net_interest_income")
+    digest = mark_parent(store, pdf)
+    assert [r["id"] for r in docmarks.unproven(store, digest)] == [one.id]
+    assert [r["id"] for r in docmarks.records_of(store, digest)] == [one.id]
+
+
+@pytest.mark.parametrize("passage", [QUOTE, "Gross income of the year",
+                                     "The accounts of the year were drawn up by the board and audited"],
+                         ids=["the-figure", "part-of-the-figure", "says-nothing-of-a-group"])
+def test_a_passage_that_does_not_say_it_is_the_groups_is_refused(store, pdf, passage):
+    mark_parent(store, pdf)
+    assert refused(store, pdf, group_quote=passage, group_page=1) == "printed_measure_no_group_passage"
+
+
+@pytest.mark.parametrize("word", ["Grupo", "grupos", "Group", "consolidadas", "dependientes",
+                                  "subsidiaries"])
+def test_the_words_that_say_group(word):
+    assert printed.GROUP_SAID.search(f"Las cifras son de las {word} sociedades")
+
+
+@pytest.mark.parametrize("half", [{"group_quote": GROUP}, {"group_page": 1}], ids=["no-page", "no-quote"])
+def test_the_groups_passage_and_its_page_go_together(store, pdf, half):
+    assert refused(store, pdf, **half) == "usage"
+
+
+def test_the_address_the_user_gives_beats_that_of_the_printed_page(store, pdf, tmp_path):
+    docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.REGISTER_PAGE,
+                      "https://register.example/doc?e=1")
+    add(store, pdf, folder=tmp_path / "docs", url="https://register.example/mine")
+    assert [d.detail["url"] for d in store.documents(LEI)] == ["https://register.example/mine"]
+
+
+def test_a_mark_removed_is_kept_with_its_date(store, pdf):
+    digest = mark_parent(store, pdf)
+    assert docmarks.remove_mark(store, digest, docmarks.PARENT_ONLY) is not None
+    assert docmarks.marks_of(store, digest) == ()
+    assert docmarks.remove_mark(store, digest, docmarks.PARENT_ONLY) is None
+    docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    assert docmarks.marks_of(store, digest) == ("parent_only",)
+    rows = store.conn.execute("SELECT removed_at FROM document_mark WHERE pdf_sha256 = ? ORDER BY rowid",
+                              (digest,)).fetchall()
+    assert [r[0] is None for r in rows] == [False, True]
+
+
+def test_the_figures_own_quotation_is_no_passage_even_if_it_names_the_group(store, tmp_path):
+    line = "Gross income of the group 2,237,092"
+    rows = (("Gross income of the group", "2,237,092", None), *PAGES[0].rows[1:])
+    own = make_pdf(tmp_path / "group.pdf", [Page(title="Accounts", years=None, note="Invented.", rows=rows)])
+    mark_parent(store, own)
+    assert refused(store, own, quotes=[line], group_quote=line,
+                   group_page=1) == "printed_measure_no_group_passage"

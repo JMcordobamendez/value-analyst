@@ -1025,8 +1025,11 @@ BOX = '<div style="background:{};width:{};height:14pt;{}"></div>'
     f'<img src="{PNG}" style="width:50pt;height:14pt;display:block"/>',
     BOX.format("linear-gradient(#fff,#fff)", "3pt", "margin-left:8pt"),
     '<div style="margin-top:6pt;width:50pt;border-top:2pt solid white"></div>',
+    '<div style="margin-top:7pt;width:50pt;border-top:0.8pt solid white"></div>',
+    '<div style="margin-top:5pt;width:50pt;border-top:4pt solid #111"></div>',
 ], ids=["other-figure", "first-digit", "box-with-a-line", "line-in-a-box", "black-box", "half-opaque",
-        "picture", "gradient-strip", "white-rule-across"])
+        "picture", "gradient-strip", "white-rule-across",
+        "thin-white-rule", "wide-dark-rule"])
 def test_a_figure_covered_by_what_is_painted_later_refuses(tmp_path, covering):
     code, message = refused(tmp_path, over("111.111", covering))
     assert code == "register_not_printed" and "block 1" in message, message
@@ -1142,7 +1145,7 @@ def test_a_rule_for_print_is_applied_and_one_for_the_screen_ignored(tmp_path):
         assert "1.234" in doc[0].get_text()
     assert refused(tmp_path, page('<p class="a">1.234</p>', "@media print { .a { display: none } }"))[0] \
         == "register_hidden"
-    for_screen = xhtml(ONE.format(GOOD)).replace(b"<style>", b'<style media="screen">p{display:none}'
+    for_screen = xhtml(ONE.format(GOOD)).replace(b"<style>", b'<style media="screen">div{display:none}'
                                                  b"</style><style>")
     assert asked(tmp_path, for_screen).pages == 1
 
@@ -1211,3 +1214,48 @@ def test_the_line_of_context_is_short_and_holds_the_words(tmp_path):
     (_, line), (_, split) = register.find_blocks(ADDRESS, str(path), ["total activo"], offline=True).found
     assert "total activo 1.234" in line and len(line) <= register.CONTEXT
     assert split == "Total activo"  # the words are on two lines
+
+
+def test_one_dark_dot_does_not_make_a_text_visible(tmp_path):
+    dot = '<div style="position:absolute;left:9pt;top:7pt;width:0.6pt;height:0.6pt;background:#000"></div>'
+    text = '<div style="position:absolute;left:0;top:0;color:#fefefe;font-size:12pt">111.111.111</div>'
+    raw = page(f'<div style="position:absolute;left:100pt;top:300pt">{dot}{text}</div>')
+    code, message = refused(tmp_path, raw)
+    assert code == "register_not_printed" and "hardly" in message, message
+
+
+def test_asking_only_for_a_block_that_is_not_read_refuses(tmp_path):
+    assert refused(tmp_path, FIVE, only=[4])[0] == "register_hidden"
+
+
+@pytest.mark.parametrize("stroke", ['stroke="#fff" stroke-width="1"', 'stroke="#000" stroke-width="2"'],
+                         ids=["white-line", "wide-dark-line"])
+def test_a_line_of_a_drawing_across_a_figure_covers_it(tmp_path, stroke):
+    markup = (f'<svg {SVG_NS} width="50pt" height="14pt"><line x1="0" y1="9" x2="66" y2="9" fill="none" '
+              f"{stroke}/></svg>")
+    line = "data:image/svg+xml;base64," + base64.b64encode(markup.encode()).decode()
+    code, message = refused(tmp_path, over("111.111", f'<img src="{line}" style="width:50pt;height:14pt;'
+                                                      'display:block"/>'))
+    assert code == "register_not_printed" and "covered" in message, message
+
+
+@pytest.mark.parametrize("line", [
+    "El perímetro consolidado a 31 de diciembre de 2025",
+    "Cuentas anuales consolidadas no formuladas a 31 de diciembre de 2025",
+    "Estados financieros consolidados, véase la nota al 31 de diciembre de 2025",
+], ids=["starts-with-no-statement", "not-drawn-up", "see-elsewhere"])
+def test_a_dated_line_that_is_no_title_says_no_perimeter(tmp_path, line):
+    assert asked(tmp_path, xhtml(ONE.format(GOOD), ONE.format(f"<div>{line}</div>"))).perimeter is None
+
+
+def test_a_refusal_with_no_lei_says_to_try_with_it(tmp_path):
+    """The first blocks of a real report are images: no name on the cover, the tagged LEI says who files."""
+    raw = said("Informe", "31 de diciembre de 2025", hidden=context(LEI, "2025-12-31"))
+    code, message = refused(tmp_path, raw, lei=None)
+    assert code == "register_wrong_company" and "try again with --lei" in message, message
+    assert asked(tmp_path, raw, lei=LEI).pages == 1
+
+
+def test_a_refusal_with_the_lei_does_not_say_to_try_with_it(tmp_path):
+    code, message = refused(tmp_path, said("Otro Banco, S.A.", "31 de diciembre de 2025"), lei=LEI)
+    assert code == "register_wrong_company" and "--lei" not in message, message

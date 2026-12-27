@@ -733,3 +733,21 @@ def test_a_copy_with_its_store_carries_no_path_of_a_printed_measure(aapl_world, 
     for path in out.rglob("*"):
         if path.is_file():
             assert b"private-analyst-folder" not in path.read_bytes(), path
+
+
+def test_a_stored_text_with_pages_has_a_copy_that_numbers_them(aapl_world, tmp_path, capsys):
+    """The stored text of a PDF marks its pages with form feeds, which a reader does not see: the copy
+    writes each such text once more with the page written before each one, and leaves the source as it is."""
+    stored = tmp_path / "report.txt"
+    stored.write_bytes(b"First page of the report\fSecond page of the report\n")
+    paged = {"id": "report-2025", "kind": "pdf_report", "url": "https://example.com/annual.pdf",
+             "text_path": str(stored), "text_sha256": sha256_file(stored)}
+    note, run, ident = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", documents=[paged])
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys)
+    assert code == 0 and "pages/report-2025.txt" in made["files"], made
+    assert (out / "pages" / "report-2025.txt").read_text(encoding="utf-8") == (
+        "[PDF p. 1]\nFirst page of the report\n[PDF p. 2]\nSecond page of the report\n")
+    assert not (out / "pages" / f"{ident}.txt").exists()  # a web page has no pages
+    assert (out / "sources" / "report-2025.txt").read_bytes() == stored.read_bytes()
+    assert made["sources"] == 3
