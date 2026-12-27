@@ -166,13 +166,14 @@ _FIRST_YEAR_COUNTED = 2021
 def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> frozenset[str]:
     """What of a company its changes of standard need: whether at some closing its insurance liabilities,
     tagged (``insurance_tags``) or recorded, are over ``INSURER_INSIDE_SHARE`` of its total assets.
-    Liabilities with no total assets to set them against count as over. The closings are those of the years
+    A tag with no total assets of its own day is set against those stored of the fiscal year the day falls
+    in; liabilities with no total assets at all count as over. The closings are those of the years
     begun from 2021: the last one before the comparative year of IFRS 17 and those after."""
     facts = list(facts)
     assets = {str(f.fiscal_year): f.value for f in facts
               if f.line_item == "total_assets" and f.value is not None}
     closes = {str(f.fiscal_year): f.period_end for f in facts}
-    found = [(tag["liabilities"], tag.get("assets"))
+    found = [(tag["liabilities"], tag.get("assets") or _assets_of_the_year_of(facts, end))
              for end, tag in ((detail or {}).get("insurance_tags") or {}).items()
              if began(end) >= _FIRST_YEAR_COUNTED]
     for year, entries in ((detail or {}).get("printed_measures") or {}).items():
@@ -185,6 +186,14 @@ def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> froze
         if held > 0 and (total is None or held > Decimal(total) * INSURER_INSIDE_SHARE):
             return frozenset([INSIDE])
     return frozenset()
+
+
+def _assets_of_the_year_of(facts: Iterable[Fact], day: str) -> Any:
+    """The total assets stored of the fiscal year ``day`` falls in; ``None`` when that year is not stored."""
+    on = date.fromisoformat(day)
+    closes = sorted((date.fromisoformat(f.period_end), f.value) for f in facts
+                    if f.line_item == "total_assets" and f.value is not None and f.period_end)
+    return next((value for close, value in closes if 0 <= (close - on).days < 365), None)
 
 
 def cut_by_kind(kind: str) -> bool:

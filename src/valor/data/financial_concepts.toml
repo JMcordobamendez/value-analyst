@@ -27,13 +27,20 @@ at_least = [1, 2]
 [insurer]
 concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
             "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued",
-            "InsuranceContractsThatAreLiabilities", "InsuranceServiceExpensesFromInsuranceContractsIssued"]
+            "InsuranceServiceExpensesFromInsuranceContractsIssued"]
+
+# An insurer by share: it may tag only this name, which an industrial group with a captive insurer tags too.
+# The limit is a judgement: the insurers read for the design owe 25 to 88 % of their total liabilities.
+[[insurer.share]]  # what the insurance contracts owe: at least one tenth
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]
 
 # A small activity beside the rest. A judgement, with its reason: a person has named the kind of the company
 # and said why, and an activity under 5 % of the total assets cannot move the figures of the whole much.
 # It lets through, only for that person's answer, a company named an insurer whose filing carries a tag of
 # a bank that is no customers' deposit, and a company named general whose filing carries a tag of an
-# insurer. Not from the shares above: those name a bank and would let far too much through (Coface, which
-# is no bank, has 6 % in deposits). Each tag is measured on its own.
+# insurer. The names of the shares above are measured too, so that none that is large passes as small. The
+# share of a bank's line is not the limit here: it would let far too much through (Coface, which is no bank,
+# has 6 % in deposits). Each tag is measured on its own.
 [small_activity]
 under = [1, 20]

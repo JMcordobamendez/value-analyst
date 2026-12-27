@@ -294,6 +294,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: '
         'no se usa ninguna'
     ),
+    'gross_over_rents': (
+        'la cifra de ventas son los ingresos por alquiler: un beneficio bruto o un margen bruto sobre ellos '
+        'no dicen nada'
+    ),
+    'rents_beside_revenue': (
+        'compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta'
+    ),
     'insufficient_history': (
         'historia insuficiente: no hay años bastantes para calcularla'
     ),

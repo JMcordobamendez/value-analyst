@@ -20,7 +20,7 @@ from typing import Any
 from valor import reasons
 from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
-from valor.chart import load_chart
+from valor.chart import RENTS_NOTE, load_chart
 from valor.debtsigns import TAGGED_DEBT
 from valor.insurer import FIRST_COMPARABLE_YEAR
 from valor.keyfigures import (  # noqa: F401  (re-exported)
@@ -67,7 +67,7 @@ from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es
+from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es, typed_value
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -425,8 +425,10 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
-    for code in DEBT_NOTES:  # a debt that may not be the whole one, or was netted: said under the figure
-        if code in cell.get("notes", ()):
+    # a stored line of the accounts carries its note in its detail, a computed figure in its notes
+    said = (*cell.get("notes", ()), (cell.get("detail") or {}).get("candidate_note"))
+    for code in (*DEBT_NOTES, RENTS_NOTE):  # a debt not the whole one, a revenue of rents
+        if code in said:
             text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
         text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
@@ -636,7 +638,7 @@ PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "sh
 
 def _typed(figure: str) -> str:
     """A figure as it was typed, with the separators of Spanish."""
-    value = Decimal(figure)
+    value = typed_value(figure)
     return spanish(value, max(0, -value.as_tuple().exponent))
 
 
