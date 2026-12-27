@@ -390,3 +390,62 @@ def test_as_of_is_between_the_first_year_of_the_report_and_today(record, as_of, 
 @pytest.mark.parametrize("dash", OTHER_DASHES)
 def test_a_minus_of_another_width_is_taken_out_of_a_quotation_as_the_hyphen_is(dash):
     assert printed.MINUS.sub("(", f"ajuste {dash}120") == "ajuste (120"
+
+
+# ---- a sign the page prints wins: one is typed only where the page prints none ------------------------
+
+
+def noticed(tmp_path, monkeypatch, form, signed=True):
+    """500 recorded as one --value from a line that prints it as ``form``: the value and the notice."""
+    report_: dict[str, str] = {}
+    made = on_page(tmp_path, monkeypatch, f"Cobertura bruta {form} millones fin",
+                   measure(signed_parts=signed, negative=True), value="500", scale="millions", page=1,
+                   report=report_)
+    return made.value, report_.get("minus")
+
+
+@pytest.mark.parametrize("signed", [True, False])
+@pytest.mark.parametrize("form", ["- 500", "500-", "-EUR 500", "-\u20ac 500", "(500 MEUR)", "(500 mEUR)"])
+def test_one_value_next_to_what_may_be_a_minus_is_noticed(tmp_path, monkeypatch, form, signed):
+    if form == "(500 MEUR)" or form == "(500 mEUR)":
+        line = f"Cobertura bruta {form} fin"
+        report_: dict[str, str] = {}
+        made = on_page(tmp_path, monkeypatch, line, measure(signed_parts=signed, negative=True),
+                       value="500", scale="millions", page=1, report=report_)
+        value, said = made.value, report_.get("minus")
+    else:
+        value, said = noticed(tmp_path, monkeypatch, form, signed)
+    assert value == Decimal(500_000_000) and "next to 500" in said
+
+
+@pytest.mark.parametrize("signed", [True, False])
+def test_a_figure_with_nothing_near_it_is_not_noticed(tmp_path, monkeypatch, signed):
+    assert noticed(tmp_path, monkeypatch, "de 500", signed) == (Decimal(500_000_000), None)
+
+
+@pytest.mark.parametrize("signed", [True, False])
+@pytest.mark.parametrize("form", ["+500", "+ 500", "+EUR 500", "(+500)"])
+def test_a_loss_is_not_said_of_a_figure_printed_with_a_plus(tmp_path, monkeypatch, form, signed):
+    with pytest.raises(printed.PrintedMeasureError, match="a plus") as refused:
+        on_page(tmp_path, monkeypatch, f"Cobertura bruta {form} millones fin",
+                measure(signed_parts=signed, negative=True), value="500", scale="millions", page=1,
+                negative=True)
+    assert refused.value.code == "printed_measure_negative"
+
+
+def test_a_loss_is_not_said_of_parts_printed_with_a_plus(tmp_path, monkeypatch):
+    with pytest.raises(printed.PrintedMeasureError, match="a plus"):
+        on_page(tmp_path, monkeypatch, "Cobertura bruta +700 millones y ajuste +120 fin",
+                measure(negative=True), parts=["700@1:millions", "120@1:millions"], negative=True)
+
+
+def test_the_plus_of_a_sum_is_no_sign(tmp_path, monkeypatch):
+    made = on_page(tmp_path, monkeypatch, "Cobertura bruta de 30 + 500 millones fin",
+                   measure(negative=True), value="500", scale="millions", page=1, negative=True)
+    assert made.value == Decimal(-500_000_000)
+
+
+@pytest.mark.parametrize("form", ["(-12)", "+12"])
+def test_a_typed_sign_does_not_go_against_a_minus_in_brackets_nor_a_plus(signed_record, form):
+    with pytest.raises(printed.PrintedMeasureError, match="the other way"):
+        signed_record(form, "+" if form == "(-12)" else "-")
