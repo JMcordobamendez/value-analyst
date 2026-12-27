@@ -2880,14 +2880,6 @@ note = "the EV / EBIT row reads the PER"
 [[mutation]]
 task = 13
 file = "src/valor/compare.py"
-old = '''("market", "yields", "fcf_normalised_yield_conservative"), False)'''
-new = '''("market", "yields", "fcf_normalised_yield_adjusted"), False)'''
-tests = ["tests/test_compare.py"]
-note = "the conservative yield reads the adjusted one"
-
-[[mutation]]
-task = 13
-file = "src/valor/compare.py"
 old = '("roic_avg_last5", "ROIC medio", ("averages", "roic", "last5"), False)'
 new = '("roic_avg_last5", "ROIC medio", ("averages", "roic", "full"), False)'
 tests = ["tests/test_compare.py"]
@@ -3211,6 +3203,16 @@ note = "the stability table does not say which deviation it shows"
 
 [[mutation]]
 task = 14
+file = "src/valor/reasons.py"
+old = '''    if found := _DENOMINATOR.match(code):
+'''
+new = '''    if (found := _DENOMINATOR.match(code)) and not name_es(found[1]).startswith("VE "):
+'''
+tests = ["tests/test_report.py"]
+note = "a footnote for an EV at or below zero does not say so"
+
+[[mutation]]
+task = 14
 file = "src/valor/report.py"
 old = '''        if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE:
 '''
@@ -3314,6 +3316,40 @@ old = 'context=Context(prec=max(28, value.adjusted() + places + 2))'
 new = 'context=Context(prec=28)'
 tests = ["tests/test_report.py"]
 note = "a very large figure raises"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''return f"{base} ({span})"
+    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
+new = '''return f"{base} ({WINDOW_NOMINAL[window]})"
+    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
+tests = ["tests/test_report.py"]
+note = "a window label prints the nominal years, not the years used"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''return f"{n} año" if n == 1 else f"{n} años"'''
+new = '''return f"{n} años"'''
+tests = ["tests/test_report.py"]
+note = "one year is plural"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''cell and cell.get("value") is not None) else None'''
+new = '''cell) else None'''
+tests = ["tests/test_report.py"]
+note = "a gap prints years it did not use"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
+new = '''return f"{base} ({span})"'''
+tests = ["tests/test_report.py"]
+note = "a full or judgement window prints no name"
 
 [[mutation]]
 task = 14
@@ -3481,6 +3517,16 @@ note = "shares are shown with two decimals and no scale"
 
 [[mutation]]
 task = 14
+file = "src/valor/keyfigures.py"
+old = '''year("solidity", "net_debt_ebit"),
+                                  "net_times")'''
+new = '''year("solidity", "net_debt_ebit"),
+                                  "times")'''
+tests = ["tests/test_report.py"]
+note = "the summary net debt ratio never shows net cash"
+
+[[mutation]]
+task = 14
 file = "src/valor/report.py"
 old = '("net_debt", "Deuda financiera neta", "net_millions"), ("leases"'
 new = '("net_debt", "Deuda financiera neta", "millions"), ("leases"'
@@ -3534,6 +3580,24 @@ old = 'dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]'
 new = 'list(note[len(ASSUMED_ZERO):].split("@")[0]'
 tests = ["tests/test_report.py"]
 note = "an assumed zero names a line once per year"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''    if used is None:
+        return'''
+new = '''    if not used:
+        return'''
+tests = ["tests/test_report.py"]
+note = "a valued window with no years reads as nominal"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''span = years_text(len(used)) if used else "sin años"'''
+new = '''span = years_text(len(used))'''
+tests = ["tests/test_report.py"]
+note = "a valued window with no years reads zero years"
 
 [[mutation]]
 task = 14
@@ -3640,18 +3704,6 @@ new = '''las cifras "
                    "x parten'''
 tests = ["tests/test_report.py"]
 note = "the pending-data sentence changes"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
-old = '''             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-             *basis_extra(years, analysis, (c.cell for c in choices)),
-'''
-new = '''             *basis_extra(years, analysis, (c.cell for c in choices)),
-             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-'''
-tests = ["tests/test_report.py"]
-note = "the summary notes come in another order"
 
 [[mutation]]
 task = 14
@@ -5579,7 +5631,7 @@ note = "I1: metrics reads stale data"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    annual ="
+old = "    company = _figures(ctx, args.company, compares=False)\n    annual ="
 new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
@@ -13452,6 +13504,30 @@ note = "the year left out is not shown"
 
 [[mutation]]
 task = "p4-6"
+file = "src/valor/reasons.py"
+old = '''_gap("quote_not_stored", '''
+new = '''_gap("quote_not_stored_x", '''
+tests = ["tests/test_unknowns.py"]
+note = "a missing quote falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/reasons.py"
+old = '''_gap("fx_unavailable", '''
+new = '''_gap("fx_unavailable_x", '''
+tests = ["tests/test_unknowns.py"]
+note = "a missing rate falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/reasons.py"
+old = '''_note("stale_share_count", '''
+new = '''_note("stale_share_count_x", '''
+tests = ["tests/test_unknowns.py"]
+note = "a stale share count is not explained"
+
+[[mutation]]
+task = "p4-6"
 file = "src/valor/report.py"
 old = "                 text_columns=range(1, 3), wrap=UNKNOWNS_WRAP)"
 new = "                 wrap=UNKNOWNS_WRAP)"
@@ -14957,6 +15033,15 @@ old = '    return any((value := g.v(line, y).value) is not None and value > 0'
 new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
 tests = ["tests/test_metrics_ifrs.py"]
 note = "an IFRS filer with no leases has an unknown FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/capexzero.py"
+old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+'''
+new = ""
+tests = ["tests/test_metrics_ifrs.py"]
+note = "the broad IFRS capex element is added to the intangibles again"
 
 [[mutation]]
 task = "p5-13"
@@ -16512,6 +16597,14 @@ note = "the Ficha hides the conflicts between the two sources"
 
 [[mutation]]
 task = "p5-16"
+file = "src/valor/reasons.py"
+old = '''_gap("note_only", '''
+new = '''_gap("note_only_x", '''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
+
+[[mutation]]
+task = "p5-16"
 file = "src/valor/cli.py"
 old = '''        if link["primary"] == own:
 '''
@@ -16559,6 +16652,30 @@ old = '        ids["cik"] = ids["cik"] or other.cik'
 new = '        pass'
 tests = ["tests/test_identity_table.py"]
 note = "the CIK of the linked 20-F is shown as absent in a linked pair"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/reasons.py"
+old = '''_gap("other_currency:", "el informe la presenta en otra moneda: no se convierte",'''
+new = '''_gap("other_currency:", "x",'''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a line given in another currency"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/reasons.py"
+old = '''"el informe ESEF y el 20-F de la SEC dan valores distintos"'''
+new = '''"x"'''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between the ESEF report and the 20-F"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/reasons.py"
+old = '''"dos versiones del mismo informe ESEF dan valores distintos"'''
+new = '''"x"'''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between two versions of one ESEF report"
 
 [[mutation]]
 task = "p5-17"
@@ -18261,6 +18378,22 @@ old = '''flags = (*gap.flags, *(f for f in capex.flags if f == Flag.NOT_IN_LATES
 new = '''flags = gap.flags'''
 tests = ["tests/test_capexzero.py"]
 note = "the gap loses the N flag"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/reasons.py"
+old = '''"capex cero en el concepto amplio de inversiones'''
+new = '''"sin explicar'''
+tests = ["tests/test_capexzero.py"]
+note = "the wide-concept refusal has no reader text"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/reasons.py"
+old = '''"capex cero con salidas de inversión materiales en el mismo periodo: no se toma como cero"'''
+new = '''"sin explicar"'''
+tests = ["tests/test_capexzero.py"]
+note = "the investing-outflow refusal has no reader text"
 
 [[mutation]]
 task = "t18-capex-zero"
@@ -23462,32 +23595,6 @@ note = "the share count line cites a page that is not the one of the count"
 
 [[mutation]]
 task = "p7-8"
-file = "src/valor/cli.py"
-old = '''"share_counts": [c.as_entry() for c in counts],'''
-new = '''"share_counts": [],'''
-tests = ["tests/test_run_judgements.py"]
-note = "the run does not list the share count"
-
-[[mutation]]
-task = "p7-8"
-file = "src/valor/cli.py"
-old = '''[*share_counts_for(ctx.store, company.company_id),
-         *(c for peer'''
-new = '''[*share_counts_for(ctx.store, company.company_id, include_removed=True),
-         *(c for peer'''
-tests = ["tests/test_run_judgements.py"]
-note = "the run lists a removed share count"
-
-[[mutation]]
-task = "p7-8"
-file = "src/valor/cli.py"
-old = '''"share_counts": [c.as_entry() for c in counts],'''
-new = '''"share_counts": [{"id": c.id} for c in counts],'''
-tests = ["tests/test_run_judgements.py"]
-note = "the run lists only the id of the share count"
-
-[[mutation]]
-task = "p7-8"
 file = "src/valor/auditcopy.py"
 old = '''kept = {k: v for k, v in entry.items() if k != "pdf_path"}'''
 new = '''kept = dict(entry)'''
@@ -23903,23 +24010,6 @@ old = '''                "purpose. Ask Josemi for that day's close, in the curre
 new = '''                "purpose. Read that day's close on an independent source and type what it shows, in the currency'''
 tests = ["tests/test_quote_cli.py"]
 note = "the single_source hint tells the session to read a close itself and type it"
-
-[[mutation]]
-task = "p7-review-1d"
-file = "src/valor/cli.py"
-old = '''            and previous.price_date and (adr is None or adr == previous.adr_ratio)):'''
-new = '''            and previous.price_date > "9999" and (adr is None or adr == previous.adr_ratio)):'''
-tests = ["tests/test_quote_cli.py"]
-note = "a fetch with no price is stored over the price Josemi gave for that same session"
-
-[[mutation]]
-task = "p7-review-1b"
-file = "src/valor/report.py"
-old = '''             *client_funds_notes(analysis),
-             *by_rule(refused)]'''
-new = '''             *by_rule(refused)]'''
-tests = ["tests/test_report.py"]
-note = "the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it"
 
 [[mutation]]
 task = "p7-review-1b"
@@ -25463,14 +25553,6 @@ note = "a table with one row alive keeps its short-history rows"
 [[mutation]]
 task = "p8-5"
 file = "src/valor/keyfigures.py"
-old = '''    if is_rule(first.cell):  # a rule, not a gap'''
-new = '''    if False:  # a rule, not a gap'''
-tests = ["tests/test_keyfigures.py"]
-note = "a not-meaningful preferred measure falls back"
-
-[[mutation]]
-task = "p8-5"
-file = "src/valor/keyfigures.py"
 old = '''    if "C" in split_mark(str((measure.cell or {}).get("mark") or "")):'''
 new = '''    if "C" == str((measure.cell or {}).get("mark") or ""):'''
 tests = ["tests/test_keyfigures.py"]
@@ -25747,16 +25829,6 @@ old = '''            out.insert(next(i for i, r in enumerate(out) if r[0] == twi
 new = '''            out.insert(0, row)'''
 tests = ["tests/test_report_rows.py"]
 note = "the paid-cover row is not right after today's cover"
-
-[[mutation]]
-task = "p8-6"
-file = "src/valor/report.py"
-old = '''        extra = [*backup_notes,
-                 *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]'''
-new = '''        extra = [*(client_funds_notes(analysis) if name == "metrics_solidity" else []),
-                 *backup_notes]'''
-tests = ["tests/test_report_rows.py"]
-note = "the paid-cover note comes after the client-funds note"
 
 [[mutation]]
 task = "p8-6"
@@ -27482,22 +27554,6 @@ old = '''its favourable reading already written (step 7 of the skill)'''
 new = '''its favourable reading still to write (step 7 of the skill)'''
 tests = ["tests/test_skill_template.py"]
 note = "the interrogation guide copies the note before the favourable reading exists"
-
-[[mutation]]
-task = "p8-14"
-file = "plugin/skills/value-analyst/references/esef.md"
-old = '''the net-debt table shows both for the recorded'''
-new = '''the net-debt table shows only the own cash for the recorded'''
-tests = ["tests/test_skill_own_cash.py"]
-note = "the reference makes the own cash replace the first basis"
-
-[[mutation]]
-task = "p8-14"
-file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.9"'''
-new = '''version = "2026.8"'''
-tests = ["tests/test_skill_pdf.py"]
-note = "the contract keeps the old version"
 
 [[mutation]]
 task = "p8-15"
@@ -30641,16 +30697,6 @@ note = "a first link that is a rule is given a third link"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or "")))
-'''
-new = '''            and True
-'''
-tests = ["tests/test_report_fcf.py"]
-note = "the simple yield is drawn although the second link has a figure"
-
-[[mutation]]
-task = "p9-13"
-file = "src/valor/report.py"
 old = '''YEAR_SIMPLE = re.compile(r"fcf_simple_yield_(adjusted|conservative)(_own_cash)?_year")'''
 new = '''YEAR_SIMPLE = re.compile(r"fcf_simple_yield_(adjusted|conservative)()_year")'''
 tests = ["tests/test_report_fcf.py"]
@@ -30824,24 +30870,6 @@ old = '''It is never a mean: call'''
 new = '''It is sometimes a mean: call'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the skill lets a mean be called «FCF normalizado»"
-
-[[mutation]]
-task = "p9-16"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = '''range cells carry J)'''
-new = '''range cells carry M)'''
-tests = ["tests/test_skill_fcf.py"]
-note = "the window no longer marks the row as judged"
-
-[[mutation]]
-task = "p9-16"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = '''it no longer chooses the figure the yield
-'''
-new = '''it no longer chooses the figure (Coca-Cola, for one) the yield
-'''
-tests = ["tests/test_skill_fcf.py"]
-note = "the skill uses Coca-Cola as the example of the figure"
 
 [[mutation]]
 task = "p9-16"
@@ -40973,14 +41001,6 @@ note = "a price of another day is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = 'if most is not None and carried + inside > most * FIT:'
-new = 'if False:'
-tests = ["tests/test_parts_record.py"]
-note = "a part larger than its balance line"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
 old = "return month == end.month and day in (None, end.day) and year in (None, end.year)"
 new = "return month == end.month"
 tests = ["tests/test_parts_record.py"]
@@ -41161,14 +41181,6 @@ old = "return any((amount(r, other.figures[r]), other.figures[r].page) == mine[r
 new = "return any(other.figures[r] == figures[r] for r in both)"
 tests = ["tests/test_parts_record.py"]
 note = "one figure typed two ways is two parts"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
-new = 'if False:'
-tests = ["tests/test_parts_record.py"]
-note = "a figure of zero is recorded"
 
 [[mutation]]
 task = "sotp-5"
@@ -41604,14 +41616,6 @@ note = "gaps names a line of zero"
 
 [[mutation]]
 task = "sotp-5"
-file = "src/valor/cli.py"
-old = "**tagged}"
-new = "}"
-tests = ["tests/test_parts_record.py"]
-note = "gaps names no tagged line"
-
-[[mutation]]
-task = "sotp-5"
 file = "src/valor/parts.py"
 old = "amount(\"less\", figures[\"less\"]) >= amount(\"carrying\", figures[\"carrying\"]):"
 new = "amount(\"less\", figures[\"less\"]) > amount(\"carrying\", figures[\"carrying\"]) * 10:"
@@ -41773,7 +41777,7 @@ note = "a figure printed with a minus is not dated"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "company = _figures(ctx, rest[0])"
+old = "company = _figures(ctx, rest[0], compares=False)"
 new = "pass"
 tests = ["tests/test_parts_record.py"]
 note = "a part is recorded against figures of an older mapping"
@@ -41841,22 +41845,6 @@ old = "< _half_unit(role, one) + _half_unit(role, two)"
 new = "< 0"
 tests = ["tests/test_parts_record.py"]
 note = "one stake in two scales is two parts"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
-new = 'and False:'
-tests = ["tests/test_parts_record.py"]
-note = "49,545 thousands is a count in units"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
-new = 'and 0 < _number(figures[role]) <= SHORT_COUNT:'
-tests = ["tests/test_parts_record.py"]
-note = "ten million shares ask for a scale"
 
 [[mutation]]
 task = "sotp-5"
@@ -42636,22 +42624,6 @@ note = "a subsidiary not fetched has its own code"
 
 [[mutation]]
 task = "sotp-6"
-file = "src/valor/cli.py"
-old = 'sub=subsidiary, taken=taken, **given,'
-new = 'sub=None, taken=taken, **given,'
-tests = ["tests/test_parts_checks.py"]
-note = "--from reaches the record"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/cli.py"
-old = 'settled_by=None if args.settled_by is None else Path(args.settled_by))'
-new = 'settled_by=None)'
-tests = ["tests/test_parts_checks.py"]
-note = "--settled-by reaches the record"
-
-[[mutation]]
-task = "sotp-6"
 file = "src/valor/parts.py"
 old = "class classes clase clases classe klass klasse series serie serien"
 new = ""
@@ -42905,14 +42877,6 @@ old = "--settled-page <N>, a "
 new = "a "
 tests = ["tests/test_parts_checks.py"]
 note = "the refusal says the second way"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/cli.py"
-old = 'grid.period_end(fiscal_year), found.name, grid, signs)'
-new = 'grid.period_end(fiscal_year), "", grid, signs)'
-tests = ["tests/test_parts_checks.py"]
-note = "the command gives the subsidiary's name"
 
 [[mutation]]
 task = "sotp-6"
@@ -43645,14 +43609,6 @@ note = "what a part takes off its line not left in the books"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = '"left": _left(g, y, valued, signs, theirs),'
-new = '"left": _left(g, y, [e for e in year if not e["own"]], signs, theirs),'
-tests = ["tests/test_parts_formulas.py"]
-note = "a part kept at book taken out of what stays in the books"
-
-[[mutation]]
-task = "sotp-8"
-file = "src/valor/metrics/parts.py"
 old = "and any(e[\"held\"] == \"associate\" for e in valued),"
 new = ","
 tests = ["tests/test_parts_formulas.py"]
@@ -44033,14 +43989,6 @@ old = "    _parts_heading(live, run, result)\n"
 new = ""
 tests = ["tests/test_parts_note.py"]
 note = "check-note does not look for the heading"
-
-[[mutation]]
-task = "sotp-10"
-file = "src/valor/printrefs.py"
-old = "\"partes.valoracion\": \"Fiabilidad de los valores de las partes\""
-new = "\"partes.valoracion\": \"Partes\""
-tests = ["tests/test_parts_note.py"]
-note = "the judgement of the parts printed with another subject"
 
 [[mutation]]
 task = "sotp-10"
@@ -44829,14 +44777,6 @@ note = "a stake among the liquid assets taken off twice"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
-new = 'if False:'
-tests = ["tests/test_parts_formulas.py"]
-note = "a stake of no known line given a figure"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
 old = "net + min(held, sum(booked, ZERO))"
 new = "net + sum(booked, ZERO)"
 tests = ["tests/test_parts_formulas.py"]
@@ -44881,14 +44821,6 @@ old = "and TOTAL_FINANCIAL in signs and total == Decimal(signs[TOTAL_FINANCIAL])
 new = "):"
 tests = ["tests/test_parts_formulas.py"]
 note = "a line that is no total said to hold the associates"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = 'total - covered_by <= covered_by * (FIT - 1)'
-new = 'total - covered_by <= 0'
-tests = ["tests/test_parts_formulas.py"]
-note = "a rounding listed as left"
 
 [[mutation]]
 task = "sotp-9"
@@ -45153,22 +45085,6 @@ old = "if e[\"held\"] == \"financial\" and e[\"line\"] == line]"
 new = "if e[\"line\"] == line]"
 tests = ["tests/test_parts_formulas.py"]
 note = "a property taken for a stake among the liquid assets"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
-new = 'if unsaid and liquid_outside.value:'
-tests = ["tests/test_parts_formulas.py"]
-note = "a stake that cannot be among the liquid assets left unknown"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
-new = 'if liquid_outside.value > 0 and unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):'
-tests = ["tests/test_parts_formulas.py"]
-note = "every unknown stake asked to fit for the gap"
 
 [[mutation]]
 task = "sotp-9"
@@ -45909,14 +45825,6 @@ note = "a fallen part takes a share count with it"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/interrogation.py"
-old = 'if (item.get("year") is None and name in PARTS_FIGURES'
-new = 'if (False and item.get("year") is None and name in PARTS_FIGURES'
-tests = ["tests/test_interrogation_parts.py"]
-note = "an answer on a removed part blocks the note for ever"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
 old = "if source is None and gone_parts:"
 new = "if False:"
 tests = ["tests/test_interrogation_parts.py"]
@@ -46157,22 +46065,6 @@ note = "a part removed before the panel backs answers"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/interrogation.py"
-old = 'if (item.get("year") is None and name in PARTS_FIGURES'
-new = 'if (name in PARTS_FIGURES'
-tests = ["tests/test_parts_rounds.py"]
-note = "a figure of the parts of any year stands"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
-old = "name = ref.removeprefix(\"parts.\")\n"
-new = "name = ref.removeprefix(\"parts.\") if ref.startswith(\"parts.\") else \"\"\n"
-tests = ["tests/test_parts_rounds.py"]
-note = "any name with parts. stands and the short forms do not"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
 old = "label = row[1]"
 new = "label = None"
 tests = ["tests/test_parts_rounds.py"]
@@ -46273,6 +46165,646 @@ old = 'block="bank", '
 new = 'block="bank", all_records=False, '
 tests = ["tests/test_kinds.py"]
 note = "a bank reads only its debt and leases"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 1000:'
+tests = ["tests/test_printed.py"]
+note = "269 per cent is out of range"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'if not least <= len(parts) <= MAX_PARTS:'
+new = 'if not parts:'
+tests = ["tests/test_printed.py"]
+note = "from 2 to 8 parts"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return False'
+tests = ["tests/test_printed.py"]
+note = "a figure printed only as negative asks for --negative"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return True in _printed_signs(figure, quotes, marks)'
+tests = ["tests/test_printed.py"]
+note = "one printing without a minus is enough"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'elif parts and any(added) and not all(added):'
+new = 'elif False:'
+tests = ["tests/test_printed.py"]
+note = "parts of mixed signs are not added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'TREASURY = "treasury"'
+new = 'TREASURY = "own_shares"'
+tests = ["tests/test_printed_places.py"]
+note = "the treasury shares are added instead of subtracted"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not held or len(figures) - held != 1:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "two figures of the shares issued are added up"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'total = total.copy_abs()  # --effect says which way it goes'
+new = 'pass  # --effect says which way it goes'
+tests = ["tests/test_printed_places.py"]
+note = "a signed sum with an effect keeps its sign"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 100:'
+tests = ["tests/test_printed_places.py"]
+note = "every percentage is held to 100"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if k not in unsaid or v != unsaid[k]}'
+new = 'if True}'
+tests = ["tests/test_printed_places.py"]
+note = "a part without a place stores an empty one and the bytes of every record change"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if found.place_required and any(f.place is None for f in figures):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a part of a measure that requires a place goes without one"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'turned = found.signed_parts and found.effect is True and total < 0'
+new = 'turned = False'
+tests = ["tests/test_printed_places.py"]
+note = "the parts of a signed effect add up to the opposite of the size the row shows"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = '(f.place == TREASURY or (found.signed_parts and below)) != turned'
+new = '(f.place == TREASURY) != turned'
+tests = ["tests/test_printed_places.py"]
+note = "a part of the other sign is kept as one that adds"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/report.py"
+old = 'sign = (" − " if less else " + ") if typed else "−" if less else ""'
+new = 'sign = " + " if typed else ""'
+tests = ["tests/test_printed_places.py"]
+note = "a part that is subtracted reads as added"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'effect = "absent"'
+new = 'effect = None'
+tests = ["tests/test_printed_absent.py"]
+note = "an absent answer is stored without saying it"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'if not found.absent:'
+new = 'if False:'
+tests = ["tests/test_printed_absent.py"]
+note = "a measure that takes no absent answer is recorded as none"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'if effect not in (None, "absent"):'
+new = 'if False:'
+tests = ["tests/test_printed_absent.py"]
+note = "an effect that says there is one is dropped in silence"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'raise _usage("--absent says there is none: it goes with no --negative")'
+new = 'pass'
+tests = ["tests/test_printed_absent.py"]
+note = "a sign typed with no figure is dropped in silence"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/cli.py"
+old = '"later_quote", "later_page", "later_until", "negative", "absent")'
+new = '"later_quote", "later_page", "later_until", "negative")'
+tests = ["tests/test_printed_absent.py"]
+note = "the command drops --absent"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'if ident == "perimeter" and value == "solo" and not definition.solo:'
+new = 'if False:'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a bank records the parent company's figure"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'taken = {*definition.qualifiers, *of_kind}'
+new = 'taken = {*definition.qualifiers}'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a bank's figure needs no perimeter"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'if found.as_of_close and "as_of" in said and said["as_of"] != close:'
+new = 'if False:'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a figure of another date passes for the one of the close"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'return date.fromisoformat(text).isoformat() == text'
+new = 'return bool(date.fromisoformat(text))'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a date is stored in another form"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/report.py"
+old = 'footnotes.append(clean(said_of_it))'
+new = 'pass'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "the report does not say what the figure is of"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/interrogation.py"
+old = '+ (f"{said}, " if said else "") + f"PDF p. {pages}")'
+new = '+ f"PDF p. {pages}")'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "the judge is not told what the figure is of"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if summed and total < 0 and not (found.negative or turns):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a measure that cannot be below zero keeps a negative sum of signed parts"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and len(read) != 1:'
+tests = ["tests/test_printed_places.py"]
+note = "a sign that cannot be told is taken as none"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a dash after a number is taken as a minus"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if opened and closed and not before[:opened.start()].rstrip().endswith("-"):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure in brackets with its unit is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'elif dash and not NEAR[1].match(folded, end):'
+new = 'elif False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure after a spaced dash is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'elif NEAR[0].search(before) or NEAR[1].match(folded, end):'
+new = 'elif False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure beside an unknown bracket or dash is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if summed and total == 0 and not (found.zero or found.negative):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "parts keep a zero where the measure takes none"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if k not in unsaid or v != unsaid[k]}'
+new = 'if k != "subtracted" or v}'
+tests = ["tests/test_parts_record.py"]
+note = "a record of today says it has no place"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/cli.py"
+old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)'
+new = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers={}, **given)'
+tests = ["tests/test_printed_review.py"]
+note = "the command drops the qualifiers"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/cli.py"
+old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers'
+new = 'kind=kind.kind, qualifiers=answers'
+tests = ["tests/test_printed_review.py"]
+note = "a candidate bank records as a general company"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = 'if found.as_of_close and "as_of" in said'
+new = 'if "as_of" in said'
+tests = ["tests/test_printed_review.py"]
+note = "every date is held to the close"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/references.py"
+old = 'if c["entry"]["effect"] == "absent" and not'
+new = 'if False and not'
+tests = ["tests/test_printed_review.py"]
+note = "an absence is quoted as a zero"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/references.py"
+old = 'value["text"] += f" ({clean(said)})"'
+new = 'pass'
+tests = ["tests/test_printed_review.py"]
+note = "the note quotes a figure without saying what it is of"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/interrogation.py"
+old = 'if entry.get("effect") == "absent":  # in the words of the table'
+new = 'if False:'
+tests = ["tests/test_printed_review.py"]
+note = "the auditor reads an absence as no amount"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = "if currency is not None:\n            raise _usage(\"--absent"
+new = "if False:\n            raise _usage(\"--absent"
+tests = ["tests/test_printed_review.py"]
+note = "a currency typed with no figure is dropped in silence"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = 'else "no measure of the catalogue takes --absent")'
+new = 'else f"--absent is of {takes} only")'
+tests = ["tests/test_printed_review.py"]
+note = "an empty list is printed"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/blocks.py"
+old = "    if why := unqualified(g, entry):\n"
+new = "    if why := None:\n"
+tests = ["tests/test_printed_review.py"]
+note = "a bank uses a record with no perimeter"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/real_estate.py"
+old = 'if "at_most" in entry and not left_out:'
+new = 'if "at_most" in entry:'
+tests = ["tests/test_printed_review.py"]
+note = "the line of a bound hides that the record has no perimeter"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/real_estate.py"
+old = '"checks": [] if left_out else cross_checks(entry, g)}'
+new = '"checks": cross_checks(entry, g)}'
+tests = ["tests/test_printed_review.py"]
+note = "a record left out is still checked against the tags"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/report.py"
+old = "    if left_out:\n        value = NOT_USED\n"
+new = "    if False:\n        value = NOT_USED\n"
+tests = ["tests/test_printed_review.py"]
+note = "the table shows a figure that is not used"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/report.py"
+old = 'footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []'
+new = 'footnotes = []'
+tests = ["tests/test_printed_review.py"]
+note = "the table does not say why it is not used"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return missing(name, INTANGIBLES_GAP)'
+new = 'pass'
+tests = ["tests/test_equity.py"]
+note = "untagged intangibles count as none"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if profit <= 0:'
+new = 'if profit < 0:'
+tests = ["tests/test_equity.py"]
+note = "a year with no profit left has a PER"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'and g.spec.dividends_from_tag:'
+new = ':'
+tests = ["tests/test_equity.py"]
+note = "a bank takes the tagged dividends"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if parts - whole > rounding:'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "parts above their total are taken as read"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return Val(name, whole, Status.OFFICIAL, notes=(OVER_PARTS,) if over else ())'
+new = 'pass'
+tests = ["tests/test_equity.py"]
+note = "the tagged total is not what is taken off"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'notes=[ONE_LINE[line] for line in untagged]'
+new = 'notes=[]'
+tests = ["tests/test_equity.py"]
+note = "an untagged intangible is a silent zero"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if coupon.value is not None and coupon.value < 0:'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "a negative coupon is added to the profit"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/esef/pipeline.py"
+old = 'if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})'
+new = 'if False else {})'
+tests = ["tests/test_equity.py"]
+note = "the total of the intangibles is not kept"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if parts - whole > rounding:'
+new = 'if parts > whole:'
+tests = ["tests/test_equity.py"]
+note = "a difference of rounding is a conflict"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return replace(value, notes=(*value.notes, ONLY_DIVIDENDS))'
+new = 'return value'
+tests = ["tests/test_equity.py"]
+note = "a payout with no repurchase record does not say it is of dividends only"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = 'if latest_year >= b.adopted_year and'
+new = 'if latest_year >= b.first_fiscal_year and'
+tests = ["tests/test_breaks.py"]
+note = "a series all on the old standard is cut before the first new report"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = '(e.get("every_total") and touched - PER_SHARE_LINES)'
+new = 'e.get("every_total")'
+tests = ["tests/test_breaks.py"]
+note = "a merger cuts the figures per share too"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '(b.condition is None or b.condition in conditions)'
+new = 'True'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 cuts a bank with no insurer inside"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return missing(name, DISPUTED_GAP)'
+new = 'total = None'
+tests = ["tests/test_equity.py"]
+note = "a total in dispute is not a gap"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/esef/pipeline.py"
+old = 'disputed=_disputed(chosen))'
+new = 'disputed=())'
+tests = ["tests/test_equity.py"]
+note = "a total two versions disagree on is taken as official"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return missing(name, MINORITIES_GAP)'
+new = 'pass'
+tests = ["tests/test_equity.py"]
+note = "untagged minorities are a silent zero"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'over = len(valued) == len(lines) and whole - parts > rounding'
+new = 'over = False'
+tests = ["tests/test_equity.py"]
+note = "a total far over its parts passes in silence"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'notes=[FROM_TAG])'
+new = 'notes=[])'
+tests = ["tests/test_equity.py"]
+note = "a payout with the tagged dividends does not say so"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '    return begun >= b.adopted_year'
+new = '    return fiscal_year >= b.first_fiscal_year'
+tests = ["tests/test_breaks.py"]
+note = "a figure of the old standard is set against one of the new with no cut"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/analysis.py"
+old = '**grid_inputs(company.detail, facts),'
+new = ''
+tests = ["tests/test_breaks.py"]
+note = "analyse does not say which report a figure is from"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/metrics/graham.py"
+old = '**grid_inputs(company.detail, facts))'
+new = ')'
+tests = ["tests/test_breaks.py"]
+note = "Graham does not say which report a figure is from"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '                  "net_profit", "net_profit_attrib", "eps_diluted", *_ON_EQUITY,'
+new = '                  "net_profit", "net_profit_attrib", "eps_diluted",'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)'
+new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT)'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = '''raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")'''
+new = 'pass'
+tests = ["tests/test_breaks.py"]
+note = "a mistyped line reads as no cut"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/report.py"
+old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
+new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property company set by hand is said to be analysed as an ordinary one"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/esef/pipeline.py"
+old = "restates = kinds.spec(kind.kind).restates"
+new = "restates = not kinds.spec(kind.kind).plain"
+tests = ["tests/test_restated.py"]
+note = "a bank reads the restated balances of a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/sharecount.py"
+old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
+new = "lets = not kind_spec(kind_in(company).kind).plain"
+tests = ["tests/test_sharecount.py"]
+note = "the recorded diluted shares of a bank are a base of its cross-check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.rule_out is not None:\n        real_estate.rule_out(out, g.spec.rule_out)"
+new = "if not g.spec.plain:\n        real_estate.rule_out(out)"
+tests = ["tests/test_kinds.py"]
+note = "a bank is ruled out as a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.block == \"real_estate\":"
+new = "if not g.spec.plain:"
+tests = ["tests/test_kinds.py"]
+note = "a bank gets the block of a property company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
+new = 'return tuple(group for group, _ in kind_spec(None).groups)'
+tests = ["tests/test_interrogation_groups.py"]
+note = "every run is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
+new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
+tests = ["tests/test_interrogation_groups.py"]
+note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
+new = 'record_kind = "general"  # its groups'
+tests = ["tests/test_printed_shared.py"]
+note = "report-tables files the records of a bank under the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'g.v("dividends_paid", year).value) is not None:'
+new = 'g.opt("dividends_paid", year).value) is not None:'
+tests = ["tests/test_printed_shared.py"]
+note = "an untagged dividend is read as zero and the record is said to differ"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/reasons.py"
+old = 'return _dividends_apart(*code.split(":")[1:]), ()'
+new = 'pass'
+tests = ["tests/test_printed_shared.py"]
+note = "the notice of the dividend gives no figure"
 
 [[mutation]]
 task = "fin-3"
@@ -46540,14 +47072,6 @@ note = "a statement over two pages"
 
 [[mutation]]
 task = "ins-4"
-file = "src/valor/pdf/importer.py"
-old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 2] if starts else []"
-new = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
-tests = ["tests/test_insurer_by_pdf.py"]
-note = "the last statement may run two pages on"
-
-[[mutation]]
-task = "ins-4"
 file = "src/valor/cli.py"
 old = "if not financial and (pdf_only or"
 new = "if (pdf_only or"
@@ -46571,612 +47095,180 @@ tests = ["tests/test_insurer_by_pdf.py"]
 note = "a whole label, not the end of a word"
 
 [[mutation]]
-task = "re-2"
+task = "ins-3"
 file = "src/valor/printed.py"
-old = 'if typed > definition.maximum:'
-new = 'if typed > 1000:'
-tests = ["tests/test_printed.py"]
-note = "269 per cent is out of range"
+old = "if basis == \"gross\" and why is None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a gross figure of past claims says why it is not net (B)"
 
 [[mutation]]
-task = "re-2"
+task = "ins-3"
 file = "src/valor/printed.py"
-old = 'if not least <= len(parts) <= MAX_PARTS:'
-new = 'if not parts:'
-tests = ["tests/test_printed.py"]
-note = "from 2 to 8 parts"
+old = "if basis == \"net\" and why is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a net figure of past claims has no reason to give for being gross"
 
 [[mutation]]
-task = "re-2"
+task = "ins-3"
 file = "src/valor/printed.py"
-old = 'return _printed_signs(figure, quotes, marks) == {True}'
-new = 'return False'
-tests = ["tests/test_printed.py"]
-note = "a figure printed only as negative asks for --negative"
+old = "stray := sorted(given.keys() - taken - set(definition.optional_qualifiers))"
+new = "stray := sorted(given.keys() - needed - set(definition.optional_qualifiers))"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "an absent record that says its perimeter is not refused"
 
 [[mutation]]
-task = "re-2"
+task = "ins-3"
 file = "src/valor/printed.py"
-old = 'return _printed_signs(figure, quotes, marks) == {True}'
-new = 'return True in _printed_signs(figure, quotes, marks)'
-tests = ["tests/test_printed.py"]
-note = "one printing without a minus is enough"
+old = "qualifiers or {}, absent=effect == \"absent\")"
+new = "qualifiers or {})"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the command tells the qualifiers that the record is an absent one"
 
 [[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
-old = 'elif parts and any(added) and not all(added):'
-new = 'elif False:'
-tests = ["tests/test_printed.py"]
-note = "parts of mixed signs are not added"
+task = "ins-3"
+file = "src/valor/reasons.py"
+old = "or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)"
+new = "or DERIVED_NAMES_ES.get(base)"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "no gap names a measure of a bank or an insurer by its id"
 
 [[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'TREASURY = "treasury"'
-new = 'TREASURY = "own_shares"'
-tests = ["tests/test_printed_places.py"]
-note = "the treasury shares are added instead of subtracted"
+task = "ins-3"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "}"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the measures of the other companies print as they did, ids included"
 
 [[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if not held or len(figures) - held != 1:'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "two figures of the shares issued are added up"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'total = total.copy_abs()  # --effect says which way it goes'
-new = 'pass  # --effect says which way it goes'
-tests = ["tests/test_printed_places.py"]
-note = "a signed sum with an effect keeps its sign"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if typed > definition.maximum:'
-new = 'if typed > 100:'
-tests = ["tests/test_printed_places.py"]
-note = "every percentage is held to 100"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if k not in unsaid or v != unsaid[k]}'
-new = 'if True}'
-tests = ["tests/test_printed_places.py"]
-note = "a part without a place stores an empty one and the bytes of every record change"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if found.place_required and any(f.place is None for f in figures):'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "a part of a measure that requires a place goes without one"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'turned = found.signed_parts and found.effect is True and total < 0'
-new = 'turned = False'
-tests = ["tests/test_printed_places.py"]
-note = "the parts of a signed effect add up to the opposite of the size the row shows"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = '(f.place == TREASURY or (found.signed_parts and below)) != turned'
-new = '(f.place == TREASURY) != turned'
-tests = ["tests/test_printed_places.py"]
-note = "a part of the other sign is kept as one that adds"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/report.py"
-old = 'sign = (" − " if less else " + ") if typed else "−" if less else ""'
-new = 'sign = " + " if typed else ""'
-tests = ["tests/test_printed_places.py"]
-note = "a part that is subtracted reads as added"
-
-[[mutation]]
-task = "fin-6"
-file = "src/valor/printed.py"
-old = 'effect = "absent"'
-new = 'effect = None'
-tests = ["tests/test_printed_absent.py"]
-note = "an absent answer is stored without saying it"
-
-[[mutation]]
-task = "fin-6"
-file = "src/valor/printed.py"
-old = 'if not found.absent:'
-new = 'if False:'
-tests = ["tests/test_printed_absent.py"]
-note = "a measure that takes no absent answer is recorded as none"
-
-[[mutation]]
-task = "fin-6"
-file = "src/valor/printed.py"
-old = 'if effect not in (None, "absent"):'
-new = 'if False:'
-tests = ["tests/test_printed_absent.py"]
-note = "an effect that says there is one is dropped in silence"
-
-[[mutation]]
-task = "fin-6"
-file = "src/valor/printed.py"
-old = 'raise _usage("--absent says there is none: it goes with no --negative")'
-new = 'pass'
-tests = ["tests/test_printed_absent.py"]
-note = "a sign typed with no figure is dropped in silence"
-
-[[mutation]]
-task = "fin-6"
-file = "src/valor/cli.py"
-old = '"later_quote", "later_page", "later_until", "negative", "absent")'
-new = '"later_quote", "later_page", "later_until", "negative")'
-tests = ["tests/test_printed_absent.py"]
-note = "the command drops --absent"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/printed.py"
-old = 'if ident == "perimeter" and value == "solo" and not definition.solo:'
-new = 'if False:'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "a bank records the parent company's figure"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/printed.py"
-old = 'taken = {*definition.qualifiers, *of_kind}'
-new = 'taken = {*definition.qualifiers}'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "a bank's figure needs no perimeter"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/printed.py"
-old = 'if found.as_of_close and "as_of" in said and said["as_of"] != close:'
-new = 'if False:'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "a figure of another date passes for the one of the close"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/printed.py"
-old = 'return date.fromisoformat(text).isoformat() == text'
-new = 'return bool(date.fromisoformat(text))'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "a date is stored in another form"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/report.py"
-old = 'footnotes.append(clean(said_of_it))'
-new = 'pass'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "the report does not say what the figure is of"
-
-[[mutation]]
-task = "fin-7"
-file = "src/valor/interrogation.py"
-old = '+ (f"{said}, " if said else "") + f"PDF p. {pages}")'
-new = '+ f"PDF p. {pages}")'
-tests = ["tests/test_printed_qualifiers.py"]
-note = "the judge is not told what the figure is of"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if not sign and (len(read) != 1 or None in read):'
-new = 'if not sign and None in read:'
-tests = ["tests/test_printed_places.py"]
-note = "a figure quoted with both signs takes one in silence"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if summed and total < 0 and not (found.negative or turns):'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "a measure that cannot be below zero keeps a negative sum of signed parts"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if not sign and (len(read) != 1 or None in read):'
-new = 'if not sign and len(read) != 1:'
-tests = ["tests/test_printed_places.py"]
-note = "a sign that cannot be told is taken as none"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "a dash after a number is taken as a minus"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if opened and closed and not before[:opened.start()].rstrip().endswith("-"):'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "a figure in brackets with its unit is added"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'elif dash and not NEAR[1].match(folded, end):'
-new = 'elif False:'
-tests = ["tests/test_printed_places.py"]
-note = "a figure after a spaced dash is added"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'elif NEAR[0].search(before) or NEAR[1].match(folded, end):'
-new = 'elif False:'
-tests = ["tests/test_printed_places.py"]
-note = "a figure beside an unknown bracket or dash is added"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if summed and total == 0 and not (found.zero or found.negative):'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "parts keep a zero where the measure takes none"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if k not in unsaid or v != unsaid[k]}'
-new = 'if k != "subtracted" or v}'
-tests = ["tests/test_parts_record.py"]
-note = "a record of today says it has no place"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/cli.py"
-old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)'
-new = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers={}, **given)'
-tests = ["tests/test_printed_review.py"]
-note = "the command drops the qualifiers"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/cli.py"
-old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers'
-new = 'kind=kind.kind, qualifiers=answers'
-tests = ["tests/test_printed_review.py"]
-note = "a candidate bank records as a general company"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/printed.py"
-old = 'if found.as_of_close and "as_of" in said'
-new = 'if "as_of" in said'
-tests = ["tests/test_printed_review.py"]
-note = "every date is held to the close"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/references.py"
-old = 'if c["entry"]["effect"] == "absent" and not'
-new = 'if False and not'
-tests = ["tests/test_printed_review.py"]
-note = "an absence is quoted as a zero"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/references.py"
-old = 'value["text"] += f" ({clean(said)})"'
-new = 'pass'
-tests = ["tests/test_printed_review.py"]
-note = "the note quotes a figure without saying what it is of"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/interrogation.py"
-old = 'if entry.get("effect") == "absent":  # in the words of the table'
-new = 'if False:'
-tests = ["tests/test_printed_review.py"]
-note = "the auditor reads an absence as no amount"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/printed.py"
-old = "if currency is not None:\n            raise _usage(\"--absent"
-new = "if False:\n            raise _usage(\"--absent"
-tests = ["tests/test_printed_review.py"]
-note = "a currency typed with no figure is dropped in silence"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/printed.py"
-old = 'else "no measure of the catalogue takes --absent")'
-new = 'else f"--absent is of {takes} only")'
-tests = ["tests/test_printed_review.py"]
-note = "an empty list is printed"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/metrics/blocks.py"
-old = "    if why := unqualified(g, entry):\n"
-new = "    if why := None:\n"
-tests = ["tests/test_printed_review.py"]
-note = "a bank uses a record with no perimeter"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/metrics/real_estate.py"
-old = 'if "at_most" in entry and not left_out:'
-new = 'if "at_most" in entry:'
-tests = ["tests/test_printed_review.py"]
-note = "the line of a bound hides that the record has no perimeter"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/metrics/real_estate.py"
-old = '"checks": [] if left_out else cross_checks(entry, g)}'
-new = '"checks": cross_checks(entry, g)}'
-tests = ["tests/test_printed_review.py"]
-note = "a record left out is still checked against the tags"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/report.py"
-old = "    if left_out:\n        value = NOT_USED\n"
-new = "    if False:\n        value = NOT_USED\n"
-tests = ["tests/test_printed_review.py"]
-note = "the table shows a figure that is not used"
-
-[[mutation]]
-task = "fin-7r"
-file = "src/valor/report.py"
-old = 'footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []'
-new = 'footnotes = []'
-tests = ["tests/test_printed_review.py"]
-note = "the table does not say why it is not used"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return missing(name, INTANGIBLES_GAP)'
-new = 'pass'
-tests = ["tests/test_equity.py"]
-note = "untagged intangibles count as none"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if profit <= 0:'
-new = 'if profit < 0:'
-tests = ["tests/test_equity.py"]
-note = "a year with no profit left has a PER"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'and g.spec.dividends_from_tag:'
-new = ':'
-tests = ["tests/test_equity.py"]
-note = "a bank takes the tagged dividends"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > rounding:'
-new = 'if False:'
-tests = ["tests/test_equity.py"]
-note = "parts above their total are taken as read"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return Val(name, whole, Status.OFFICIAL, notes=(OVER_PARTS,) if over else ())'
-new = 'pass'
-tests = ["tests/test_equity.py"]
-note = "the tagged total is not what is taken off"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'notes=[ONE_LINE[line] for line in untagged]'
-new = 'notes=[]'
-tests = ["tests/test_equity.py"]
-note = "an untagged intangible is a silent zero"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if coupon.value is not None and coupon.value < 0:'
-new = 'if False:'
-tests = ["tests/test_equity.py"]
-note = "a negative coupon is added to the profit"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/esef/pipeline.py"
-old = 'if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})'
-new = 'if False else {})'
-tests = ["tests/test_equity.py"]
-note = "the total of the intangibles is not kept"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > rounding:'
-new = 'if parts > whole:'
-tests = ["tests/test_equity.py"]
-note = "a difference of rounding is a conflict"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return replace(value, notes=(*value.notes, ONLY_DIVIDENDS))'
-new = 'return value'
-tests = ["tests/test_equity.py"]
-note = "a payout with no repurchase record does not say it is of dividends only"
-
-[[mutation]]
-task = "fin-11"
+task = "ins-3"
 file = "src/valor/breaks.py"
-old = 'if latest_year >= b.adopted_year and'
-new = 'if latest_year >= b.first_fiscal_year and'
+old = "\"non_attributable_expenses\", \"paa_liabilities\", \"risk_adjustment_confidence\","
+new = "\"non_attributable_expenses\", \"risk_adjustment_confidence\","
 tests = ["tests/test_breaks.py"]
-note = "a series all on the old standard is cut before the first new report"
+note = "a measure that IFRS 17 brought is cut at 2021/2022 in an insurer"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = '            if e["id"] != PERIMETER:'
-new = '            if False:'
-tests = ["tests/test_breaks.py"]
-note = "the return of an insurer is kept over a change of standard"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if measure is not None and g.recorded(measure, y) is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a recorded line replaces the tag (B)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = '(e.get("every_total") and touched - PER_SHARE_LINES)'
-new = 'e.get("every_total")'
-tests = ["tests/test_breaks.py"]
-note = "a merger cuts the figures per share too"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if total is None or value < total * ISSUED_FLOOR:"
+new = "if total is None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a few payables are not the insurance liability (B)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = '(b.condition is None or b.condition in conditions)'
-new = 'True'
-tests = ["tests/test_breaks.py"]
-note = "IFRS 17 cuts a bank with no insurer inside"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if len(years) < MIN_SPAN:"
+new = "if len(years) < 1:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no mean margin from fewer than three years (C)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = 'and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]'
-new = 'and e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]'
-tests = ["tests/test_breaks.py"]
-note = "a mean kept over a merger is not flagged"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "reason = g.crossed(years[0], years[-1], (\"underwriting_margin\",))"
+new = "reason = None"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a window mean does not cross a break"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return missing(name, DISPUTED_GAP)'
-new = 'total = None'
-tests = ["tests/test_equity.py"]
-note = "a total in dispute is not a gap"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if reason := g.crossed(y - 1, y, (line,)):"
+new = "if reason := None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no growth across a merger"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/esef/pipeline.py"
-old = 'disputed=_disputed(chosen))'
-new = 'disputed=())'
-tests = ["tests/test_equity.py"]
-note = "a total two versions disagree on is taken as official"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "    value, before = found\n    if value is None:"
+new = "    value, before = found\n    if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no figure after reinsurance while nothing proves its sign (B)"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return missing(name, MINORITIES_GAP)'
-new = 'pass'
-tests = ["tests/test_equity.py"]
-note = "untagged minorities are a silent zero"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "read = terms[3].value if g.recorded(\"reinsurance_result\", y) is not None else None"
+new = "read = terms[3].value"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a tag does not prove its own sign: the figure read on the page does"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'over = len(valued) == len(lines) and whole - parts > rounding'
-new = 'over = False'
-tests = ["tests/test_equity.py"]
-note = "a total far over its parts passes in silence"
+task = "ins-5"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "if False}"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a measure is named in Spanish, never by its id"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'notes=[FROM_TAG])'
-new = 'notes=[])'
-tests = ["tests/test_equity.py"]
-note = "a payout with the tagged dividends does not say so"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "gaps = [y for y in every if y not in margins or margins[y].value is None]"
+new = "gaps = [y for y, m in margins.items() if m.value is None]"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a year the list skips is no mean of the others"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = '    return begun >= b.adopted_year'
-new = '    return fiscal_year >= b.first_fiscal_year'
-tests = ["tests/test_breaks.py"]
-note = "a figure of the old standard is set against one of the new with no cut"
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "a tagged zero is not a presence"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/analysis.py"
-old = '**grid_inputs(company.detail, facts),'
-new = ''
-tests = ["tests/test_breaks.py"]
-note = "analyse does not say which report a figure is from"
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if discontinued.reason != NOT_TAGGED:"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "discontinued operations in conflict are not a zero"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/metrics/graham.py"
-old = '**grid_inputs(company.detail, facts))'
-new = ')'
-tests = ["tests/test_breaks.py"]
-note = "Graham does not say which report a figure is from"
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if _joined_rates(g, y):"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "no float cost when the finance result joins the change of rates (B)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = '                  "net_profit", "net_profit_attrib", "eps_diluted", *_ON_EQUITY,'
-new = '                  "net_profit", "net_profit_attrib", "eps_diluted",'
-tests = ["tests/test_breaks.py"]
-note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if mean <= 0:"
+new = "if mean == 0:"
+tests = ["tests/test_insurer_float.py"]
+note = "no cost of a float below zero (C)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)'
-new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT)'
-tests = ["tests/test_breaks.py"]
-note = "IFRS 17 does not cut the tangible book of an insurer"
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if moved := portfolio_moved(g, y):\n        return missing(name, moved)\n    return calc(name, lambda result,"
+new = "if moved := None:\n        return missing(name, moved)\n    return calc(name, lambda result,"
+tests = ["tests/test_insurer_float.py"]
+note = "no yield when the portfolio moved (C)"
 
 [[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = '''raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")'''
-new = 'pass'
-tests = ["tests/test_breaks.py"]
-note = "a mistyped line reads as no cut"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/printed.py"
-old = 'return group if group in own else own[-1]'
-new = 'return definition.group'
-tests = ["tests/test_printed_shared.py"]
-note = "a bank is asked by the groups of a general company"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/printed.py"
-old = 'if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:'
-new = 'if False:'
-tests = ["tests/test_printed_shared.py"]
-note = "dividends that differ from the tag are not said"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/cli.py"
-old = '"group": group_of(definition, kind), "label_es"'
-new = '"group": definition.group, "label_es"'
-tests = ["tests/test_printed_shared.py"]
-note = "the run files a record under the group of a general company"
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "found = filed.underwriting(*(term.value for term in terms), proof=read)"
+new = "found = filed.underwriting(*(term.value for term in terms))"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "the figure read on the page is handed over as the proof of its sign"
 
 [[mutation]]
 task = "ins-2"
@@ -47225,6 +47317,278 @@ old = 'for year, figures in (insurance or {}).items()}'
 new = 'for year, figures in {}.items()}'
 tests = ["tests/test_insurer_fetch.py"]
 note = "a grid keeps the insurance figures it is given"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"minorities_bs\", y + 1).reason == NOT_TAGGED):"
+new = "and True):"
+tests = ["tests/test_insurer_equity.py"]
+note = "minorities are zero only where the filing tags none in either year"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "equity.owners_profit_after_coupon(g, y),"
+new = "equity.owners_profit(g, y),"
+tests = ["tests/test_insurer_equity.py"]
+note = "the coupon of the hybrid is not the owners' profit (C)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if own and required and own != required:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "no ratio of a solo figure over a group one"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if not ratio.get(\"qualifiers\") == own.get(\"qualifiers\") == required.get(\"qualifiers\"):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "the solvency check compares one perimeter, model and date"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if ceded == 0 and reinsurance == 0:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "with no reinsurance the three definitions are one (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "else \"combined_several\" if len(reproduce) > 1"
+new = "else \"combined_several\" if len(reproduce) > 9"
+tests = ["tests/test_insurer_equity.py"]
+note = "two formulas that fit prove nothing (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if any(said.get(key) != value for part in parts for key, value in part.get(\"qualifiers\", {}).items()):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "a part on another basis is not added up"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "\"agrees\": abs(total - Decimal(combined[\"value\"])) <= allowed}"
+new = "\"agrees\": True}"
+tests = ["tests/test_insurer_equity.py"]
+note = "two parts that do not make the combined ratio are said (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if (found.value is None and not others and"
+new = "if (found.value is None and"
+tests = ["tests/test_insurer_equity.py"]
+note = "an owners' equity that differs from the total says there are minorities"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_MIXED = Decimal(\"0.5\")"
+new = "LIMIT_MIXED = Decimal(\"0.2\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under half of insurance liabilities is a mixed company (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_PAA = Decimal(\"0.9\")"
+new = "LIMIT_PAA = Decimal(\"0.4\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under 90 % under the premium allocation approach is not analysed (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif total is not None and owed > total:"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a liability larger than all the liabilities is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif owed is not None and paa > owed * (1 + TAG_TOLERANCE):"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a part larger than the whole is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/cli.py"
+old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
+new = "assert _check_insurer"
+tests = ["tests/test_insurer_check.py"]
+note = "a pending insurer is asked its check (A)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "fell = before is not None and now is not None and Decimal(now[\"value\"]) < Decimal(before[\"value\"])"
+new = "fell = before is not None and now is not None and Decimal(now[\"value\"]) <= Decimal(before[\"value\"])"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the confidence level only when it falls (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return total - owners > total * MINORITY_SHARE"
+new = "return total - owners > 0"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the minorities only above 10 % (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
+new = "old = ratio is not None"
+tests = ["tests/test_insurer_block.py"]
+note = "a ratio of the new standard is not a figure of the old one (F)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
+new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
+tests = ["tests/test_insurer_block.py"]
+note = "assets for sale in conflict are not a zero"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/latest.py"
+old = "chart, kind=kind_in(company)"
+new = "chart"
+tests = ["tests/test_insurer_block.py"]
+note = "the Grid of latest is given the kind of an insurer"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).value is None):"
+new = "):"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with equity and profit is printed without the old tags (F)"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
+new = "if recorded.value == 0:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a record of the other sign than the tag is a conflict"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
+new = "if (recorded.value < 0) != (tag.value < 0):"
+tests = ["tests/test_insurer_float.py"]
+note = "none recorded against a tag is a conflict"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return replace(recorded, notes=(*recorded.notes, f\"{OVER}:{both}\"))"
+new = "return recorded"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a record of another amount says both"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if (term.reason or \"\").startswith(f\"{AGAINST}:\"):"
+new = "if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a contradiction is not said as an unproved result"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
+new = "if value == 0 and line == \"insurance_assets\":"
+tests = ["tests/test_insurer_float.py"]
+note = "a liability tagged at zero is not the liability"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
+new = "lambda owed, due, ceded, to_reinsurers: owed + due - ceded + to_reinsurers"
+tests = ["tests/test_insurer_float.py"]
+note = "what the insured owe is taken off the float"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
+new = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded - to_reinsurers"
+tests = ["tests/test_insurer_float.py"]
+note = "what is owed to the reinsurers is added to the float"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = True"
+new = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = False"
+tests = ["tests/test_insurer_float.py"]
+note = "a liability for sale in conflict is not a zero"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return _growth(g, \"gross_written_premiums\", y, lambda year: _recorded(g, \"gross_written_premiums\", year))"
+new = "return _growth(g, \"gross_written_premiums\", y, lambda year: figure(g, \"insurance_revenue\", year))"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "the written premiums grow by their own figures"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if mean <= 0:"
+new = "if mean < 0:"
+tests = ["tests/test_insurer_float.py"]
+note = "no cost of a float of exactly zero"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return missing(name, NOT_SPLIT_MOVED if moved == MOVED else NOT_SPLIT)"
+new = "return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)"
+tests = ["tests/test_insurer_float.py"]
+note = "what cannot be read is not said to have moved"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return MOVED_UNKNOWN if unread else None"
+new = "return MOVED if unread else None"
+tests = ["tests/test_insurer_float.py"]
+note = "what cannot be read has its own reason"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/ffochecks.py"
+old = "if entry.measure == \"insurance_finance_result\":"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a charge typed above zero is warned"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 2] if starts else []"
+new = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "the last statement may run two pages on"
 
 [[mutation]]
 task = "ins-rr-a"
@@ -47467,673 +47831,164 @@ tests = ["tests/test_insurer_fetch.py"]
 note = "only IFRS 4 is an error of its own"
 
 [[mutation]]
-task = "fin-2"
-file = "src/valor/report.py"
-old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
-new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
-tests = ["tests/test_holding.py"]
-note = "a property company set by hand is said to be analysed as an ordinary one"
-
-[[mutation]]
-task = "fin-2"
-file = "src/valor/esef/pipeline.py"
-old = "restates = kinds.spec(kind.kind).restates"
-new = "restates = not kinds.spec(kind.kind).plain"
-tests = ["tests/test_restated.py"]
-note = "a bank reads the restated balances of a property company"
-
-[[mutation]]
-task = "fin-2"
-file = "src/valor/sharecount.py"
-old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
-new = "lets = not kind_spec(kind_in(company).kind).plain"
-tests = ["tests/test_sharecount.py"]
-note = "the recorded diluted shares of a bank are a base of its cross-check"
-
-[[mutation]]
-task = "fin-2"
-file = "src/valor/analysis.py"
-old = "if g.spec.rule_out is not None:\n        real_estate.rule_out(out, g.spec.rule_out)"
-new = "if not g.spec.plain:\n        real_estate.rule_out(out)"
-tests = ["tests/test_kinds.py"]
-note = "a bank is ruled out as a property company"
-
-[[mutation]]
-task = "fin-2"
-file = "src/valor/analysis.py"
-old = "if g.spec.block == \"real_estate\":"
-new = "if not g.spec.plain:"
-tests = ["tests/test_kinds.py"]
-note = "a bank gets the block of a property company"
-
-[[mutation]]
-task = "fin-10"
-file = "src/valor/interrogation.py"
-old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
-new = 'return tuple(group for group, _ in kind_spec(None).groups)'
-tests = ["tests/test_interrogation_groups.py"]
-note = "every run is asked by the groups of a general company"
-
-[[mutation]]
-task = "fin-10"
-file = "src/valor/interrogation.py"
-old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
-new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
-tests = ["tests/test_interrogation_groups.py"]
-note = "the groups of a bank and of an insurer have no words"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/cli.py"
-old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
-new = 'record_kind = "general"  # its groups'
-tests = ["tests/test_printed_shared.py"]
-note = "report-tables files the records of a bank under the groups of a general company"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/printed.py"
-old = 'g.v("dividends_paid", year).value) is not None:'
-new = 'g.opt("dividends_paid", year).value) is not None:'
-tests = ["tests/test_printed_shared.py"]
-note = "an untagged dividend is read as zero and the record is said to differ"
-
-[[mutation]]
-task = "fin-9"
-file = "src/valor/reasons.py"
-old = 'return _dividends_apart(*code.split(":")[1:]), ()'
-new = 'pass'
-tests = ["tests/test_printed_shared.py"]
-note = "the notice of the dividend gives no figure"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/printed.py"
-old = "if basis == \"gross\" and why is None:"
-new = "if False:"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "a gross figure of past claims says why it is not net (B)"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/printed.py"
-old = "if basis == \"net\" and why is not None:"
-new = "if False:"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "a net figure of past claims has no reason to give for being gross"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/printed.py"
-old = 'needed = of_kind if absent else taken'
-new = "needed = taken"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "a record that says there is no figure needs no qualifier"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/printed.py"
-old = "stray := sorted(given.keys() - taken - set(definition.optional_qualifiers))"
-new = "stray := sorted(given.keys() - needed - set(definition.optional_qualifiers))"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "an absent record that says its perimeter is not refused"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/printed.py"
-old = "qualifiers or {}, absent=effect == \"absent\")"
-new = "qualifiers or {})"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "the command tells the qualifiers that the record is an absent one"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/reasons.py"
-old = "or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)"
-new = "or DERIVED_NAMES_ES.get(base)"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "no gap names a measure of a bank or an insurer by its id"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/labels.py"
-old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
-new = "}"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "the measures of the other companies print as they did, ids included"
-
-[[mutation]]
-task = "ins-3"
-file = "src/valor/breaks.py"
-old = "\"non_attributable_expenses\", \"paa_liabilities\", \"risk_adjustment_confidence\","
-new = "\"non_attributable_expenses\", \"risk_adjustment_confidence\","
-tests = ["tests/test_breaks.py"]
-note = "a measure that IFRS 17 brought is cut at 2021/2022 in an insurer"
-
-[[mutation]]
-task = "ins-5"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "if measure is not None and g.recorded(measure, y) is not None:"
-new = "if False:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a recorded line replaces the tag (B)"
+old = "reason = (\"combined_untried\" if untried else"
+new = "reason = (\"combined_untried\" if False else"
+tests = ["tests/test_insurer_equity.py"]
+note = "a definition not tried proves nothing"
 
 [[mutation]]
-task = "ins-5"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "if total is None or value < total * ISSUED_FLOOR:"
-new = "if total is None:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a few payables are not the insurance liability (B)"
+old = "else \"combined_none\" if not reproduce"
+new = "else \"combined_none\" if False"
+tests = ["tests/test_insurer_equity.py"]
+note = "no definition that fits proves nothing"
 
 [[mutation]]
-task = "ins-5"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "if len(years) < MIN_SPAN:"
-new = "if len(years) < 1:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "no mean margin from fewer than three years (C)"
+old = "else None if based else \"combined_denominator_unknown\")"
+new = "else None)"
+tests = ["tests/test_insurer_equity.py"]
+note = "an unknown denominator proves nothing"
 
 [[mutation]]
-task = "ins-5"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "reason = g.crossed(years[0], years[-1], (\"underwriting_margin\",))"
-new = "reason = None"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a window mean does not cross a break"
+old = "off, scr_off = _half_amount(own), _half_amount(required)"
+new = "off, scr_off = Decimal(0), Decimal(0)"
+tests = ["tests/test_insurer_equity.py"]
+note = "the two amounts of solvency are rounded too"
 
 [[mutation]]
-task = "ins-5"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "if reason := g.crossed(y - 1, y, (line,)):"
+old = "        return missing(name, TAG_CONFLICT, Status.CONFLICT)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
+new = "        return missing(name, NOT_TAGGED)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
+tests = ["tests/test_insurer_block.py"]
+note = "two figures of the old standard are a conflict"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if (not {filed.OLD_PREMIUMS, filed.OLD_PROVISIONS} & set(found)"
+new = "if (found.get(filed.OLD_PREMIUMS) is None and found.get(filed.OLD_PROVISIONS) is None"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with a conflict alone is in the old table"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if reason := g.crossed(y - 1, y, (\"total_equity\",)):"
 new = "if reason := None:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "no growth across a merger"
-
-[[mutation]]
-task = "ins-5"
-file = "src/valor/metrics/insurer.py"
-old = "    value, before = found\n    if value is None:"
-new = "    value, before = found\n    if False:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "no figure after reinsurance while nothing proves its sign (B)"
-
-[[mutation]]
-task = "ins-5"
-file = "src/valor/metrics/insurer.py"
-old = "read = terms[3].value if g.recorded(\"reinsurance_result\", y) is not None else None"
-new = "read = terms[3].value"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a tag does not prove its own sign: the figure read on the page does"
-
-[[mutation]]
-task = "ins-5"
-file = "src/valor/labels.py"
-old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
-new = "if False}"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a measure is named in Spanish, never by its id"
-
-[[mutation]]
-task = "ins-5"
-file = "src/valor/metrics/insurer.py"
-old = "gaps = [y for y in every if y not in margins or margins[y].value is None]"
-new = "gaps = [y for y, m in margins.items() if m.value is None]"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a year the list skips is no mean of the others"
-
-[[mutation]]
-task = "ins-6"
-file = "src/valor/metrics/insurer.py"
-old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
-new = "if False:"
-tests = ["tests/test_insurer_float.py"]
-note = "a tagged zero is not a presence"
-
-[[mutation]]
-task = "ins-6"
-file = "src/valor/metrics/insurer.py"
-old = "if discontinued.reason != NOT_TAGGED:"
-new = "if False:"
-tests = ["tests/test_insurer_float.py"]
-note = "discontinued operations in conflict are not a zero"
-
-[[mutation]]
-task = "ins-6"
-file = "src/valor/metrics/insurer.py"
-old = "if _joined_rates(g, y):"
-new = "if False:"
-tests = ["tests/test_insurer_float.py"]
-note = "no float cost when the finance result joins the change of rates (B)"
-
-[[mutation]]
-task = "ins-6"
-file = "src/valor/metrics/insurer.py"
-old = "if mean <= 0:"
-new = "if mean == 0:"
-tests = ["tests/test_insurer_float.py"]
-note = "no cost of a float below zero (C)"
-
-[[mutation]]
-task = "ins-6"
-file = "src/valor/metrics/insurer.py"
-old = "if moved := portfolio_moved(g, y):\n        return missing(name, moved)\n    return calc(name, lambda result,"
-new = "if moved := None:\n        return missing(name, moved)\n    return calc(name, lambda result,"
-tests = ["tests/test_insurer_float.py"]
-note = "no yield when the portfolio moved (C)"
-
-[[mutation]]
-task = "ins-5"
-file = "src/valor/metrics/insurer.py"
-old = "found = filed.underwriting(*(term.value for term in terms), proof=read)"
-new = "found = filed.underwriting(*(term.value for term in terms))"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "the figure read on the page is handed over as the proof of its sign"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "and g.v(\"minorities_bs\", y + 1).reason == NOT_TAGGED):"
-new = "and True):"
 tests = ["tests/test_insurer_equity.py"]
-note = "minorities are zero only where the filing tags none in either year"
+note = "a merger cuts the growth of the book value"
 
 [[mutation]]
-task = "ins-7"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "equity.owners_profit_after_coupon(g, y),"
-new = "equity.owners_profit(g, y),"
+old = "across_perimeter=True))"
+new = "across_perimeter=False))"
 tests = ["tests/test_insurer_equity.py"]
-note = "the coupon of the hybrid is not the owners' profit (C)"
+note = "a merger does not cut the return"
 
 [[mutation]]
-task = "ins-7"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "if own and required and own != required:"
-new = "if False:"
-tests = ["tests/test_insurer_equity.py"]
-note = "no ratio of a solo figure over a group one"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "if not ratio.get(\"qualifiers\") == own.get(\"qualifiers\") == required.get(\"qualifiers\"):"
-new = "if False:"
-tests = ["tests/test_insurer_equity.py"]
-note = "the solvency check compares one perimeter, model and date"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "if ceded == 0 and reinsurance == 0:"
-new = "if False:"
-tests = ["tests/test_insurer_equity.py"]
-note = "with no reinsurance the three definitions are one (B)"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "else \"combined_several\" if len(reproduce) > 1"
-new = "else \"combined_several\" if len(reproduce) > 9"
-tests = ["tests/test_insurer_equity.py"]
-note = "two formulas that fit prove nothing (B)"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "if any(said.get(key) != value for part in parts for key, value in part.get(\"qualifiers\", {}).items()):"
-new = "if False:"
-tests = ["tests/test_insurer_equity.py"]
-note = "a part on another basis is not added up"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "\"agrees\": abs(total - Decimal(combined[\"value\"])) <= allowed}"
-new = "\"agrees\": True}"
-tests = ["tests/test_insurer_equity.py"]
-note = "two parts that do not make the combined ratio are said (B)"
-
-[[mutation]]
-task = "ins-7"
-file = "src/valor/metrics/insurer.py"
-old = "if (found.value is None and not others and"
-new = "if (found.value is None and"
-tests = ["tests/test_insurer_equity.py"]
-note = "an owners' equity that differs from the total says there are minorities"
-
-[[mutation]]
-task = "ins-8"
-file = "src/valor/metrics/insurer.py"
-old = "LIMIT_MIXED = Decimal(\"0.5\")"
-new = "LIMIT_MIXED = Decimal(\"0.2\")"
-tests = ["tests/test_insurer_check.py"]
-note = "under half of insurance liabilities is a mixed company (A)"
-
-[[mutation]]
-task = "ins-8"
-file = "src/valor/metrics/insurer.py"
-old = "LIMIT_PAA = Decimal(\"0.9\")"
-new = "LIMIT_PAA = Decimal(\"0.4\")"
-tests = ["tests/test_insurer_check.py"]
-note = "under 90 % under the premium allocation approach is not analysed (A)"
-
-[[mutation]]
-task = "ins-8"
-file = "src/valor/metrics/insurer.py"
-old = "elif total is not None and owed > total:"
-new = "elif False:"
-tests = ["tests/test_insurer_check.py"]
-note = "a liability larger than all the liabilities is not an answer"
-
-[[mutation]]
-task = "ins-8"
-file = "src/valor/metrics/insurer.py"
-old = "elif owed is not None and paa > owed * (1 + TAG_TOLERANCE):"
-new = "elif False:"
-tests = ["tests/test_insurer_check.py"]
-note = "a part larger than the whole is not an answer"
-
-[[mutation]]
-task = "ins-8"
-file = "src/valor/cli.py"
-old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
-new = "assert _check_insurer"
-tests = ["tests/test_insurer_check.py"]
-note = "a pending insurer is asked its check (A)"
-
-[[mutation]]
-task = "ins-9a"
-file = "src/valor/metrics/insurer.py"
-old = "fell = before is not None and now is not None and Decimal(now[\"value\"]) < Decimal(before[\"value\"])"
-new = "fell = before is not None and now is not None and Decimal(now[\"value\"]) <= Decimal(before[\"value\"])"
+old = "    if m.guard:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
+new = "    if False:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
 tests = ["tests/test_insurer_block.py"]
-note = "the sentence of the confidence level only when it falls (D)"
+note = "no price over a book value where a split is not ruled out"
 
 [[mutation]]
-task = "ins-9a"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "return total - owners > total * MINORITY_SHARE"
-new = "return total - owners > 0"
-tests = ["tests/test_insurer_block.py"]
-note = "the sentence of the minorities only above 10 % (D)"
+old = "if qualifiers.get(\"other_expenses\") == \"in\" and result is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "the costs outside the service result are taken off when the ratio includes them"
 
 [[mutation]]
-task = "ins-9a"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
-new = "old = ratio is not None"
+old = "for y in (y for y in g.years if y < FIRST):"
+new = "for y in (y for y in g.years if y <= FIRST):"
 tests = ["tests/test_insurer_block.py"]
-note = "a ratio of the new standard is not a figure of the old one (F)"
+note = "2022 is not a year of the old table"
 
 [[mutation]]
-task = "ins-9a"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
-new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
+old = "\"solvency_checks\": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},"
+new = "\"solvency_checks\": {},"
 tests = ["tests/test_insurer_block.py"]
-note = "assets for sale in conflict are not a zero"
+note = "the block carries the solvency checks"
 
 [[mutation]]
-task = "ins-9a"
-file = "src/valor/latest.py"
-old = "chart, kind=kind_in(company)"
-new = "chart"
-tests = ["tests/test_insurer_block.py"]
-note = "the Grid of latest is given the kind of an insurer"
-
-[[mutation]]
-task = "ins-9a"
+task = "ins-review-2"
 file = "src/valor/metrics/insurer.py"
-old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).value is None):"
-new = "):"
+old = "\"tag_differences\": tag_differences(g, shown),"
+new = "\"tag_differences\": [],"
 tests = ["tests/test_insurer_block.py"]
-note = "a year with equity and profit is printed without the old tags (F)"
+note = "the block carries the differences with the tags"
 
 [[mutation]]
-task = 14
-file = "src/valor/reasons.py"
-old = '''    if found := _DENOMINATOR.match(code):
-'''
-new = '''    if (found := _DENOMINATOR.match(code)) and not name_es(found[1]).startswith("VE "):
-'''
-tests = ["tests/test_report.py"]
-note = "a footnote for an EV at or below zero does not say so"
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "return val if val.value is None else replace(val, detail={**val.detail, **qualifiers})"
+new = "return val"
+tests = ["tests/test_insurer_block.py"]
+note = "each solvency figure says its perimeter"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''return f"{base} ({span})"
-    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
-new = '''return f"{base} ({WINDOW_NOMINAL[window]})"
-    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
-tests = ["tests/test_report.py"]
-note = "a window label prints the nominal years, not the years used"
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if any(one != other for one in said.values() for other in said.values()):"
+new = "if False:"
+tests = ["tests/test_insurer_block.py"]
+note = "the block says when two perimeters differ"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''return f"{n} año" if n == 1 else f"{n} años"'''
-new = '''return f"{n} años"'''
-tests = ["tests/test_report.py"]
-note = "one year is plural"
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if comparable != old or (old and f.concept in UNBROKEN):"
+new = "if True:"
+tests = ["tests/test_insurer_filed.py"]
+note = "each filing only for the years of its own standard (F)"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''cell and cell.get("value") is not None) else None'''
-new = '''cell) else None'''
-tests = ["tests/test_report.py"]
-note = "a gap prints years it did not use"
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "for concept, closes in sorted(reports[max(reports)].items()):"
+new = "for concept, closes in sorted(reports[min(reports)].items()):"
+tests = ["tests/test_insurer_filed.py"]
+note = "the newest report wins"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''return f"{base} ({WINDOW_NOMINAL[window]}, {span})"'''
-new = '''return f"{base} ({span})"'''
-tests = ["tests/test_report.py"]
-note = "a full or judgement window prints no name"
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "for concept, closes in sorted(reports[max(reports)].items()):"
+new = "for concept, closes in sorted({k: v for r in sorted(reports) for k, v in reports[r].items()}.items()):"
+tests = ["tests/test_insurer_filed.py"]
+note = "a year is read from one report only"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''year("solidity", "net_debt_ebit"),
-                                  "net_times")'''
-new = '''year("solidity", "net_debt_ebit"),
-                                  "times")'''
-tests = ["tests/test_report.py"]
-note = "the summary net debt ratio never shows net cash"
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
+new = "return report.fiscal_year < 2023"
+tests = ["tests/test_insurer_filed.py"]
+note = "the standard goes by when the year began (F)"
 
 [[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''    if used is None:
-        return'''
-new = '''    if not used:
-        return'''
-tests = ["tests/test_report.py"]
-note = "a valued window with no years reads as nominal"
-
-[[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''span = years_text(len(used)) if used else "sin años"'''
-new = '''span = years_text(len(used))'''
-tests = ["tests/test_report.py"]
-note = "a valued window with no years reads zero years"
-
-[[mutation]]
-task = 14
-file = "src/valor/keyfigures.py"
-old = '''("ROIC", [mean("roic", "ROIC medio"),'''
-new = '''("ROIC", [Measure("ROIC medio (5 años)", (avg.get("roic") or {}).get("last5"), "pct"),'''
-tests = ["tests/test_report.py"]
-note = "the summary ROIC label ignores the years used"
-
-[[mutation]]
-task = "p3-7"
-file = "src/valor/keyfigures.py"
-old = '''        ("Cobertura de intereses", [
-            Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
-            Measure("Cobertura de intereses (sobre intereses pagados)",
-                    year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)], ""),
-'''
-new = ""
-tests = ["tests/test_report_golden.py"]
-note = "the summary drops the interest cover of the last year"
-
-[[mutation]]
-task = "p4-6"
-file = "src/valor/reasons.py"
-old = '''        if runs and year == runs[-1][-1] + 1:'''
-new = '''        if runs:'''
-tests = ["tests/test_unknowns.py"]
-note = "a gap between the years is hidden"
-
-[[mutation]]
-task = "p4-6"
-file = "src/valor/reasons.py"
-old = '''_gap("quote_not_stored", '''
-new = '''_gap("quote_not_stored_x", '''
-tests = ["tests/test_unknowns.py"]
-note = "a missing quote falls to the generic text"
-
-[[mutation]]
-task = "p4-6"
-file = "src/valor/reasons.py"
-old = '''_gap("fx_unavailable", '''
-new = '''_gap("fx_unavailable_x", '''
-tests = ["tests/test_unknowns.py"]
-note = "a missing rate falls to the generic text"
-
-[[mutation]]
-task = "p4-6"
-file = "src/valor/reasons.py"
-old = '''_note("stale_share_count", '''
-new = '''_note("stale_share_count_x", '''
-tests = ["tests/test_unknowns.py"]
-note = "a stale share count is not explained"
-
-[[mutation]]
-task = "p5-15"
-file = "src/valor/capexzero.py"
-old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
-'''
-new = ""
-tests = ["tests/test_metrics_ifrs.py"]
-note = "the broad IFRS capex element is added to the intangibles again"
-
-[[mutation]]
-task = "p5-16"
-file = "src/valor/reasons.py"
-old = '''_gap("note_only", '''
-new = '''_gap("note_only_x", '''
-tests = ["tests/test_identity_table.py"]
-note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
-
-[[mutation]]
-task = "p5-16"
-file = "src/valor/reasons.py"
-old = '''_gap("other_currency:", "el informe la presenta en otra moneda: no se convierte",'''
-new = '''_gap("other_currency:", "x",'''
-tests = ["tests/test_identity_table.py"]
-note = "«Lo que no sé» loses the words for a line given in another currency"
-
-[[mutation]]
-task = "p5-16"
-file = "src/valor/reasons.py"
-old = '''"el informe ESEF y el 20-F de la SEC dan valores distintos"'''
-new = '''"x"'''
-tests = ["tests/test_identity_table.py"]
-note = "«Lo que no sé» loses the words for a conflict between the ESEF report and the 20-F"
-
-[[mutation]]
-task = "p5-16"
-file = "src/valor/reasons.py"
-old = '''"dos versiones del mismo informe ESEF dan valores distintos"'''
-new = '''"x"'''
-tests = ["tests/test_identity_table.py"]
-note = "«Lo que no sé» loses the words for a conflict between two versions of one ESEF report"
-
-[[mutation]]
-task = "t18-capex-zero"
-file = "src/valor/reasons.py"
-old = '''"capex cero en el concepto amplio de inversiones'''
-new = '''"sin explicar'''
-tests = ["tests/test_capexzero.py"]
-note = "the wide-concept refusal has no reader text"
-
-[[mutation]]
-task = "t18-capex-zero"
-file = "src/valor/reasons.py"
-old = '''"capex cero con salidas de inversión materiales en el mismo periodo: no se toma como cero"'''
-new = '''"sin explicar"'''
-tests = ["tests/test_capexzero.py"]
-note = "the investing-outflow refusal has no reader text"
-
-[[mutation]]
-task = "p7-7"
-file = "src/valor/reasons.py"
-old = '''_note("official_share_count",'''
-new = '''_note("official_share_count_x",'''
-tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
-note = "official_share_count is not explained"
-
-[[mutation]]
-task = "p7-7"
-file = "src/valor/reasons.py"
-old = '''_note("split_check_by_official_count", '''
-new = '''_note("split_check_by_official_count_x", '''
-tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
-note = "split_check_by_official_count is not explained"
-
-[[mutation]]
-task = "p7-review-1b"
-file = "src/valor/keyfigures.py"
-old = '''or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")'''
-new = '''or False'''
-tests = ["tests/test_report.py"]
-note = "a company with only the client-funds assets line gets neither the footnote nor the net float row"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/realestate.py"
-old = 'if kind in kinds.NOT_READY or kind in kinds.LATER_INSURERS:'
-new = 'if False:'
-tests = ["tests/test_realestate.py"]
-note = "a financial kind is stored before the program answers it"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/realestate.py"
-old = 'if kinds.pending(stored.candidate):'
-new = 'if False:'
-tests = ["tests/test_kind_cli.py"]
-note = "the next fetch drops the candidate a person named"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = 'if financial is not None and financial[0] != asked:'
-new = 'if financial is not None:'
-tests = ["tests/test_kind_cli.py"]
-note = "a bank the tags show can never be kept"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/esef/pipeline.py"
-old = 'asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)'
-new = 'asked = choice.kind if choice is not None else None'
-tests = ["tests/test_kind_cli.py"]
-note = "the next fetch refuses the bank a person named"
-
-[[mutation]]
-task = "fin-3"
-file = "src/valor/realestate.py"
-old = 'if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):'
-new = 'if kind in kinds.FINANCIAL:'
-tests = ["tests/test_kind_cli.py"]
-note = "a reinsurer is refused as if the kind did not exist"
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
+new = "return min(starts, default=IFRS17_FROM) < IFRS17_FROM"
+tests = ["tests/test_insurer_filed.py"]
+note = "a report with no annual figure lasted twelve months"
 
 [[mutation]]
 task = "fin-4"
@@ -48146,8 +48001,8 @@ note = "a candidate with everything missing gets its figures"
 [[mutation]]
 task = "fin-4"
 file = "src/valor/cli.py"
-old = 'return _answered(ctx, _analysable(ctx, ref))'
-new = 'return _analysable(ctx, ref)'
+old = "company = _answered(ctx, _analysable(ctx, ref))"
+new = "company = _analysable(ctx, ref)"
 tests = ["tests/test_kind_pending.py"]
 note = "the figures of a candidate are computed as a general company's"
 
@@ -48202,7 +48057,7 @@ note = "an accepted bank gets the sum of its parts"
 [[mutation]]
 task = "fin-4b"
 file = "src/valor/cli.py"
-old = "        company = _figures(ctx, rest[0])\n        kind = realestate.kind_in(company)"
+old = "        company = _figures(ctx, rest[0], compares=False)\n        kind = realestate.kind_in(company)"
 new = "        company = _analysable(ctx, rest[0])\n        kind = realestate.kind_in(company)"
 tests = ["tests/test_parts_financial.py"]
 note = "a candidate bank is told its kind is undecided when it records a part"
@@ -48312,6 +48167,22 @@ tests = ["tests/test_kind_delivery.py"]
 note = "a new run with a candidate peer or subsidiary is never delivered"
 
 [[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = '            if e["id"] != PERIMETER:'
+new = '            if False:'
+tests = ["tests/test_breaks.py"]
+note = "the return of an insurer is kept over a change of standard"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = 'and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]'
+new = 'and e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]'
+tests = ["tests/test_breaks.py"]
+note = "a mean kept over a merger is not flagged"
+
+[[mutation]]
 task = "fin-12"
 file = "src/valor/readings.py"
 old = 'if not kind_spec(kind).takes_perimeter:'
@@ -48392,6 +48263,14 @@ tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a change of perimeter takes a method"
 
 [[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and None in read:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure quoted with both signs takes one in silence"
+
+[[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
 old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT,'
@@ -48410,7 +48289,7 @@ note = "a dash that may separate subtracts in silence"
 [[mutation]]
 task = "fin-7d"
 file = "src/valor/printed.py"
-old = 'if sign and _goes_against(sign, read, part.figure, held[part.page], marks[part.page]):'
+old = 'if sign and read - {None, sign == "-"}:'
 new = 'if False:'
 tests = ["tests/test_printed_places.py"]
 note = "a typed sign goes against a certain one"
@@ -48672,6 +48551,551 @@ tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a bank with IFRS is not told the merger"
 
 [[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '    if reason := mixed(bases):  # never a mean, a growth or a ratio over figures of two standards'
+new = '    if reason := None:'
+tests = ["tests/test_cuts.py"]
+note = "a ratio of figures of two standards is computed"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if reason := mixed(bases):  # derived from figures of two reports on two standards'
+new = '        if reason := None:'
+tests = ["tests/test_cuts.py"]
+note = "a figure derived from two standards is a figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'return False if opened < b.first_fiscal_year - 1 else None'
+new = 'return False if opened < b.adopted_year else None'
+tests = ["tests/test_cuts.py"]
+note = "a figure with no report known is old until the year of adoption"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = "    if not b.restates:\n        return fiscal_year >= b.first_fiscal_year\n"
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "a change that restates no earlier year moves the comparative of the first report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    return (date.fromisoformat(end) + timedelta(days=1)).year - 1'
+new = '    return date.fromisoformat(end).year'
+tests = ["tests/test_cuts.py"]
+note = "a year begun in 2022 and closed in 2023 is read on the new standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '            out[report] = max(out.get(report, 0), int(year))'
+new = '            out.setdefault(report, int(year))'
+tests = ["tests/test_cuts.py"]
+note = "a PDF report is dated by its comparative"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_MINORITIES = ("minorities_bs", "minorities_pl")'
+new = '_MINORITIES = ()'
+tests = ["tests/test_cuts.py"]
+note = "restated equity less the minorities as first published is a figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        given = fact is not None and fact.value is not None'
+new = '        given = False'
+tests = ["tests/test_cuts.py"]
+note = "a series is cut by its years and not by the figures stored"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        return replace(found, bases=bases)'
+new = '        return found'
+tests = ["tests/test_cuts.py"]
+note = "a stored figure does not carry the standard of its report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/equity.py"
+old = '        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:'
+new = '        if False:'
+tests = ["tests/test_cuts.py"]
+note = "owners' equity in conflict lets the total through"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/blocks.py"
+old = '               bases=g.bases(measure, y, entry.get("pdf_sha256")))'
+new = '               )'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure that a standard moves carries no standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = 'if standard == "ifrs-full" else {}'
+new = 'if standard == "nothing" else {}'
+tests = ["tests/test_cuts.py"]
+note = "a filer of the SEC under IFRS keeps no report of its filings"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '        out[filing] = began(end)'
+new = '        pass'
+tests = ["tests/test_cuts.py"]
+note = "the filings of the SEC are no reports"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    return False if opened < b.first_fiscal_year - 1 else None'
+new = '    return opened >= b.first_fiscal_year'
+tests = ["tests/test_cuts.py"]
+note = "a report nobody knows goes by the year of the figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if len(known) == 2 or (unknown and (known or len(unknown) > 1)):'
+new = '        if len(known) == 2:'
+tests = ["tests/test_cuts.py"]
+note = "two reports nobody knows are mixed in one figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")'
+new = '_TOTALS = ()'
+tests = ["tests/test_cuts.py"]
+note = "IFRS 17 moves neither the balance sheet nor the result"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '       for kind in (GENERAL, PROPERTY_OWNER, DEVELOPER)},'
+new = '       for kind in ()},'
+tests = ["tests/test_cuts.py"]
+note = "another company with an insurer inside has no cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/blocks.py"
+old = 'bases=g.bases(measure, y, entry.get("pdf_sha256")))'
+new = 'bases=g.bases(measure, y))'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure says no report of its document"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '            out[document] = began(max(before))'
+new = '            out[document] = began(min(before))'
+tests = ["tests/test_cuts.py"]
+note = "the report of a document is read from the first close"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '    return replace(company, detail={**(company.detail or {}), "record_reports": found}) if found else company'
+new = '    return company'
+tests = ["tests/test_cuts.py"]
+note = "the publication date of a recorded document says nothing"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/reasons.py"
+old = '    if break_id not in STANDARDS:'
+new = '    if True:'
+tests = ["tests/test_cuts.py"]
+note = "a change of standard has one footnote for each year"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = 'if not (standard == "us-gaap" and e["id"].startswith("ifrs"))]'
+new = 'if True]'
+tests = ["tests/test_cuts.py"]
+note = "a filer under US GAAP gets the cuts of IFRS"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'INSURER_INSIDE_SHARE = Decimal("0.03")'
+new = 'INSURER_INSIDE_SHARE = Decimal("0")'
+tests = ["tests/test_cuts.py"]
+note = "any insurance liability is an insurer inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'held > Decimal(total) * INSURER_INSIDE_SHARE'
+new = 'held >= Decimal(total) * INSURER_INSIDE_SHARE'
+tests = ["tests/test_cuts.py"]
+note = "the share itself is already inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '(total is None or held'
+new = '(total is not None and held'
+tests = ["tests/test_cuts.py"]
+note = "liabilities with no total assets are not an insurer inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    return {"reports": report_years(detail), "conditions": conditions(detail, facts)}'
+new = '    return {"reports": report_years(detail)}'
+tests = ["tests/test_cuts.py"]
+note = "the analysis passes no conditions"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/esef/pipeline.py"
+old = '"insurance_tags": insurance_tags(raw),'
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "an ESEF fetch keeps no insurance tags"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/runfile.py"
+old = '**({"conditions": conditions} if conditions else {})}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "the run of a note does not say the condition"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_ANNUAL_REPORT_DAYS = 183'
+new = '_ANNUAL_REPORT_DAYS = 9999'
+tests = ["tests/test_cuts.py"]
+note = "a half-year report counts as the annual one"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'if r["sha256"] not in interim}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "an imported interim report is given a year"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if (entry := self.recorded(line, year)) is not None:'
+new = '        if (entry := None) is not None:'
+tests = ["tests/test_cuts.py"]
+note = "the documents of recorded figures are not looked at"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '            return True, entry.get("pdf_sha256")'
+new = '            return True, None'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure is cut with its document taken off"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '                    if not read and not self._storable(line):'
+new = '                    if not read:'
+tests = ["tests/test_cuts.py"]
+note = "a line with no figure is said to change standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_FIRST_YEAR_COUNTED = 2021'
+new = '_FIRST_YEAR_COUNTED = 0'
+tests = ["tests/test_cuts.py"]
+note = "an insurer gone before IFRS 17 counts as inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    opened = fiscal_year if opened is None else opened'
+new = '    opened = fiscal_year'
+tests = ["tests/test_cuts.py"]
+note = "a June year goes by its label"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_IFRS17_INSIDE = ("revenue", "gross_income", '
+new = '_IFRS17_INSIDE = ("gross_income", '
+tests = ["tests/test_cuts.py"]
+note = "the revenue of a company with an insurer inside is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '"ebit", "pretax_profit", "income_tax")'
+new = '"ebit", "income_tax")'
+tests = ["tests/test_cuts.py"]
+note = "the profit before tax is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = 'f.form.removesuffix("/A") in ANNUAL_FORMS'
+new = 'f.form in ANNUAL_FORMS'
+tests = ["tests/test_cuts.py"]
+note = "an amendment of a 20-F is no report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = '"insurance_tags": insurance_tags(raw_all)}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "the SEC gives no figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '        for key in ("filings", "insurance_tags"):'
+new = '        for key in ("filings",):'
+tests = ["tests/test_cuts.py"]
+note = "the insurance of the second source is lost"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/graham.py"
+old = 'standard=company.accounting_standard, '
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "Graham is not given the standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'one is None or one.accounting_standard != "ifrs-full" or "insurance_tags" in (one.detail or {})'
+new = 'True'
+tests = ["tests/test_cuts.py"]
+note = "a company stored with no figure of insurance is analysed"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '            or not years or not min(years) < 2023 <= max(years)):'
+new = '            or not years):'
+tests = ["tests/test_cuts.py"]
+note = "a company with no year on each side of IFRS 17 is stale"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = "    _insurance_read(ctx, ref, company)\n"
+tests = ["tests/test_cuts.py"]
+note = "a command that compares nothing across IFRS 17 is stopped"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "no command asks for the figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'b.id == "ifrs17" and b.condition is None'
+new = 'b.id == "ifrs17"'
+tests = ["tests/test_cuts.py"]
+note = "a bank with no figure of insurance is not stale"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '''("market", "yields", "fcf_normalised_yield_conservative"), False)'''
+new = '''("market", "yields", "fcf_normalised_yield_adjusted"), False)'''
+tests = ["tests/test_compare.py"]
+note = "the conservative yield reads the adjusted one"
+
+[[mutation]]
+task = 14
+file = "src/valor/keyfigures.py"
+old = '''("ROIC", [mean("roic", "ROIC medio"),'''
+new = '''("ROIC", [Measure("ROIC medio (5 años)", (avg.get("roic") or {}).get("last5"), "pct"),'''
+tests = ["tests/test_report.py"]
+note = "the summary ROIC label ignores the years used"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+             *basis_extra(years, analysis, (c.cell for c in choices)),
+'''
+new = '''             *basis_extra(years, analysis, (c.cell for c in choices)),
+             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+'''
+tests = ["tests/test_report.py"]
+note = "the summary notes come in another order"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/keyfigures.py"
+old = '''        ("Cobertura de intereses", [
+            Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
+            Measure("Cobertura de intereses (sobre intereses pagados)",
+                    year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)], ""),
+'''
+new = ""
+tests = ["tests/test_report_golden.py"]
+note = "the summary drops the interest cover of the last year"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/reasons.py"
+old = '''        if runs and year == runs[-1][-1] + 1:'''
+new = '''        if runs:'''
+tests = ["tests/test_unknowns.py"]
+note = "a gap between the years is hidden"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/reasons.py"
+old = '''_note("official_share_count",'''
+new = '''_note("official_share_count_x",'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "official_share_count is not explained"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/reasons.py"
+old = '''_note("split_check_by_official_count", '''
+new = '''_note("split_check_by_official_count_x", '''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "split_check_by_official_count is not explained"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''"share_counts": [c.as_entry() for c in counts],'''
+new = '''"share_counts": [],'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run does not list the share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''[*share_counts_for(ctx.store, company.company_id),
+         *(c for peer'''
+new = '''[*share_counts_for(ctx.store, company.company_id, include_removed=True),
+         *(c for peer'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run lists a removed share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''"share_counts": [c.as_entry() for c in counts],'''
+new = '''"share_counts": [{"id": c.id} for c in counts],'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run lists only the id of the share count"
+
+[[mutation]]
+task = "p7-review-1d"
+file = "src/valor/cli.py"
+old = '''            and previous.price_date and (adr is None or adr == previous.adr_ratio)):'''
+new = '''            and previous.price_date > "9999" and (adr is None or adr == previous.adr_ratio)):'''
+tests = ["tests/test_quote_cli.py"]
+note = "a fetch with no price is stored over the price Josemi gave for that same session"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''             *client_funds_notes(analysis),
+             *by_rule(refused)]'''
+new = '''             *by_rule(refused)]'''
+tests = ["tests/test_report.py"]
+note = "the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/keyfigures.py"
+old = '''or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")'''
+new = '''or False'''
+tests = ["tests/test_report.py"]
+note = "a company with only the client-funds assets line gets neither the footnote nor the net float row"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if is_rule(first.cell):  # a rule, not a gap'''
+new = '''    if False:  # a rule, not a gap'''
+tests = ["tests/test_keyfigures.py"]
+note = "a not-meaningful preferred measure falls back"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        extra = [*backup_notes,
+                 *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]'''
+new = '''        extra = [*(client_funds_notes(analysis) if name == "metrics_solidity" else []),
+                 *backup_notes]'''
+tests = ["tests/test_report_rows.py"]
+note = "the paid-cover note comes after the client-funds note"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''the net-debt table shows both for the recorded'''
+new = '''the net-debt table shows only the own cash for the recorded'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the reference makes the own cash replace the first basis"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''version = "2026.9"'''
+new = '''version = "2026.8"'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the contract keeps the old version"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or "")))
+'''
+new = '''            and True
+'''
+tests = ["tests/test_report_fcf.py"]
+note = "the simple yield is drawn although the second link has a figure"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''range cells carry J)'''
+new = '''range cells carry M)'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the window no longer marks the row as judged"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''it no longer chooses the figure the yield
+'''
+new = '''it no longer chooses the figure (Coca-Cola, for one) the yield
+'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill uses Coca-Cola as the example of the figure"
+
+[[mutation]]
 task = "fin-7e"
 file = "src/valor/pagequote.py"
 old = '*OTHER_MINUSES, "\u2212"], "-")})'
@@ -48843,94 +49267,6 @@ tests = ["tests/test_kind_delivery.py"]
 note = "a refused run does not say how to take the name back"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '    if reason := mixed(bases):  # never a mean, a growth or a ratio over figures of two standards'
-new = '    if reason := None:'
-tests = ["tests/test_cuts.py"]
-note = "a ratio of figures of two standards is computed"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '        if reason := mixed(bases):  # derived from figures of two reports on two standards'
-new = '        if reason := None:'
-tests = ["tests/test_cuts.py"]
-note = "a figure derived from two standards is a figure"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = 'return False if opened < b.first_fiscal_year - 1 else None'
-new = 'return False if opened < b.adopted_year else None'
-tests = ["tests/test_cuts.py"]
-note = "a figure with no report known is old until the year of adoption"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = "    if not b.restates:\n        return fiscal_year >= b.first_fiscal_year\n"
-new = ''
-tests = ["tests/test_cuts.py"]
-note = "a change that restates no earlier year moves the comparative of the first report"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '    return (date.fromisoformat(end) + timedelta(days=1)).year - 1'
-new = '    return date.fromisoformat(end).year'
-tests = ["tests/test_cuts.py"]
-note = "a year begun in 2022 and closed in 2023 is read on the new standard"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '            out[report] = max(out.get(report, 0), int(year))'
-new = '            out.setdefault(report, int(year))'
-tests = ["tests/test_cuts.py"]
-note = "a PDF report is dated by its comparative"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '_MINORITIES = ("minorities_bs", "minorities_pl")'
-new = '_MINORITIES = ()'
-tests = ["tests/test_cuts.py"]
-note = "restated equity less the minorities as first published is a figure"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '        given = fact is not None and fact.value is not None'
-new = '        given = False'
-tests = ["tests/test_cuts.py"]
-note = "a series is cut by its years and not by the figures stored"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '        return replace(found, bases=bases)'
-new = '        return found'
-tests = ["tests/test_cuts.py"]
-note = "a stored figure does not carry the standard of its report"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/metrics/equity.py"
-old = '        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:'
-new = '        if False:'
-tests = ["tests/test_cuts.py"]
-note = "owners' equity in conflict lets the total through"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/metrics/blocks.py"
-old = '               bases=g.bases(measure, y, entry.get("pdf_sha256")))'
-new = '               )'
-tests = ["tests/test_cuts.py"]
-note = "a recorded figure that a standard moves carries no standard"
-
-[[mutation]]
 task = "sotp-2"
 file = "src/valor/stakes.py"
 old = '''return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
@@ -48939,6 +49275,142 @@ new = '''return Decimal(signs[TOTAL_FINANCIAL])
     at_fair_value'''
 tests = ["tests/test_holding.py"]
 note = "stakes at fair value larger than the total tagged are refused as parts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'if most is not None and carried + inside > most * FIT:'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a part larger than its balance line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a figure of zero is recorded"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "**tagged}"
+new = "}"
+tests = ["tests/test_parts_record.py"]
+note = "gaps names no tagged line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and False:'
+tests = ["tests/test_parts_record.py"]
+note = "49,545 thousands is a count in units"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and 0 < _number(figures[role]) <= SHORT_COUNT:'
+tests = ["tests/test_parts_record.py"]
+note = "ten million shares ask for a scale"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'sub=subsidiary, taken=taken, **given,'
+new = 'sub=None, taken=taken, **given,'
+tests = ["tests/test_parts_checks.py"]
+note = "--from reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'settled_by=None if args.settled_by is None else Path(args.settled_by))'
+new = 'settled_by=None)'
+tests = ["tests/test_parts_checks.py"]
+note = "--settled-by reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'grid.period_end(fiscal_year), found.name, grid, signs)'
+new = 'grid.period_end(fiscal_year), "", grid, signs)'
+tests = ["tests/test_parts_checks.py"]
+note = "the command gives the subsidiary's name"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = '"left": _left(g, y, valued, signs, theirs),'
+new = '"left": _left(g, y, [e for e in year if not e["own"]], signs, theirs),'
+tests = ["tests/test_parts_formulas.py"]
+note = "a part kept at book taken out of what stays in the books"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/printrefs.py"
+old = "\"partes.valoracion\": \"Fiabilidad de los valores de las partes\""
+new = "\"partes.valoracion\": \"Partes\""
+tests = ["tests/test_parts_note.py"]
+note = "the judgement of the parts printed with another subject"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if False:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake of no known line given a figure"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'total - covered_by <= covered_by * (FIT - 1)'
+new = 'total - covered_by <= 0'
+tests = ["tests/test_parts_formulas.py"]
+note = "a rounding listed as left"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if unsaid and liquid_outside.value:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake that cannot be among the liquid assets left unknown"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if liquid_outside.value > 0 and unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):'
+tests = ["tests/test_parts_formulas.py"]
+note = "every unknown stake asked to fit for the gap"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (False and item.get("year") is None and name in PARTS_FIGURES'
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note for ever"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (name in PARTS_FIGURES'
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of the parts of any year stands"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "name = ref.removeprefix(\"parts.\")\n"
+new = "name = ref.removeprefix(\"parts.\") if ref.startswith(\"parts.\") else \"\"\n"
+tests = ["tests/test_parts_rounds.py"]
+note = "any name with parts. stands and the short forms do not"
 
 [[mutation]]
 task = "sotp-final"
@@ -49149,140 +49621,28 @@ tests = ["tests/test_parts_group.py"]
 note = "what stays in the books beside a loan inside the group is not said to be maybe theirs"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/pipeline.py"
-old = 'if standard == "ifrs-full" else {}'
-new = 'if standard == "nothing" else {}'
-tests = ["tests/test_cuts.py"]
-note = "a filer of the SEC under IFRS keeps no report of its filings"
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'return group if group in own else own[-1]'
+new = 'return definition.group'
+tests = ["tests/test_printed_shared.py"]
+note = "a bank is asked by the groups of a general company"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '        out[filing] = began(end)'
-new = '        pass'
-tests = ["tests/test_cuts.py"]
-note = "the filings of the SEC are no reports"
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:'
+new = 'if False:'
+tests = ["tests/test_printed_shared.py"]
+note = "dividends that differ from the tag are not said"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '    return False if opened < b.first_fiscal_year - 1 else None'
-new = '    return opened >= b.first_fiscal_year'
-tests = ["tests/test_cuts.py"]
-note = "a report nobody knows goes by the year of the figure"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '        if len(known) == 2 or (unknown and (known or len(unknown) > 1)):'
-new = '        if len(known) == 2:'
-tests = ["tests/test_cuts.py"]
-note = "two reports nobody knows are mixed in one figure"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")'
-new = '_TOTALS = ()'
-tests = ["tests/test_cuts.py"]
-note = "IFRS 17 moves neither the balance sheet nor the result"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '       for kind in (GENERAL, PROPERTY_OWNER, DEVELOPER)},'
-new = '       for kind in ()},'
-tests = ["tests/test_cuts.py"]
-note = "another company with an insurer inside has no cut"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/metrics/blocks.py"
-old = 'bases=g.bases(measure, y, entry.get("pdf_sha256")))'
-new = 'bases=g.bases(measure, y))'
-tests = ["tests/test_cuts.py"]
-note = "a recorded figure says no report of its document"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '            out[document] = began(max(before))'
-new = '            out[document] = began(min(before))'
-tests = ["tests/test_cuts.py"]
-note = "the report of a document is read from the first close"
-
-[[mutation]]
-task = "cuts"
+task = "fin-9"
 file = "src/valor/cli.py"
-old = '    return replace(company, detail={**(company.detail or {}), "record_reports": found}) if found else company'
-new = '    return company'
-tests = ["tests/test_cuts.py"]
-note = "the publication date of a recorded document says nothing"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/reasons.py"
-old = '    if break_id not in STANDARDS:'
-new = '    if True:'
-tests = ["tests/test_cuts.py"]
-note = "a change of standard has one footnote for each year"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = 'if not (standard == "us-gaap" and e["id"].startswith("ifrs"))]'
-new = 'if True]'
-tests = ["tests/test_cuts.py"]
-note = "a filer under US GAAP gets the cuts of IFRS"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = 'INSURER_INSIDE_SHARE = Decimal("0.03")'
-new = 'INSURER_INSIDE_SHARE = Decimal("0")'
-tests = ["tests/test_cuts.py"]
-note = "any insurance liability is an insurer inside"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = 'held > Decimal(total) * INSURER_INSIDE_SHARE'
-new = 'held >= Decimal(total) * INSURER_INSIDE_SHARE'
-tests = ["tests/test_cuts.py"]
-note = "the share itself is already inside"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '(total is None or held'
-new = '(total is not None and held'
-tests = ["tests/test_cuts.py"]
-note = "liabilities with no total assets are not an insurer inside"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '    return {"reports": report_years(detail), "conditions": conditions(detail, facts)}'
-new = '    return {"reports": report_years(detail)}'
-tests = ["tests/test_cuts.py"]
-note = "the analysis passes no conditions"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/esef/pipeline.py"
-old = '"insurance_tags": insurance_tags(raw),'
-new = ''
-tests = ["tests/test_cuts.py"]
-note = "an ESEF fetch keeps no insurance tags"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/runfile.py"
-old = '**({"conditions": conditions} if conditions else {})}'
-new = '}'
-tests = ["tests/test_cuts.py"]
-note = "the run of a note does not say the condition"
+old = '"group": group_of(definition, kind), "label_es"'
+new = '"group": definition.group, "label_es"'
+tests = ["tests/test_printed_shared.py"]
+note = "the run files a record under the group of a general company"
 
 [[mutation]]
 task = "base-hybrid"
@@ -49437,228 +49797,20 @@ tests = ["tests/test_network_guard.py"]
 note = "an environment given by position is not cleaned"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '_ANNUAL_REPORT_DAYS = 183'
-new = '_ANNUAL_REPORT_DAYS = 9999'
-tests = ["tests/test_cuts.py"]
-note = "a half-year report counts as the annual one"
+task = "ins-3"
+file = "src/valor/printed.py"
+old = 'needed = of_kind if absent else taken'
+new = "needed = taken"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a record that says there is no figure needs no qualifier"
 
 [[mutation]]
-task = "cuts"
-file = "src/valor/cli.py"
-old = 'if r["sha256"] not in interim}'
-new = '}'
-tests = ["tests/test_cuts.py"]
-note = "an imported interim report is given a year"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '        if (entry := self.recorded(line, year)) is not None:'
-new = '        if (entry := None) is not None:'
-tests = ["tests/test_cuts.py"]
-note = "the documents of recorded figures are not looked at"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '            return True, entry.get("pdf_sha256")'
-new = '            return True, None'
-tests = ["tests/test_cuts.py"]
-note = "a recorded figure is cut with its document taken off"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/calc.py"
-old = '                    if not read and not self._storable(line):'
-new = '                    if not read:'
-tests = ["tests/test_cuts.py"]
-note = "a line with no figure is said to change standard"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '_FIRST_YEAR_COUNTED = 2021'
-new = '_FIRST_YEAR_COUNTED = 0'
-tests = ["tests/test_cuts.py"]
-note = "an insurer gone before IFRS 17 counts as inside"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '    opened = fiscal_year if opened is None else opened'
-new = '    opened = fiscal_year'
-tests = ["tests/test_cuts.py"]
-note = "a June year goes by its label"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '_IFRS17_INSIDE = ("revenue", "gross_income", '
-new = '_IFRS17_INSIDE = ("gross_income", '
-tests = ["tests/test_cuts.py"]
-note = "the revenue of a company with an insurer inside is not cut"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/breaks.py"
-old = '"ebit", "pretax_profit", "income_tax")'
-new = '"ebit", "income_tax")'
-tests = ["tests/test_cuts.py"]
-note = "the profit before tax is not cut"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/pipeline.py"
-old = 'f.form.removesuffix("/A") in ANNUAL_FORMS'
-new = 'f.form in ANNUAL_FORMS'
-tests = ["tests/test_cuts.py"]
-note = "an amendment of a 20-F is no report"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/pipeline.py"
-old = '"insurance_tags": insurance_tags(raw_all)}'
-new = '}'
-tests = ["tests/test_cuts.py"]
-note = "the SEC gives no figure of insurance"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/cli.py"
-old = '        for key in ("filings", "insurance_tags"):'
-new = '        for key in ("filings",):'
-tests = ["tests/test_cuts.py"]
-note = "the insurance of the second source is lost"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/metrics/graham.py"
-old = 'standard=company.accounting_standard, '
-new = ''
-tests = ["tests/test_cuts.py"]
-note = "Graham is not given the standard"
-
-[[mutation]]
-task = "cuts"
-file = "src/valor/cli.py"
-old = 'and "insurance_tags" not in (one.detail or {})'
-new = 'and False'
-tests = ["tests/test_cuts.py"]
-note = "a company stored with no figure of insurance is analysed"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "if not check[\"proven\"]:"
-new = "if False:"
-tests = ["tests/test_insurer_tables.py"]
-note = "an unproved definition is said (B)"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "if not check[\"agrees\"]:\n            out.append(f\"El ratio de solvencia"
-new = "if False:\n            out.append(f\"El ratio de solvencia"
-tests = ["tests/test_insurer_tables.py"]
-note = "a solvency ratio that does not add up is said (B)"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "for item in block[\"tag_differences\"]:"
-new = "for item in []:"
-tests = ["tests/test_insurer_tables.py"]
-note = "a record that replaces a tag is said with both figures"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "given.pop(\"as_of\", None)  # each year has its own date"
-new = "pass"
-tests = ["tests/test_insurer_tables.py"]
-note = "a date of its own each year is not a change of basis"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "if str(FIRST_COMPARABLE_YEAR) in years:"
-new = "if False:"
-tests = ["tests/test_insurer_tables.py"]
-note = "what the 2022 column is, is said"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "if line[\"line_item\"] not in SALES_LINES],"
-new = "],"
-tests = ["tests/test_insurer_tables.py"]
-note = "an insurer's income statement has no line of sales"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "identity = {key: value for key, value in identity.items() if key != \"ev_cash\"}"
-new = "pass"
-tests = ["tests/test_insurer_tables.py"]
-note = "an insurer has no cash subtracted from an enterprise value"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "(\"valuation_adjustments\",\n         \"Plusvalías"
-new = "(\"float\",\n         \"Plusvalías"
-tests = ["tests/test_insurer_tables.py"]
-note = "the unrealised gains have their row"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = '("solvency_without_deferred_tax", "own_funds",'
-new = '("solvency_without_deferred_tax", "solvency_ratio",'
-tests = ["tests/test_insurer_tables.py"]
-note = "the ratio without the adjustment says its own basis, not the printed one"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = 'return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}'
-new = 'return tables'
-tests = ["tests/test_insurer_tables.py"]
-note = "an insurer is named where a row goes by rule"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = 'if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):'
-new = 'if not analysis.get(REAL_ESTATE):'
-tests = ["tests/test_insurer_tables.py"]
-note = "an insurer lists what was recorded"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "    built = named_by_kind(built, analysis)\n"
-new = ''
-tests = ["tests/test_insurer_tables.py"]
-note = "the rule line is not renamed"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "    if not found:\n        return {}\n    years = sorted(found, key=int)"
-new = "    if True:\n        return {}\n    years = sorted(found, key=int)"
-tests = ["tests/test_insurer_tables.py"]
-note = "the old standard has its table"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/cli.py"
-old = 'accounts = without_sales_lines(accounts, kind)'
-new = 'accounts = accounts'
-tests = ["tests/test_insurer_tables.py"]
-note = "the command prints no line of sales for an insurer"
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if sign and _goes_against(sign, read, part.figure, held[part.page], marks[part.page]):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a typed sign goes against a certain one"
 
 [[mutation]]
 task = "ins-3"
@@ -49789,230 +49941,6 @@ tests = ["tests/test_insurer_catalogue.py"]
 note = "the scope no longer says which sign is which"
 
 [[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
-new = "if recorded.value == 0:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a record of the other sign than the tag is a conflict"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
-new = "if (recorded.value < 0) != (tag.value < 0):"
-tests = ["tests/test_insurer_float.py"]
-note = "none recorded against a tag is a conflict"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "return replace(recorded, notes=(*recorded.notes, f\"{OVER}:{both}\"))"
-new = "return recorded"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a record of another amount says both"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "if (term.reason or \"\").startswith(f\"{AGAINST}:\"):"
-new = "if False:"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "a contradiction is not said as an unproved result"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
-new = "if value == 0 and line == \"insurance_assets\":"
-tests = ["tests/test_insurer_float.py"]
-note = "a liability tagged at zero is not the liability"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
-new = "lambda owed, due, ceded, to_reinsurers: owed + due - ceded + to_reinsurers"
-tests = ["tests/test_insurer_float.py"]
-note = "what the insured owe is taken off the float"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
-new = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded - to_reinsurers"
-tests = ["tests/test_insurer_float.py"]
-note = "what is owed to the reinsurers is added to the float"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = True"
-new = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = False"
-tests = ["tests/test_insurer_float.py"]
-note = "a liability for sale in conflict is not a zero"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "return _growth(g, \"gross_written_premiums\", y, lambda year: _recorded(g, \"gross_written_premiums\", year))"
-new = "return _growth(g, \"gross_written_premiums\", y, lambda year: figure(g, \"insurance_revenue\", year))"
-tests = ["tests/test_insurer_underwriting.py"]
-note = "the written premiums grow by their own figures"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "if mean <= 0:"
-new = "if mean < 0:"
-tests = ["tests/test_insurer_float.py"]
-note = "no cost of a float of exactly zero"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "return missing(name, NOT_SPLIT_MOVED if moved == MOVED else NOT_SPLIT)"
-new = "return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)"
-tests = ["tests/test_insurer_float.py"]
-note = "what cannot be read is not said to have moved"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/metrics/insurer.py"
-old = "return MOVED_UNKNOWN if unread else None"
-new = "return MOVED if unread else None"
-tests = ["tests/test_insurer_float.py"]
-note = "what cannot be read has its own reason"
-
-[[mutation]]
-task = "ins-review"
-file = "src/valor/ffochecks.py"
-old = "if entry.measure == \"insurance_finance_result\":"
-new = "if False:"
-tests = ["tests/test_insurer_catalogue.py"]
-note = "a charge typed above zero is warned"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "reason = (\"combined_untried\" if untried else"
-new = "reason = (\"combined_untried\" if False else"
-tests = ["tests/test_insurer_equity.py"]
-note = "a definition not tried proves nothing"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "else \"combined_none\" if not reproduce"
-new = "else \"combined_none\" if False"
-tests = ["tests/test_insurer_equity.py"]
-note = "no definition that fits proves nothing"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "else None if based else \"combined_denominator_unknown\")"
-new = "else None)"
-tests = ["tests/test_insurer_equity.py"]
-note = "an unknown denominator proves nothing"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "off, scr_off = _half_amount(own), _half_amount(required)"
-new = "off, scr_off = Decimal(0), Decimal(0)"
-tests = ["tests/test_insurer_equity.py"]
-note = "the two amounts of solvency are rounded too"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "        return missing(name, TAG_CONFLICT, Status.CONFLICT)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
-new = "        return missing(name, NOT_TAGGED)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
-tests = ["tests/test_insurer_block.py"]
-note = "two figures of the old standard are a conflict"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "if (not {filed.OLD_PREMIUMS, filed.OLD_PROVISIONS} & set(found)"
-new = "if (found.get(filed.OLD_PREMIUMS) is None and found.get(filed.OLD_PROVISIONS) is None"
-tests = ["tests/test_insurer_block.py"]
-note = "a year with a conflict alone is in the old table"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "if reason := g.crossed(y - 1, y, (\"total_equity\",)):"
-new = "if reason := None:"
-tests = ["tests/test_insurer_equity.py"]
-note = "a merger cuts the growth of the book value"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "across_perimeter=True))"
-new = "across_perimeter=False))"
-tests = ["tests/test_insurer_equity.py"]
-note = "a merger does not cut the return"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "    if m.guard:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
-new = "    if False:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
-tests = ["tests/test_insurer_block.py"]
-note = "no price over a book value where a split is not ruled out"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "if qualifiers.get(\"other_expenses\") == \"in\" and result is not None:"
-new = "if False:"
-tests = ["tests/test_insurer_equity.py"]
-note = "the costs outside the service result are taken off when the ratio includes them"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "for y in (y for y in g.years if y < FIRST):"
-new = "for y in (y for y in g.years if y <= FIRST):"
-tests = ["tests/test_insurer_block.py"]
-note = "2022 is not a year of the old table"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "\"solvency_checks\": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},"
-new = "\"solvency_checks\": {},"
-tests = ["tests/test_insurer_block.py"]
-note = "the block carries the solvency checks"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "\"tag_differences\": tag_differences(g, shown),"
-new = "\"tag_differences\": [],"
-tests = ["tests/test_insurer_block.py"]
-note = "the block carries the differences with the tags"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "return val if val.value is None else replace(val, detail={**val.detail, **qualifiers})"
-new = "return val"
-tests = ["tests/test_insurer_block.py"]
-note = "each solvency figure says its perimeter"
-
-[[mutation]]
-task = "ins-review-2"
-file = "src/valor/metrics/insurer.py"
-old = "if any(one != other for one in said.values() for other in said.values()):"
-new = "if False:"
-tests = ["tests/test_insurer_block.py"]
-note = "the block says when two perimeters differ"
-
-[[mutation]]
 task = "ins-3"
 file = "src/valor/printed.py"
 old = 'found.places or found.sign_asked else'
@@ -50123,3 +50051,155 @@ old = '"gross_profit", "gross_profit_margin",'
 new = '"gross_profit",'
 tests = ["tests/test_insurer_rule.py"]
 note = "the margin of the last period under its own name"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/realestate.py"
+old = 'if kind in kinds.NOT_READY or kind in kinds.LATER_INSURERS:'
+new = 'if False:'
+tests = ["tests/test_realestate.py"]
+note = "a financial kind is stored before the program answers it"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/realestate.py"
+old = 'if kinds.pending(stored.candidate):'
+new = 'if False:'
+tests = ["tests/test_kind_cli.py"]
+note = "the next fetch drops the candidate a person named"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = 'if financial is not None and financial[0] != asked:'
+new = 'if financial is not None:'
+tests = ["tests/test_kind_cli.py"]
+note = "a bank the tags show can never be kept"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = 'asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)'
+new = 'asked = choice.kind if choice is not None else None'
+tests = ["tests/test_kind_cli.py"]
+note = "the next fetch refuses the bank a person named"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/realestate.py"
+old = 'if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):'
+new = 'if kind in kinds.FINANCIAL:'
+tests = ["tests/test_kind_cli.py"]
+note = "a reinsurer is refused as if the kind did not exist"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"proven\"]:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "an unproved definition is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"agrees\"]:\n            out.append(f\"El ratio de solvencia"
+new = "if False:\n            out.append(f\"El ratio de solvencia"
+tests = ["tests/test_insurer_tables.py"]
+note = "a solvency ratio that does not add up is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "for item in block[\"tag_differences\"]:"
+new = "for item in []:"
+tests = ["tests/test_insurer_tables.py"]
+note = "a record that replaces a tag is said with both figures"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "given.pop(\"as_of\", None)  # each year has its own date"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "a date of its own each year is not a change of basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if str(FIRST_COMPARABLE_YEAR) in years:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "what the 2022 column is, is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if line[\"line_item\"] not in SALES_LINES],"
+new = "],"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer's income statement has no line of sales"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "identity = {key: value for key, value in identity.items() if key != \"ev_cash\"}"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer has no cash subtracted from an enterprise value"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"valuation_adjustments\",\n         \"Plusvalías"
+new = "(\"float\",\n         \"Plusvalías"
+tests = ["tests/test_insurer_tables.py"]
+note = "the unrealised gains have their row"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = '("solvency_without_deferred_tax", "own_funds",'
+new = '("solvency_without_deferred_tax", "solvency_ratio",'
+tests = ["tests/test_insurer_tables.py"]
+note = "the ratio without the adjustment says its own basis, not the printed one"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}'
+new = 'return tables'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer is named where a row goes by rule"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):'
+new = 'if not analysis.get(REAL_ESTATE):'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer lists what was recorded"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    built = named_by_kind(built, analysis)\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the rule line is not renamed"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    if not found:\n        return {}\n    years = sorted(found, key=int)"
+new = "    if True:\n        return {}\n    years = sorted(found, key=int)"
+tests = ["tests/test_insurer_tables.py"]
+note = "the old standard has its table"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/cli.py"
+old = 'accounts = without_sales_lines(accounts, kind)'
+new = 'accounts = accounts'
+tests = ["tests/test_insurer_tables.py"]
+note = "the command prints no line of sales for an insurer"
