@@ -44324,7 +44324,7 @@ note = "the judgement of the parts with other values"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/notecheck.py"
-old = "if not any(not live.in_comment(m.start()) for m in PARTS_HEADING.finditer(live.original)):"
+old = "if not _prints_parts_heading(live):"
 new = "if False:"
 tests = ["tests/test_parts_note.py"]
 note = "the parts with no heading"
@@ -44332,8 +44332,8 @@ note = "the parts with no heading"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/notecheck.py"
-old = "not live.in_comment(m.start()) for m in PARTS_HEADING"
-new = "True for m in PARTS_HEADING"
+old = "if not live.in_comment(at):"
+new = "if True:"
 tests = ["tests/test_parts_note.py"]
 note = "the heading of the parts hidden in a comment"
 
@@ -44380,8 +44380,8 @@ note = "a value per share gets through"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "(?:(?:\\s*/\\s*|"
-new = "(?:(?:\\s*//\\s*|"
+old = "(?:(?:\\s{{0,4}}/\\s{{0,4}}|"
+new = "(?:(?:\\s{{0,4}}//\\s{{0,4}}|"
 tests = ["tests/test_value_verdicts.py"]
 note = "a value per share written with a slash gets through"
 
@@ -44412,16 +44412,16 @@ note = "«3 € la acción»"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "(?:y|a|o|-|–)\\s*)?\""
-new = "(?:x)\\s*)?\""
+old = "(?:y|a|o|-|–)\\s{{0,4}})?\""
+new = "(?:x)\\s{{0,4}})?\""
 tests = ["tests/test_value_verdicts.py"]
 note = "a range of values per share"
 
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "\\s*unos\\b)?\\s*)?\")"
-new = "\\s*unos\\b)?\\s*){0}\")"
+old = "(?:unos|casi)\\b)?\\s{0,4})?\")"
+new = "(?:unos|casi)\\b)?\\s{0,4}){0}\")"
 tests = ["tests/test_value_verdicts.py"]
 note = "a total said first and then per share"
 
@@ -44460,8 +44460,8 @@ note = "«podría valer» gets through"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "(?:19|20)\\d\\d(?!\\d|[.,]\\d))\")"
-new = "(?:18)\\d\\d(?!\\d|[.,]\\d))\")"
+old = "(?:19|20)\\d\\d(?!\\d|[.,]\\d)\""
+new = "(?:18)\\d\\d(?!\\d|[.,]\\d)\""
 tests = ["tests/test_value_verdicts.py"]
 note = "a date between the verb and the amount"
 
@@ -44492,7 +44492,7 @@ note = "«vale la pena» refused"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "return BLANKS.sub(\" \", EMPHASIS.sub(\"\", prose))"
+old = "return BLANKS.sub(\" \", MARKS.sub(\"\", EMPHASIS.sub(\"\", LINK.sub(r\"\\1\", prose))))"
 new = "return prose"
 tests = ["tests/test_value_verdicts.py"]
 note = "an anchored figure hides a value"
@@ -44500,8 +44500,8 @@ note = "an anchored figure hides a value"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "return BLANKS.sub(\" \", EMPHASIS.sub(\"\", prose))"
-new = "return BLANKS.sub(\" \", prose)"
+old = "return BLANKS.sub(\" \", MARKS.sub(\"\", EMPHASIS.sub(\"\", LINK.sub(r\"\\1\", prose))))"
+new = "return BLANKS.sub(\" \", MARKS.sub(\"\", LINK.sub(r\"\\1\", prose)))"
 tests = ["tests/test_value_verdicts.py"]
 note = "bold hides a value per share"
 
@@ -44548,16 +44548,16 @@ note = "«vale en bolsa» refused"
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "(?!\\b(?:pero|aunque|mientras|sino)\\b|"
-new = "(?!\\b(?:xxxx)\\b|"
+old = "rf\"(?im)(?:^|[.;:]\\s)[ \\t]*"
+new = "rf\"(?im)(?:^|[.;:,]?\\s)[ \\t]*"
 tests = ["tests/test_value_verdicts.py"]
 note = "the market's clause frees the opinion after it"
 
 [[mutation]]
 task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "if \"razonable\" not in found[0].lower():"
-new = "if False:"
+old = "if \"razonable\" not in found[0].lower() or STATED"
+new = "if STATED"
 tests = ["tests/test_value_verdicts.py"]
 note = "a payment in shares frees «valor intrínseco»"
 
@@ -44760,3 +44760,323 @@ old = "margen\\s+de\\s+subida"
 new = "xargen\\s+de\\s+subida"
 tests = ["tests/test_value_verdicts.py"]
 note = "«margen de subida» of the share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "(?:[^\\W\\d]+\\s+){{0,3}}$"
+tests = ["tests/test_value_verdicts.py"]
+note = "«las partes dicen que» after the market"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,30}}$"
+tests = ["tests/test_value_verdicts.py"]
+note = "a long stretch between the market and «vale»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?!que\\b)[^\\W\\d]+\\s+){{0,3}}$"
+new = "$"
+tests = ["tests/test_value_verdicts.py"]
+note = "a short subject after the market refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "or MARKET_AFTER.match(text, found.end())"
+new = ""
+tests = ["tests/test_value_verdicts.py"]
+note = "a market figure dated after it refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "al\\s{1,4}(?:cierre|"
+new = "al\\s{1,4}(?:xierre|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«por acción al cierre» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?<![\\d.,])\\d[\\d.,]{0,20} ?%)"
+new = ")"
+tests = ["tests/test_value_verdicts.py"]
+note = "a percentage between the verb and the amount"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "equivalentes?\\s+a|casi|unos)\\b,?|,)\""
+new = "equivalentes?\\s+a|casi|unos)\\b,?)\""
+tests = ["tests/test_value_verdicts.py"]
+note = "a total and a comma and then per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|que\\s+son|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«que son»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|y\\s+eso\\s+son|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«y eso son»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|equivalentes?\\s+a|casi|unos)\\b"
+new = "|casi|unos)\\b"
+tests = ["tests/test_value_verdicts.py"]
+note = "«equivalentes a»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:\\s{0,4}(?:unos|casi)\\b)?"
+new = "(?:\\s{0,4}(?:xx)\\b)?"
+tests = ["tests/test_value_verdicts.py"]
+note = "«, o casi» before the amount per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "o\\s+lo\\s+que\\s+es\\s+lo\\s+mismo|o|"
+new = "o|"
+tests = ["tests/test_value_verdicts.py"]
+note = "«o lo que es lo mismo»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = " or STATED.match(text, found.end()):"
+new = ":"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares frees «el valor razonable es de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "for end in (SENTENCE_END, BLOCK_LINE)"
+new = "for end in (SENTENCE_END,)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a payment in shares of a heading frees the next line"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?m)^ ?(?:#{1,6} [^\\n]*\\n|"
+new = "(?m)^ ?(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "a heading does not end the exemption"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?:[-*+]|\\d{1,3}[.)]) [^\\n]*\\n(?! "
+new = "|(?:xx) [^\\n]*\\n(?! "
+tests = ["tests/test_value_verdicts.py"]
+note = "a list item does not end the exemption"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "[^\\n]*\\n(?! (?!(?:[-*+]|\\d{1,3}[.)]) )))"
+new = "[^\\n]*\\n)"
+tests = ["tests/test_value_verdicts.py"]
+note = "a list item that goes on in the next line"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"(?im)(?:^|[.;:]\\s)[ \\t]*"
+new = "rf\"(?i)(?:[.;:]\\s)[ \\t]*"
+tests = ["tests/test_value_verdicts.py"]
+note = "a market figure that opens the note refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:^|[.;:,(\\\"“]\\s?|"
+new = "(?:^|[.;:(\\\"“]\\s?|"
+tests = ["tests/test_value_verdicts.py"]
+note = "an option named after a comma refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"(?im)(?:^|[.;:,(\\\"“]\\s?|\\b(?:y|pero|aunque|mientras|porque|que|si|cuando|como)\\s)[ \\t]*"
+new = "r\"(?im)[ \\t]*"
+tests = ["tests/test_value_verdicts.py"]
+note = "a word that goes by frees the verdict"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\b(?:y|pero|aunque|mientras|porque|que|si|cuando|como)\\s"
+new = "\\b(?:xx)\\s"
+tests = ["tests/test_value_verdicts.py"]
+note = "an option named after «y» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|\\s+(?:extraordinari[oa]s?|"
+new = "|\\s+(?:xx|"
+tests = ["tests/test_value_verdicts.py"]
+note = "the adjective of a dividend"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?:el|la|los|las)\\s+)?[\\w&\\-]{1,30}|\\s+a\\s+cuenta"
+new = "[\\w&\\-]{1,30}|\\s+a\\s+cuenta"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el dividendo de la compañía» refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\bvalor\\s+por\\s+acci"
+new = "rf\"\\bxalor\\s+por\\s+acci"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el valor por acción es de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\b(?:arrojan?|dan?)\\s+un"
+new = "rf\"\\b(?:xx)\\s+un"
+tests = ["tests/test_value_verdicts.py"]
+note = "«arroja un valor de»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"\\blas\\s+acciones(?:"
+new = "rf\"\\bxas\\s+acciones(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "«las acciones valdrían»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = " and not of_an_asset(m):"
+new = ":"
+tests = ["tests/test_value_verdicts.py"]
+note = "room for the rents refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return bool(ROOM.match(found[0])) and bool("
+new = "return bool("
+tests = ["tests/test_value_verdicts.py"]
+note = "a portfolio beside the value of the share frees it"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "OF_ASSET.match(text, found.end())\n"
+new = "False\n"
+tests = ["tests/test_value_verdicts.py"]
+note = "«de la cartera» after the room"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "or ASSET_HAS.search(text, max(0, found.start() - 100), found.start()))"
+new = ")"
+tests = ["tests/test_value_verdicts.py"]
+note = "«el suelo tiene» before the room"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:precios?\\s+del?\\s+(?:(?:la|el|las|los)\\s+)?)?{_ASSET}"
+new = "{_ASSET}"
+tests = ["tests/test_value_verdicts.py"]
+note = "the price of a land or a metal"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|petr[óo]leo|crudo|gas|oro|plata|cobre|"
+new = "|"
+tests = ["tests/test_value_verdicts.py"]
+note = "the room of a commodity refused"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "rf\"(?i)\\s+(?:de|del|en|para)\\s+{_DET}"
+new = "rf\"(?i)\\s+(?:de|del|en|para)\\s+"
+tests = ["tests/test_value_verdicts.py"]
+note = "«de su cartera»"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "LINK.sub(r\"\\1\", prose)"
+new = "prose"
+tests = ["tests/test_value_verdicts.py"]
+note = "a link hides a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "MARKS = re.compile(r\"`+|"
+new = "MARKS = re.compile(r\""
+tests = ["tests/test_value_verdicts.py"]
+note = "code marks hide a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "|(?<![^\\W_])_|_(?![^\\W_])\")"
+new = "\")"
+tests = ["tests/test_value_verdicts.py"]
+note = "underscores hide a value per share"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "(?:(?:\\s{{0,4}}/\\s{{0,4}}|"
+new = "(?:(?:\\s*/\\s*|"
+tests = ["tests/test_value_verdicts.py"]
+note = "a slash many lines below"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "r\"\\s{0,4}(?:[(:]|,?\\s{0,4}(?:"
+new = "r\"\\s*(?:[(:]|,?\\s{0,4}(?:"
+tests = ["tests/test_value_verdicts.py"]
+note = "a bracket many lines below"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "if found and found[1][0] == fence[0]"
+new = "if False and found[1][0] == fence[0]"
+tests = ["tests/test_parts_note.py"]
+note = "a fence that never closes"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/notecheck.py"
+old = "elif found and not (found[1][0]"
+new = "elif False and not (found[1][0]"
+tests = ["tests/test_parts_note.py"]
+note = "a heading inside a fence"

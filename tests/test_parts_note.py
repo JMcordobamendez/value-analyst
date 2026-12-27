@@ -105,3 +105,11 @@ def test_the_judgement_of_the_parts_is_printed_in_words():
     labels = {FILING: Label("Cuentas 2025")}
     said = plain(f"[juicio: partes.valoracion=mixta; fuentes: {FILING}]", labels)
     assert said.strip() == "Valoración de las partes: mixta. Fuentes: Cuentas 2025"
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_a_heading_inside_a_fence_is_not_the_heading_of_the_parts(fence):
+    assert "parts_heading_missing" in findings(f"{fence}\n{HEADING}\n{fence}\n", run_with())
+    assert "parts_heading_missing" in findings(f"{fence}text\n{HEADING}\n", run_with())  # never closed
+    assert "parts_heading_missing" not in findings(f"{fence}\ncode\n{fence}\n\n{HEADING}\n", run_with())
+    assert "parts_heading_missing" not in findings(f"<!--\n{fence}\n-->\n{HEADING}\n", run_with())

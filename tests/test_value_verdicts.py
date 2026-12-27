@@ -131,7 +131,15 @@ def test_ordinary_phrases_of_a_note_about_a_company_are_not_a_verdict(phrase):
     "es de 3 €.",
     "En el plan de acciones hay opciones. El valor intrínseco de la acción es de 3 €.",
     "En el plan de acciones, el valor intrínseco de la acción es de 3 €.",
-    "El valor razonable de la acción es de 3 €. El plan de acciones acaba en 2027."])
+    "El valor razonable de la acción es de 3 €. El plan de acciones acaba en 2027.",
+    # the same without «es de», which frees nothing whatever is around it
+    "La concesión de la autopista acaba en 2040 y el valor razonable de la acción supera los 3 €.",
+    "El valor razonable de la acción en la fecha de concesión fue de 2 €. El valor razonable de la acción "
+    "supera los 3 €.",
+    "El valor razonable de la acción en la fecha de concesión fue de 2 €.\n\nEl valor razonable de la acción "
+    "supera los 3 €.",
+    "El valor razonable de la acción supera los 3 €. El plan de acciones acaba en 2027.",
+    "En el plan de acciones, el valor intrínseco de la acción supera los 3 €."])
 def test_a_payment_in_shares_elsewhere_does_not_free_a_verdict(phrase):
     assert verdicts(phrase), phrase
 
@@ -145,10 +153,98 @@ def test_a_finding_of_a_value_per_share_names_the_line_of_the_note():
 @pytest.mark.parametrize("piece", [
     "La empresa vale mucho y no dice cuánto, ni en 2025 ni después. ",
     "vale ", "valor razonable de la acción ", "1.", "1 € ", "vale 1 € ", "La suma de las partes es de ",
-    "La acción de Prosegur ", " ", "* ", "por acción, "])
+    "La acción de Prosegur ", " ", "* ", "por acción, ", "[", "[a](", "_", "`", "el dividendo de ",
+    "la cartera de ", "upside ", "- x\n", "# x\n", "1 % ", "vale 1 millones, ", "\n"])
 def test_the_search_for_a_verdict_ends_on_a_long_text(piece):
     """200 KB of the worst a note could hold: no expression grows with the square of the text."""
     long = (piece * (200_000 // len(piece) + 1))[:200_000]
     start = perf_counter()
     verdicts(long)
     assert perf_counter() - start < 20
+
+
+# What the independent review found: the exemptions freed opinions, and plain forms got through.
+
+@pytest.mark.parametrize("phrase", [
+    # the market said somewhere before does not free an opinion: only what opens its sentence
+    "Con Cash a precio de mercado, Prosegur vale 5 € por acción.",
+    "Valorando las participadas a su precio de cierre, la empresa vale 5 € por acción.",
+    "Contando la filial que cotiza en bolsa, la matriz vale 5 € por acción.",
+    "La posición en el mercado es tan buena que la empresa vale 5 € por acción.",
+    "A precio de mercado las partes dicen que Prosegur vale 3,10 € por acción.",
+    # a percentage between the verb and the amount, and a total said first
+    "Prosegur valdría, contando el 81 % de Cash, 3 € por acción.",
+    "La empresa vale, con un descuento del 20 %, 3 € por acción.",
+    "La empresa vale 1.400 millones, 2,60 € por acción.",
+    "La empresa vale 1.400 millones, que son 2,60 € por acción.",
+    "La empresa vale 1.400 millones, equivalentes a 2,60 € por acción.",
+    "La empresa vale 1.400 millones, casi 2,60 € por acción.",
+    "La empresa vale 1.400 millones, unos 2,60 € por acción.",
+    "La empresa vale 1.400 millones, o lo que es lo mismo, 2,60 € por acción.",
+    "La empresa vale 1.400 millones y eso son 2,60 € por acción.",
+    # a payment in shares does not free «el valor razonable de la acción es de»
+    "Descontado el plan de incentivos, el valor razonable de la acción es de 5 €.",
+    "Tras la combinación de negocios, el valor razonable de la acción es de 5 €.",
+    "### Plan de acciones\nEl valor razonable de la acción es de 5 €.",
+    # nor from a heading or a list item to the next line
+    "### Plan de acciones\nEl valor razonable de la acción supera la cotización.",
+    "- Plan de retribución en acciones\nEl valor razonable de la acción supera la cotización.",
+    # what is left alone is the subject of the verb, not a word that goes by
+    "La suma del NAV vale 3,10 € por acción.",
+    "Lo que queda de la empresa tras el dividendo vale 5 € por acción.",
+    "La empresa, incluida la prima, vale 5 € por acción.",
+    "El dividendo sube y la empresa vale 5 € por acción.",
+    # plain forms that got through
+    "El valor por acción es de 3 €.", "El valor por acción de Prosegur sería de unos 3 €.",
+    "La suma arroja un valor de 3 € por acción.", "El cálculo da un valor de 3 € por acción.",
+    "Las acciones valdrían 3 €.", "Las acciones de Prosegur deberían valer 3 €.",
+    # room left to the price of the share, the company, or of nothing said
+    "La acción tiene potencial de revalorización.",
+    "El potencial de revalorización de la cotización es alto.",
+    "Hay upside en la acción.", "El precio tiene recorrido alcista.",
+    "La empresa tiene un potencial alcista.",
+    "La acción tiene potencial de revalorización por las rentas.",
+    "El potencial de revalorización del título está en su cartera.",
+    # nor a longer stretch after the market, nor what somebody thinks
+    "A precio de mercado, creo que vale 5 € por acción.",
+    "A precio de mercado de las participadas la matriz vale 5 € por acción.",
+    "Prosegur valdría a cierre de 2025 alrededor de 3 € por acción.",
+    "La empresa vale 1.400 millones, o casi 2,60 € por acción.",
+    "El valor justo por acción de la cartera supera la cotización.",
+    # a date after it does not free an opinion
+    "La empresa debería valer 5 € por acción al cierre.",
+    # marks of the Markdown that the page does not print
+    "La empresa vale _3 €_ por acción.", "La empresa vale `3 €` por acción.",
+    "La empresa vale [3 €](https://example.com/a_(b)) por acción."])
+def test_a_verdict_the_review_found_getting_through(phrase):
+    assert verdicts(phrase), phrase
+
+
+@pytest.mark.parametrize("phrase", [
+    # room for rents, buildings, land, a portfolio or a commodity is not about the share
+    "El potencial de revalorización de las rentas es alto.",
+    "Las rentas tienen potencial de revalorización.",
+    "Los inmuebles ofrecen un potencial de revalorización.", "El suelo tiene recorrido alcista.",
+    "La cartera tiene un potencial de revalorización del 20 %.",
+    "El recorrido de revalorización de su cartera de suelo es largo.",
+    "El potencial alcista del cobre apoya el plan.", "El precio del cobre tiene recorrido alcista.",
+    "Hay upside en las rentas.", "El upside del suelo depende de las licencias.",
+    "Hay recorrido alcista en el precio del cobre.",
+    # the market's figure, dated after it
+    "La participación vale 762 millones (0,63 € por acción al 31 de diciembre).",
+    "Las acciones de Telefónica valen 3,50 € por acción al cierre.",
+    # the subject of the verb, with its adjective
+    "El dividendo extraordinario vale 0,30 € por acción.",
+    "El dividendo de la compañía vale 0,30 € por acción.",
+    "El dividendo sube y cada opción vale 2 € por acción.",
+    "Según el folleto, la opa vale 12 € por acción.",
+    # a payment in shares in a list item that goes on in the next line
+    "- En el plan de retribución en acciones,\n  el valor razonable de la acción fue de 2 €.",
+    # book and nominal value are not a value of the share
+    "El valor contable por acción es de 12 €.", "El valor nominal por acción es de 0,06 €.",
+    "Las acciones de Cash valdrían 762 millones.",
+    # a gap of many blank lines joins nothing
+    "La empresa vale 3 €\n\n\n\n\n\n/ acción.",
+    "La empresa vale 1.400 millones\n\n\n\n\n\n(2,60 € por acción)."])
+def test_what_the_review_said_to_leave_alone(phrase):
+    assert verdicts(phrase) == [], phrase

@@ -329,8 +329,11 @@ The first line changes with the case. With peers: «precios del cierre de cada e
 
 **How it differs from a price target.** There is **no value per share** and no row that a price "should" reach. In
 `delivery.py`, `VERDICT` gains, for the prose only: «vale(n)», «valdría(n)» or «debería(n) valer» with an amount «por
-acción»; «potencial» or «recorrido» «alcista» or «de revalorización»; «upside»; «valor justo/razonable/intrínseco de la
-acción».
+acción»; «potencial» or «recorrido» «alcista» or «de revalorización», and «upside», when they are about the share, the
+title, the quotation, the price or the company, or do not say about what (about rents, buildings, land, a portfolio or a
+commodity they are free); «valor justo/razonable/intrínseco de la acción»; «el valor por acción es/sería de N» (book and
+nominal value per share are free); «arroja/da un valor de N por acción»; «las acciones valdrían/deberían valer N». The
+phrases are a net for the plain cases, not a judge of the prose.
 
 ## F. The interrogation and the checks
 A fourth group, `parts`, at the end of `GROUPS`, asked once, if there are records. Three mandatory questions, and a

@@ -75,18 +75,21 @@ _AMOUNT = rf"(?:[€$£] ?)?{_NUM}"
 _MARK = r"(?:✓!?|(?-i:[QPEJRGSNMC]{1,3}[½¹]?!?)(?![A-Za-zÁÉÍÓÚáéíóú]))"  # what the engine puts after it
 _SHARE = r"(?:acci[óo]n|t[íi]tulo)"
 _AFTER = rf"(?: ?(?:{_MONEY}|{_MARK}|netos?\b|brutos?\b|de\s+valor\b|y\s+pico\b|o\s+m[áa]s\b)){{0,4}}"
-_PER = (rf"(?:(?:\s*/\s*|\s+(?:por|cada|en\s+cada)\s+(?:cada\s+)?){_SHARE}\b"
+_PER = (rf"(?:(?:\s{{0,4}}/\s{{0,4}}|\s+(?:por|cada|en\s+cada)\s+(?:cada\s+)?){_SHARE}\b"
         r"|\s+por\s+cada\s+una\s+de\s+(?:sus|las)\s+acciones\b)"
         r"(?!\s+(?:de|en)\s+(?:dividendos?|beneficios?|nominal|prima)\b)")
 _PER_SHARE = rf"(?:{_AMOUNT}{_AFTER}{_PER}|{_AMOUNT} ?{_MONEY}\s+(?:la\s+acci[óo]n|el\s+t[íi]tulo)\b)"
-_RANGE = rf"(?:{_AMOUNT}(?: ?{_MONEY})?\s*(?:y|a|o|-|–)\s*)?"
+_RANGE = rf"(?:{_AMOUNT}(?: ?{_MONEY})?\s{{0,4}}(?:y|a|o|-|–)\s{{0,4}})?"
 # a total said first and then the same per share: «vale 1.400 millones, o 2,60 € por acción»
 _TOTAL = (rf"(?:{_AMOUNT}(?: ?(?:mil\b|millones\b|mill\.|M\b|de\b|{_MONEY}|{_MARK})){{0,5}}"
-          r"\s*(?:[(:]|,?\s*(?:o\s+sea|o|es\s+decir|esto\s+es|a\s+raz[óo]n\s+de)\b,?)(?:\s*unos\b)?\s*)?")
-# A character of the same sentence that is no digit (a year and a date may be); a line end that opens no
-# new block.
+          r"\s{0,4}(?:[(:]|,?\s{0,4}(?:o\s+sea|o\s+lo\s+que\s+es\s+lo\s+mismo|o|es\s+decir|esto\s+es"
+          r"|a\s+raz[óo]n\s+de|que\s+son|y\s+eso\s+son|equivalentes?\s+a|casi|unos)\b,?|,)"
+          r"(?:\s{0,4}(?:unos|casi)\b)?\s{0,4})?")
+# A character of the same sentence that is no digit (a year, a date and a percentage may be); a line end
+# that opens no new block.
 _GAP = (r"(?:[^.\n\d]|(?<=aprox)\.|\.(?![\s\"'”’»)\]\[])|\n(?![ \t]*(?:\n|[-*+#>|]|\d{1,3}[.)]\s))"
-        r"|(?<![\d.,])(?:\d{1,2}[-/]\d{1,2}[-/])?(?:19|20)\d\d(?!\d|[.,]\d))")
+        r"|(?<![\d.,])(?:\d{1,2}[-/]\d{1,2}[-/])?(?:19|20)\d\d(?!\d|[.,]\d)"
+        r"|(?<![\d.,])\d[\d.,]{0,20} ?%)")
 _MODAL = (r"(?:valdr(?:[íi]an?|[áa]n?)|(?:deber[íi]an?|debe|debiera|podr[íi]an?|pueden?"
           r"|tendr[íi]an?\s+que)\s+valer)")
 _NOT_WORTH = r"(?!\s+(?:la\s+pena|para\s(?!m[íi]\b)|es\b))"  # «vale la pena», «vale para», «lo que vale es»
@@ -98,15 +101,35 @@ _NAMED = (r"(?:valor\s+(?:justo|razonable|intr[íi]nseco|objetivo)"
 _AT_MARKET = (r"\b(?:en\s+(?:la\s+)?bolsa|en\s+el\s+mercado"
               r"|al?\s+(?:su\s+)?precios?\s+de\s+(?:cierre|mercado))\b")
 MARKET_IN = re.compile(f"(?i){_AT_MARKET}")
+# only what opens the sentence of «vale», with at most a short subject between them
 MARKET_BEFORE = re.compile(
-    rf"(?i){_AT_MARKET}(?:(?!\b(?:pero|aunque|mientras|sino)\b|[;:]|\.\s)[^\n]){{0,60}}$")
+    rf"(?im)(?:^|[.;:]\s)[ \t]*(?:[-*+] )?{_AT_MARKET},?\s+(?:(?!que\b)[^\W\d]+\s+){{0,3}}$")
+MARKET_AFTER = re.compile(
+    r"(?i)\s{1,4}al\s{1,4}(?:cierre|\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto"
+    r"|septiembre|octubre|noviembre|diciembre))\b")
 PRESENT = re.compile(r"(?i)valen?\b")
-# after these, what «vale» an amount per share is not the share
+# when one of these is the subject of «vale», the amount per share is not the value of the share
 NOT_A_SHARE = re.compile(
-    r"(?i)\b(?:opci[óo]n|opciones|derechos?|dividendos?|cup[óo]n|cupones|opas?|ofertas?|canje|scrip|nominal"
+    r"(?im)(?:^|[.;:,(\"“]\s?|\b(?:y|pero|aunque|mientras|porque|que|si|cuando|como)\s)[ \t]*(?:[-*+] )?"
+    r"(?:(?:el|la|los|las|cada|un|una|su|sus|este|esta|ese|esa|dicho|dicha)\s+){0,2}(?:EPRA\s+)?"
+    r"(?:opci[óo]n|opciones|derechos?|dividendos?|cup[óo]n|cupones|opas?|ofertas?|canje|scrip|nominal"
     r"|prima(?:\s+de\s+emisi[óo]n)?"
     r"|contraprestaci[óo]n|NAV|NTA|NRV|NDV|valor\s+(?:en\s+libros|contable|nominal|liquidativo))"
-    r"(?:\s+(?:de|del|en)\s+[\w&\-]{1,30}|\s+preferente){0,3}(?:,?\s+que)?\s+$")
+    r"(?:\s+(?:de|del|en)\s+(?:(?:el|la|los|las)\s+)?[\w&\-]{1,30}|\s+a\s+cuenta\b"
+    r"|\s+(?:extraordinari[oa]s?|ordinari[oa]s?|complementari[oa]s?|preferentes?|finales?|anual(?:es)?"
+    r"|especial(?:es)?|flexibles?|brut[oa]s?|net[oa]s?|propuest[oa]s?)\b){0,4}(?:,?\s+que)?\s+$")
+# room for the rents, the buildings, the land, a portfolio or a commodity is not room left to the price
+_ASSET = (r"(?:rentas?|alquiler(?:es)?|inmuebles?|suelos?|terrenos?|carteras?|materias?\s+primas?"
+          r"|petr[óo]leo|crudo|gas|oro|plata|cobre|aluminio|litio|n[íi]quel|zinc|acero|hierro|carb[óo]n"
+          r"|uranio|trigo|ma[íi]z|soja|caf[ée]|cacao|az[úu]car|celulosa)\b")
+_DET = r"(?:(?:la|el|las|los|sus|su|estos|estas|esos|esas|esta|este)\s+)?"
+ROOM = re.compile(r"(?i)potencial|recorrido|revalorizaci|upside")
+OF_ASSET = re.compile(
+    rf"(?i)\s+(?:de|del|en|para)\s+{_DET}(?:precios?\s+del?\s+(?:(?:la|el|las|los)\s+)?)?{_ASSET}")
+ASSET_HAS = re.compile(
+    rf"(?i)\b{_ASSET}(?:\s+(?:de|del|en)\s+{_DET}[\w&\-]{{1,30}}){{0,3}}"
+    r"\s+(?:tienen?|ofrecen?|guardan?|conservan?|presentan?|mantienen?|con)"
+    r"\s+(?:(?:un|una|mucho|cierto|alg[úu]n|a[úu]n|todav[íi]a)\s+){0,2}$")
 # the verb and then the amount per share
 VERB_VERDICTS = tuple(re.compile(f"(?i){p}") for p in (
     rf"\b{_VERB}{_GAP}{{0,60}}?{_TOTAL}{_RANGE}{_PER_SHARE}",
@@ -125,7 +148,7 @@ VALUE_VERDICTS = tuple(re.compile(f"(?i){p}") for p in (
     rf"\b{_OWN}\s+(?:la\s+acci[óo]n|el\s+t[íi]tulo)\b{_GAP}{{0,30}}?{_AMOUNT} ?{_MONEY}",
     r"\b(?:suma\s+de\s+(?:las\s+)?partes(?:\s*[,:(]|\s+(?:[^\W\d]+\s+){0,3}?"
     r"(?:es|sale|da|asciende|resulta|arroja|equivale|supone|queda)\b)|partes\s+(?:[^\W\d]+\s+){0,2}?suman?\b)"
-    rf"(?:\s+(?:de|a|en|unos|cerca\s+de|al\s+menos))*\s*{_TOTAL}{_PER_SHARE}",
+    rf"(?:\s+(?:de|a|en|unos|cerca\s+de|al\s+menos))*\s{{0,4}}{_TOTAL}{_PER_SHARE}",
     rf"\bsuma\s+de\s+(?:las\s+)?partes\s+por\s+{_SHARE}\s*[:,]?\s*(?:(?:es\s+)?de\s+)?{_AMOUNT} ?{_MONEY}",
     rf"(?<![\d.,]){_AMOUNT} ?{_MONEY}\s+de\s+valor\s+(?:por|en\s+cada)\s+{_SHARE}\b",
     rf"\b{_NAMED}(?:\s+de\s+(?-i:[A-ZÁÉÍÓÚÑ])[\w&\-]{{0,30}})?"
@@ -140,7 +163,13 @@ VALUE_VERDICTS = tuple(re.compile(f"(?i){p}") for p in (
     r"|revalorizaci[óo]n\s+potencial|upside)\b",
     rf"\b(?:acci[óo]n|t[íi]tulo|cotizaci[óo]n)\s+(?:[^\W\d]+\s+){{0,3}}?(?:recorrido|potencial)"
     rf"(?:\s+del?\s+{_NUM} ?%)?\s+(?:al\s+alza|de\s+subida)\b",
-    r"\b(?:acci[óo]n|t[íi]tulo|cotizaci[óo]n)\s+(?:[^\W\d]+\s+){0,3}?margen\s+de\s+subida\b"))
+    r"\b(?:acci[óo]n|t[íi]tulo|cotizaci[óo]n)\s+(?:[^\W\d]+\s+){0,3}?margen\s+de\s+subida\b",
+    # «valor contable por acción» and «valor nominal por acción» have a word in between: they are free
+    rf"\bvalor\s+por\s+acci[óo]n(?:\s+de\s+(?:(?:la|el)\s+)?[\w&\-]{{1,30}})?\s+(?:es|ser[íi]a)\s+de\s+"
+    rf"(?:(?:unos|cerca\s+de|al\s+menos)\s+)?{_AMOUNT} ?{_MONEY}",
+    rf"\b(?:arrojan?|dan?)\s+un\s+valor\s+de\s+(?:(?:unos|cerca\s+de|al\s+menos)\s+)?{_PER_SHARE}",
+    rf"\blas\s+acciones(?:\s+de\s+(?-i:[A-ZÁÉÍÓÚÑ])[\w&\-]{{0,30}})?\s+(?:valdr[íi]an|deber[íi]an\s+valer)"
+    rf"\s+(?:(?:unos|cerca\s+de|al\s+menos)\s+)?{_AMOUNT} ?{_MONEY}(?!\s+de\s+(?:valor\s+)?nominal)"))
 # the fair value of a share at its grant is a figure of the accounts, not a verdict
 SHARE_PAYMENT = re.compile(
     r"(?i)(?:fecha|momento)\s+de\s+(?:la\s+)?concesi[óo]n"
@@ -149,8 +178,15 @@ SHARE_PAYMENT = re.compile(
     r"|(?:acci[óo]n|acciones|opci[óo]n|opciones)\s+(?:concedid|entregad)[oa]s?"
     r"|contraprestaci[óo]n|combinaci[óo]n(?:es)?\s+de\s+negocios|share[- ]based")
 SENTENCE_END = re.compile(r"\.(?=\s)|\n[ \t]*\n")
+# a heading, and a list item with no indented line after it, end where their line does
+BLOCK_LINE = re.compile(
+    r"(?m)^ ?(?:#{1,6} [^\n]*\n|(?:[-*+]|\d{1,3}[.)]) [^\n]*\n(?! (?!(?:[-*+]|\d{1,3}[.)]) )))")
+STATED = re.compile(r"(?i)\s{1,4}(?:es|ser[íi]a)\s{1,4}de\b")  # «… es de 5 €»: said, not accounted for
 EMPHASIS = re.compile(r"\*\*+|__+|(?<=\S)\*|\*(?=\S)")  # not the mark of a list item
 BLANKS = re.compile(r"[^\S\n]+")
+MARKS = re.compile(r"`+|(?<![^\W_])_|_(?![^\W_])")  # code and ``_`` emphasis; ``_`` inside a word stays
+LINK = re.compile(r"\[([^\[\]\n]{0,300})\]\([^()\s]{0,500}(?:\([^()\s]{0,200}\)[^()\s]{0,500})?"
+                  r"(?:[ \t]+\"[^\"\n]{0,200}\")?\)")
 QUOTED = re.compile(r"«[^»\n]*»")
 LINK_TARGET = re.compile(r"\]\(\s*$")  # what stands right before the address of a link: ``[text](``
 
@@ -201,18 +237,19 @@ def as_printed(text: str) -> str:
 
 
 def _tight(prose: str) -> str:
-    """``prose`` as it reads: no emphasis, one blank between words. Every line end is kept."""
-    return BLANKS.sub(" ", EMPHASIS.sub("", prose))
+    """``prose`` as it reads: a link is its text, no emphasis or code marks, one blank between words. Every
+    line end is kept."""
+    return BLANKS.sub(" ", MARKS.sub("", EMPHASIS.sub("", LINK.sub(r"\1", prose))))
 
 
 def _verdicts(text: str) -> list[tuple[int, str]]:
     """``(offset, phrase)`` of each verdict of ``text``, one for each place."""
-    ends = [m.end() for m in SENTENCE_END.finditer(text)]
+    ends = sorted(m.end() for end in (SENTENCE_END, BLOCK_LINE) for m in end.finditer(text))
     paid = [m.start() for m in SHARE_PAYMENT.finditer(text)]
 
     def of_a_grant(found: re.Match[str]) -> bool:
         """Is this «valor razonable» of a share said in a sentence about a payment in shares?"""
-        if "razonable" not in found[0].lower():
+        if "razonable" not in found[0].lower() or STATED.match(text, found.end()):
             return False
         before, after = bisect_right(ends, found.start()), bisect_right(ends, found.end())
         at = bisect_left(paid, ends[before - 1] if before else 0)
@@ -221,8 +258,14 @@ def _verdicts(text: str) -> list[tuple[int, str]]:
     def of_the_market(found: re.Match[str]) -> bool:
         """Is this «vale» what the market pays?"""
         return bool(PRESENT.match(found[0])) and bool(
-            MARKET_IN.search(found[0]) or MARKET_BEFORE.search(text, max(0, found.start() - 100),
-                                                               found.start()))
+            MARKET_IN.search(found[0]) or MARKET_AFTER.match(text, found.end())
+            or MARKET_BEFORE.search(text, max(0, found.start() - 100), found.start()))
+
+    def of_an_asset(found: re.Match[str]) -> bool:
+        """Is this room for something the company holds or sells, not for the price of its share?"""
+        return bool(ROOM.match(found[0])) and bool(
+            OF_ASSET.match(text, found.end())
+            or ASSET_HAS.search(text, max(0, found.start() - 100), found.start()))
 
     said: dict[int, str] = {m.start(): m[0] for m in VERDICT.finditer(text)}
     for pattern in VERB_VERDICTS:
@@ -231,7 +274,7 @@ def _verdicts(text: str) -> list[tuple[int, str]]:
                 said.setdefault(m.start(), m[0])
     for pattern in VALUE_VERDICTS:
         for m in pattern.finditer(text):
-            if not of_a_grant(m):
+            if not of_a_grant(m) and not of_an_asset(m):
                 said.setdefault(m.start(), m[0])
     return sorted(said.items())
 
