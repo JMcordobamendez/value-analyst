@@ -5,11 +5,24 @@
 # Restricted cash, funds held for clients and vouchers in circulation are NOT here (Plan 1, decision
 # 20): a voucher issuer is not a financial company for this engine.
 
-version = "2026.5"
+version = "2026.6"
 
 [bank]
 concepts = ["DepositsFromCustomers", "DepositsFromBanks", "LoansAndAdvancesToCustomers",
             "LoansAndAdvancesToBanks", "CashAndBankBalancesAtCentralBanks"]
+
+# A bank by share (banks design 2026-12-26, phase 0): some banks tag only the ...AtAmortisedCost names, and
+# no name above stops them (FinecoBank). A share of Assets, not the presence of a tag, so that no industrial
+# group with a finance arm is newly refused. The two limits are judgements: the deposits of the banks read
+# are 55 to 87 % of their assets, those of Coface, which is no bank, 6 %. The interbank twins are left out:
+# Coface tags DepositsFromBanksAtAmortisedCost. The first name of a line counts when the two agree.
+[[bank.share]]  # customers' deposits: at least one third
+concepts = ["DepositsFromCustomers", "DepositsFromCustomersAtAmortisedCost"]
+at_least = [1, 3]
+
+[[bank.share]]  # loans to customers: at least one half
+concepts = ["LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"]
+at_least = [1, 2]
 
 [insurer]
 concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",

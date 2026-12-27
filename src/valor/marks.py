@@ -55,7 +55,9 @@ LEGEND_ES = {
 # The legend of a version-2 run (Plan 8): the same, with the hand-given figure in the mark of a figure
 # checked in part. The old legend stays as it was: the PDFs already printed are checked against it.
 LEGEND_ES_V2 = {**LEGEND_ES, "P½": LEGEND_ES["P½"]
-                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}
+                + ", o cifra dada a mano, citada a una página y comprobada literalmente",
+                "J": "juicio (una partida clasificada a mano o un criterio aplicado por el motor o por el "
+                     "analista)"}
 
 
 def _basis_unknown(fact: Fact) -> bool:
@@ -134,6 +136,8 @@ def legend(marks: Iterable[str]) -> str:
 CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")
 _CELL_WORDS = re.compile(r"[|\s]+")
 _FOOTNOTE_REF = re.compile(r"\[\d+\]")
+# The line under the key figures that keeps the marks their cells do not print: «labels, mark; labels, mark»
+QUALITY_LINE = "Calidad de cada cifra (la leyenda explica las marcas): "
 
 
 def marks_in_table(table: str) -> set[str]:
@@ -141,9 +145,13 @@ def marks_in_table(table: str) -> set[str]:
     is a mark only if it is whole one and sits beside a figure: the word before it (not counting a footnote
     reference) has a digit or is ``%``, or the word is the dash of no value. A trailing ``;`` is not part of
     the word. So ``PER`` in a text cell (P, E and R to ``split_mark``) is no mark, nor is the label of a row,
-    which is not read at all; the footnotes and the caption say marks in words, they do not print them."""
+    which is not read at all; the footnotes and the caption say marks in words, they do not print them.
+    The one line under a table that does print them, ``QUALITY_LINE``, ends each of its groups with one."""
     found: set[str] = set()
     for line in table.split("\n"):
+        if line.startswith(f"- {QUALITY_LINE}"):
+            for group in line[len(QUALITY_LINE) + 2:].split("; "):
+                found.update(split_mark(group.rsplit(", ", 1)[-1]))
         if not line.startswith("|") or not line.strip("|-: "):  # not a row, or the line under the header
             continue
         for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row

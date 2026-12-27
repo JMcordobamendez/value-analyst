@@ -23,7 +23,8 @@ The rules, numbered as the spec numbers them:
 2. an anchored figure (``render-note``) carries the value the engine gave for that line and year,
    within the rounding of the digits shown, and the unit and the mark of the engine;
 3. a quotation with ``[cita: ...]`` occurs in the cited page or section of the stored text of a
-   document or snapshot of the run (``citations``);
+   document or snapshot of the run (``citations``); each that is not in Spanish (``language``) is a
+   warning, and more than twelve of them an error;
 4. ``[externa, no verificada: <URL>]`` covers the numbers of its sentence, and is counted;
 5. dates, page numbers, the numbers of the template and bare years need no source;
 6. anything else fails;
@@ -54,6 +55,7 @@ from valor.citations import (
 )
 from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
+from valor.language import not_spanish
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
 from valor.printlook import ROW_NUMBERS
@@ -73,6 +75,7 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
 EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line
@@ -335,9 +338,9 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
-    _passages(live, run, result, counts, view, seen)
+    passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
-    _judgements(live, run, result, counts)
+    _judgements(live, run, result, counts, passages)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -684,6 +687,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
 
+    foreign: list[re.Match[str]] = []  # the quotations with a citation that are not in Spanish
+
     def visible(position: int) -> bool:
         return not live.in_comment(position)
 
@@ -695,6 +700,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             continue
         counts["citations"] += 1
         judged.add(m.start("quote"))
+        if not_spanish(m["quote"]):
+            foreign.append(m)
         document, locator = split_cita(CITA.fullmatch(m["cita"])[1])
         source = sources.get(document)
         if source is None:
@@ -712,6 +719,16 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             live.blank(m.start(), m.end())
             continue
         live.blank(m.start("cita"), m.end("cita"))
+    for m in foreign:
+        result.warnings.append(Finding(
+            3, "quotation_not_in_spanish", live.line_of(m.start()), m["quote"][:80],
+            "this quotation is not in Spanish: say the sentence in Spanish and give the passage in "
+            "[dato: <documento>, <lugar>; «<pasaje>»]; keep the literal words only when they are what is "
+            "being judged"))
+    if len(foreign) > FOREIGN_QUOTATIONS:
+        report("too_many_foreign_quotations", foreign[FOREIGN_QUOTATIONS].start(), str(len(foreign)),
+               f"{len(foreign)} quotations of this note are not in Spanish and {FOREIGN_QUOTATIONS} at most "
+               "may be: say the others in Spanish (each quotation_not_in_spanish says how)")
     text = live.live()
     for m in CITA.finditer(text):
         if visible(m.start()):
@@ -732,11 +749,13 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
 
 
 def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int], view: View,
-              seen: list[Seen]) -> None:
+              seen: list[Seen]) -> list[int]:
     """Rule 3 for a ``[dato: ...]`` (``passages``): the figure it verifies is claimed, and the marker is
     blanked, so that its passage is read by no other rule. The figure of a marker that fails is claimed too:
-    the failure is reported once, by the marker, and the note does not pass with it."""
+    the failure is reported once, by the marker, and the note does not pass with it. Returns where each
+    marker whose passage is verified starts."""
     sources, tiers, cache = sources_of(run), tiers_of(run), {}
+    verified = []
     for one in seen:
         marker = one.marker
         counts["passages"] += 1
@@ -747,6 +766,7 @@ def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dic
             figure = figure_in(one.before)[0] if marker.printed is not None else None
         else:
             counts["passages_verified"] += 1
+            verified.append(marker.start)
         if figure:
             first = one.at + figure.start
             digits = [view.origin[i] for i in range(first, first + len(figure.text))
@@ -761,12 +781,14 @@ def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dic
                 "a passage is [dato: <documento>, <lugar>; «<pasaje>»; <cifra impresa>; <escala>] or "
                 "[dato: <documento>, <lugar>; «<pasaje>»], on one line, with no «, », [ or ] inside it"))
             live.blank(m.start(), m.end())
+    return verified
 
 
-def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
+def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
+                passages: list[int]) -> None:
     """Rule 7: each judgement marker the reader sees, with the tiers of its sources (``judgements``);
     a marker is blanked, so the digits of the ids it names are not figures."""
-    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at))
+    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at), passages)
     for problem in problems:
         result.findings.append(Finding(7, problem.code, live.line_of(problem.at), problem.token,
                                        problem.message))

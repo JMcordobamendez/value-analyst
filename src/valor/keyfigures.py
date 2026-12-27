@@ -136,6 +136,7 @@ class Choice:
     cell: dict[str, Any] | None     # None: the row shows «—»
     footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
     ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range of the cell shown
+    short: str = ""  # the row in a few words, for the line of quality marks: no comma and no semicolon
 
 
 def has_value(cell: dict[str, Any] | None) -> bool:
@@ -260,6 +261,8 @@ DEVELOPMENT_LABEL = "Rentabilidad de la promoción, sin ventas de suelo ni local
 DEVELOPMENT_NOTE = ("el resultado de la promoción entre sus existencias, media del cierre y del cierre "
                     "anterior")
 PER_SHARE_NOTE = "en {currency} por acción"
+ADJUSTED_SHORT, CONSERVATIVE_SHORT = "FCF sobre VE ajustado", "FCF sobre VE conservador"
+NET_DEBT_SHORT = "Deuda neta / EBIT"
 AMOUNT_KIND = "amount"  # millions, with «M» and the currency in the cell: the table mixes units
 SHARES_GROWTH = "Acciones diluidas, variación anual"
 
@@ -275,10 +278,10 @@ def _recorded(analysis: dict[str, Any], measure: str, year: str) -> dict[str, An
     return ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
 
 
-def _said(label: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -> Choice:
+def _said(label: str, short: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -> Choice:
     """A row with its footnotes; they are said only beside a figure, a gap says its own reason."""
     notes = footnotes if has_value(cell) else ()
-    return Choice(label, kind, cell, tuple((note, ()) for note in notes))
+    return Choice(label, kind, cell, tuple((note, ()) for note in notes), short=short)
 
 
 def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str],
@@ -356,39 +359,48 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     total = _recorded(analysis, "total_debt", last)
     due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
     rows = [
-        _said(label, "times_two", price_nav, *([MINORITIES_NOTE] if all_holders else []),
+        _said(label, "Precio / valor neto", "times_two", price_nav,
+              *([MINORITIES_NOTE] if all_holders else []),
               *(_price_nav_notes(price_nav, last, ratio, shares) if has_value(price_nav) else [])),
-        _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
+        _said("Deuda neta / valor de los inmuebles, según la empresa", "Deuda / inmuebles", "pct",
+              printed("ltv")),
         _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
-              "inmovilizado", "net_times", computed("net_debt_operating_result")),
-        _said("Cobertura de intereses, con ese resultado", "times", computed("interest_cover_property")),
-        _said("Deuda que vence en tres años", "pct", computed("debt_due_3y_share"), *due_note),
-        _said("Coste medio de la deuda", "pct", cost or computed("debt_cost"),
+              "inmovilizado", "Deuda / resultado operativo", "net_times",
+              computed("net_debt_operating_result")),
+        _said("Cobertura de intereses, con ese resultado", "Cobertura de intereses", "times",
+              computed("interest_cover_property")),
+        _said("Deuda que vence en tres años", "Deuda a tres años", "pct", computed("debt_due_3y_share"),
+              *due_note),
+        _said("Coste medio de la deuda", "Coste de la deuda", "pct", cost or computed("debt_cost"),
               COMPANY_COST_NOTE if cost else DEBT_COST_NOTE),
     ]
     if mixed:
         rows += [
-            _said("Rentabilidad de los inmuebles alquilados", "pct", computed("rent_yield")),
-            _said(DEVELOPMENT_LABEL, "pct", computed("development_return"), DEVELOPMENT_NOTE),
-            _said("Margen de promoción, según la empresa", "pct", printed("development_margin")),
-            _said("Deuda de los negocios conjuntos, parte de la empresa", AMOUNT_KIND,
-                  printed("jv_net_debt_share")),
+            _said("Rentabilidad de los inmuebles alquilados", "Rentabilidad de alquileres", "pct",
+                  computed("rent_yield")),
+            _said(DEVELOPMENT_LABEL, "Rentabilidad de la promoción", "pct", computed("development_return"),
+                  DEVELOPMENT_NOTE),
+            _said("Margen de promoción, según la empresa", "Margen de promoción", "pct",
+                  printed("development_margin")),
+            _said("Deuda de los negocios conjuntos, parte de la empresa", "Deuda de negocios conjuntos",
+                  AMOUNT_KIND, printed("jv_net_debt_share")),
         ]
     else:
         occupancy = printed("occupancy")
         definition = (occupancy.get("entry") or {}).get("definition")
         rows += [
-            _said("Rentabilidad operativa sobre VE (tras gastos generales)", "pct",
-                  market["operating_yield"], *([dates] if (dates := ev_dates_note(analysis)) else [])),
-            _said("Resultado operativo / inmuebles", "pct", computed("result_on_property")),
-            _said("Reparto / beneficio EPRA", "pct", computed("payout_epra")),
-            _said("Ocupación", "pct", occupancy,
+            _said("Rentabilidad operativa sobre VE (tras gastos generales)", "Rentabilidad sobre VE",
+                  "pct", market["operating_yield"], *([dates] if (dates := ev_dates_note(analysis)) else [])),
+            _said("Resultado operativo / inmuebles", "Resultado / inmuebles", "pct",
+                  computed("result_on_property")),
+            _said("Reparto / beneficio EPRA", "Reparto EPRA", "pct", computed("payout_epra")),
+            _said("Ocupación", "Ocupación", "pct", occupancy,
                   *([OCCUPANCY_NOTE.format(definition=definition)] if definition else [])),
         ]
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""
-    rows.append(_said(f"{shares_growth_label([growth])}{years}", "pct", growth))
+    rows.append(_said(f"{shares_growth_label([growth])}{years}", "Acciones diluidas", "pct", growth))
     if per_share := _recorded(analysis, "nav_per_share", last):
         entry = per_share["entry"]
         parts = [PER_SHARE_NOTE.format(currency=currency)]
@@ -396,8 +408,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
             parts.append(f"base {BASIS_NAMES[entry['basis']]}")
         if entry.get("appraiser"):
             parts.append(f"tasador {entry['appraiser']}")
-        rows.append(_said("Valor neto de los activos por acción, según la empresa", "plain", per_share,
-                          ", ".join(parts)))
+        rows.append(_said("Valor neto de los activos por acción, según la empresa", "Valor neto por acción",
+                          "plain", per_share, ", ".join(parts)))
     return rows
 
 
@@ -450,33 +462,37 @@ def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | 
         return [Measure(f"{base}, CAGR {n} años", year("growth", f"{name}_cagr{n}"), "pct",
                         note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 5, 3)]
 
-    plan: list[tuple[list[Measure], str]] = [
-        ([mean("roce", "ROCE medio"),
-          Measure(f"ROCE (ejercicio {last})", year("returns", "roce"), "pct")], ""),
-        ([mean("roic", "ROIC medio"),
-          Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct", refuse_with_funds=True)],
-         whole),
-        (chain(yields, "adjusted", "ajustado"), whole),
-        (chain(yields, "conservative", "conservador"), whole),
-        ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"), "net_times")], whole),
-        ([Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
-          Measure("Cobertura de intereses (sobre intereses pagados)",
-                  year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)], ""),
-        (growth("revenue", "Ventas"), ""),
-        (growth("eps_diluted", "BPA diluido"), ""),
+    plan: list[tuple[str, list[Measure], str]] = [  # (short label, measures, the basis said after the label)
+        ("ROCE", [mean("roce", "ROCE medio"),
+                  Measure(f"ROCE (ejercicio {last})", year("returns", "roce"), "pct")], ""),
+        ("ROIC", [mean("roic", "ROIC medio"),
+                  Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct",
+                          refuse_with_funds=True)], whole),
+        (ADJUSTED_SHORT, chain(yields, "adjusted", "ajustado"), whole),
+        (CONSERVATIVE_SHORT, chain(yields, "conservative", "conservador"), whole),
+        (NET_DEBT_SHORT, [Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"),
+                                  "net_times")], whole),
+        ("Cobertura de intereses", [
+            Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
+            Measure("Cobertura de intereses (sobre intereses pagados)",
+                    year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)], ""),
+        ("Crecimiento de ventas", growth("revenue", "Ventas"), ""),
+        ("Crecimiento del BPA", growth("eps_diluted", "BPA diluido"), ""),
     ]
     if own:  # own cash leads: it takes the place of the rows that depend on the cash, figure or no figure
         plan[2:5] = [
-            (chain(own_yields, "adjusted", "ajustado", "_own_cash"), OWN_CASH_ONLY),
-            (chain(own_yields, "conservative", "conservador", "_own_cash"), OWN_CASH_ONLY),
-            ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
-                      "net_times")], OWN_CASH_ONLY)]
+            (ADJUSTED_SHORT, chain(own_yields, "adjusted", "ajustado", "_own_cash"), OWN_CASH_ONLY),
+            (CONSERVATIVE_SHORT, chain(own_yields, "conservative", "conservador", "_own_cash"),
+             OWN_CASH_ONLY),
+            (NET_DEBT_SHORT, [Measure("Deuda financiera neta / EBIT",
+                                      year("solidity", "net_debt_own_cash_ebit"), "net_times")],
+             OWN_CASH_ONLY)]
     first_year = first_stored_year(analysis)
     judged = (analysis.get("fcf_cash_means") or {}).get("judgement") or {}
     window = judged.get("window")  # a cyclical: the range runs over the last N years
     two_dates = ev_dates_note(analysis)
     rows = []
-    for measures, suffix in plan:
+    for short, measures, suffix in plan:
         choice = choose(measures, client_funds=funds_last, first_year=first_year)
         if window and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):
             shown = ((choice.ends or (None, None))[0] or {}).get("detail") or {}
@@ -484,5 +500,5 @@ def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | 
             choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=years_used), ())))
         if two_dates and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):  # on the EV
             choice = replace(choice, footnotes=(*choice.footnotes, (two_dates, ())))
-        rows.append(replace(choice, label=choice.label + suffix))
+        rows.append(replace(choice, label=choice.label + suffix, short=short))
     return rows

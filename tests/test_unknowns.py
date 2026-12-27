@@ -31,12 +31,11 @@ def test_a_gap_of_the_accounts_and_a_judgement_of_the_metrics_are_explained_with
         "2021": cell("3", notes=["floor_binds"]), "2022": cell("4", notes=["floor_binds"]),
         "2023": cell("4")}}}, "averages": {"roic": {"last5": cell(reason="insufficient_history:roic")}}}
     (block,) = unknowns_tables(analysis, accounts).values()
-    assert ("| un concepto del informe sin mapear a la línea | Fondo de comercio | 2019-2020 | "
-            "no_mapping |") in block
+    assert ("| un concepto del informe sin mapear a la línea | Fondo de comercio | 2019-2020 |") in block
     assert ("| el capex de mantenimiento lo fija el suelo de la mitad de la depreciación | Capex de "
-            "mantenimiento | 2021-2022 | floor_binds |") in block
+            "mantenimiento | 2021-2022 |") in block
     assert ("| historia insuficiente: no hay años bastantes para calcularla | ROIC medio (5 años) | — "
-            "| insufficient_history |") in block
+            "|") in block
 
 
 def test_figures_with_the_same_explanation_and_years_share_a_row():
@@ -44,8 +43,8 @@ def test_figures_with_the_same_explanation_and_years_share_a_row():
                                        "roce": {"2014": cell(reason="insufficient_history:roce")}}},
                 "averages": {}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert ("| historia insuficiente: no hay años bastantes para calcularla | ROE; ROCE | 2014 | "
-            "insufficient_history |") in block
+    assert "| historia insuficiente: no hay años bastantes para calcularla | ROE; ROCE | 2014 |" in block
+    assert "insufficient_history" not in block  # the codes stay in the analysis
     assert "not_tagged" not in block  # a plain absence is the accounts' own footnote, not a gap
 
 
@@ -56,7 +55,7 @@ def test_nothing_to_say_is_no_table_and_the_table_is_in_the_report_order():
 
 def test_apple_has_its_table_of_what_the_engine_does_not_know_and_each_part_fits_a_page(aapl_world):
     parts = [b for n, b in aapl_world.run["tables"].items() if table_base(n) == "unknowns"]
-    assert parts and all("| Por qué | Cifras | Años | Código |" in b for b in parts)
+    assert parts and all("| Por qué | Cifras | Años |\n|---|---|---|\n" in b for b in parts)
     assert all(block_lines(b, UNKNOWNS_WRAP) <= BLOCK_BUDGET for b in parts)
     assert any("| el capex de mantenimiento lo fija el suelo" in b for b in parts)
 
@@ -92,10 +91,10 @@ def test_the_unknown_and_the_covered_criteria_of_graham_are_listed_with_their_ye
         crit("Liquidez", "pass", "", [2024]), crit("Tamaño", "fail", "revenue_below", [2024]))
     (block,) = unknowns_tables({"series": {}, "averages": {}}, {"lines": []}, graham=result).values()
     assert ("| historia insuficiente: no hay años bastantes para calcularla | Graham: Crecimiento del BPA "
-            "| 2017-2019 | insufficient_history |") in block
+            "| 2017-2019 |") in block
     assert ("| criterio cubierto, no superado: cumple en los años que hay y el criterio pide más "
-            "| Graham: Estabilidad de beneficios | 2016-2024 | insufficient_history |") in block
-    assert (f"| {NO_PRICE} | Graham: PER | — | missing_input |") in block
+            "| Graham: Estabilidad de beneficios | 2016-2024 |") in block
+    assert (f"| {NO_PRICE} | Graham: PER | — |") in block
     assert "Liquidez" not in block and "Tamaño" not in block  # a verdict is not an unknown
 
 
@@ -106,9 +105,9 @@ def test_the_figures_that_need_a_quote_say_so_once_the_quote_is_missing():
                            "market_cap": gap, "ev": {"adjusted": gap}, "ratios": {"per": gap},
                            "yields": {"fcf_yield_adjusted_last5": gap}}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in block
+    assert "| sin cotización guardada: falta apuntar el precio | Precio | — |" in block
     assert (f"| {NO_PRICE} | Capitalización; VE ajustado; PER; "
-            "Rentabilidad FCF de caja sobre VE ajustado (5 años) | — | missing_input |") in block
+            "Rentabilidad FCF de caja sobre VE ajustado (5 años) | — |") in block
 
 
 def test_the_latest_period_and_the_stability_notes_are_read_too():
@@ -122,13 +121,10 @@ def test_the_latest_period_and_the_stability_notes_are_read_too():
               "balance_sheet": {"date": "2026-06-30", "reason": "no_interim_balance"}}
     analysis = {"series": {}, "averages": {}, "stability": {"roic": {"stdev": left}}}
     (block,) = unknowns_tables(analysis, {"lines": []}, latest=latest).values()
-    assert ("| los doce meses no salen en la misma base | Últimos doce meses: Ventas | — | "
-            "ltm_basis_differs |") in block
-    assert ("| un año no significativo queda fuera de la media | ROIC (desviación típica) | 2023 | "
-            "left_out |") in block
-    assert "| recuento de acciones de más de seis meses | Últimos doce meses: Acciones (M) | — | " \
-           "stale_share_count |" in block
-    assert "| sin cotización guardada: `valor quote` la guarda | PER (últimos doce meses) | — | " in block
+    assert ("| los doce meses no salen en la misma base | Últimos doce meses: Ventas | — |") in block
+    assert ("| un año no significativo queda fuera de la media | ROIC (desviación típica) | 2023 |") in block
+    assert "| recuento de acciones de más de seis meses | Últimos doce meses: Acciones (M) | — |" in block
+    assert "| sin cotización guardada: falta apuntar el precio | PER (últimos doce meses) | — |" in block
 
 
 def _fetched(tmp_path_factory, ticker, quote_of=None):
@@ -175,14 +171,14 @@ def test_apple_with_a_quote_lists_its_graham_criteria_that_are_only_covered(aapl
     text = "\n".join(b for n, b in aapl_world.run["tables"].items() if table_base(n) == "unknowns")
     assert ("| criterio cubierto, no superado: cumple en los años que hay y el criterio pide más | Graham: "
             "Beneficios positivos en cada uno de los últimos 10 años; Graham: Dividendos pagados sin "
-            "interrupción durante 20 años | 2017-2025 | insufficient_history |") in text
+            "interrupción durante 20 años | 2017-2025 |") in text
     assert "Crecimiento del BPA de al menos un tercio en 10 años" in text  # the unknown one, with the CAGRs
     assert "quote_not_stored" not in text and "falta el precio" not in text  # it has a price
 
 
 def test_apple_without_a_quote_says_what_depends_on_the_price(apple_without_quote):
     text = apple_without_quote
-    assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in text
+    assert "| sin cotización guardada: falta apuntar el precio | Precio | — |" in text
     assert f"| {NO_PRICE} | Capitalización; VE ajustado; VE con arrendamientos;" in text
     assert ("PER; VE / EBIT; Precio / valor contable; "
             "Rentabilidad FCF de caja sobre VE ajustado (5 años)") in text
@@ -192,15 +188,15 @@ def test_apple_without_a_quote_says_what_depends_on_the_price(apple_without_quot
 
 def test_micron_lists_the_year_left_out_of_its_deviation_and_the_rule_judgements(micron):
     assert ("| un año no significativo queda fuera de la media | ROIC medio (5 años); ROIC medio (periodo "
-            "completo); ROIC (desviación típica); ROIC (mínimo); ROIC (máximo) | 2023 | left_out |") in micron
+            "completo); ROIC (desviación típica); ROIC (mínimo); ROIC (máximo) | 2023 |") in micron
     assert ("| un extremo del crecimiento compuesto no es positivo: no significativo | BPA diluido, CAGR "
-            "5 años | 2023 | cagr_end_not_positive |") in micron
+            "5 años | 2023 |") in micron
     assert "| los arrendamientos van dentro de la deuda de la empresa | ROIC con arrendamientos;" in micron
     assert "| denominador nulo o negativo: no significativa | Tasa impositiva;" in micron
 
 
 def test_the_columns_of_words_are_not_right_aligned(micron):
-    assert "\n|---|---|---|---|\n" in micron
+    assert "\n|---|---|---|\n" in micron
 
 
 def test_the_judgement_of_an_official_share_count_is_explained():
@@ -208,10 +204,10 @@ def test_the_judgement_of_an_official_share_count_is_explained():
                 "market": {"shares": cell("5", notes=["official_share_count"]),
                            "ratios": {"per": cell("12", notes=["split_check_by_official_count"])}}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert ("| acciones del recuento registrado por la skill, leído en un informe publicado por la empresa "
-            "| Acciones | — | official_share_count |") in block
-    assert ("| PER con la comprobación de partición hecha por el recuento oficial (valor share-count) "
-            "| PER | — | split_check_by_official_count |") in block
+    assert ("| recuento de acciones leído por el analista en un informe publicado por la empresa "
+            "| Acciones | — |") in block
+    assert ("| PER con la comprobación de partición hecha con el número de acciones leído en el informe "
+            "| PER | — |") in block
 
 
 def test_the_list_of_unknowns_reads_a_market_that_carries_the_simple_yields():

@@ -89,8 +89,9 @@ The keys and their values (`valor.judgements.KEYS`):
 - `foso`: `ninguno`, `estrecho`, `amplio`, `no_lo_se`; `foso.confianza`: `alta`, `media`, `baja`;
 - `lynch`: `slow_grower`, `stalwart`, `fast_grower`, `cyclical`, `turnaround`, `asset_play`, `no_lo_se`
   (justified from the figures: a `{{valor:...}}` in the same paragraph);
-- `fisher.p01` to `fisher.p15`: `si`, `no`, `no_lo_se` (`si` or `no` only with a quoted passage and its
-  `[cita: …]` in the same paragraph; an engine figure is not a passage; with none, `no_lo_se`);
+- `fisher.p01` to `fisher.p15`: `si`, `no`, `no_lo_se` (`si` or `no` only with a quoted passage in the
+  same paragraph, with its `[cita: …]` or in a `[dato: …]`; an engine figure is not a passage; with none,
+  `no_lo_se`);
 - `direccion.historial`, `direccion.dichos_y_hechos`, `direccion.vision`, `direccion.alineamiento`,
   `direccion.capital`, `virtud.sabiduria`, `virtud.justicia`, `virtud.valor`, `virtud.templanza`:
   `favorable`, `desfavorable`, `mixta`, `no_lo_se`;
@@ -110,8 +111,8 @@ would switch). Not enough evidence means `no_lo_se` or «evidencia débil».
 
 A judgement that states something (a moat source `presente`, a moat, a Fisher point answered, an assessment of
 the management or of the owner) needs **an A source, or two independent B/C sources one of them C**; a Fisher
-point answered also quotes a passage with its `[cita: …]` in its own paragraph (check-note refuses it
-otherwise); each point answered is its own paragraph, and those left at `no_lo_se` go together in one, with
+point answered also quotes a passage in its own paragraph, with its `[cita: …]` or in a `[dato: …]`
+(check-note refuses it otherwise); each point answered is its own paragraph, and those left at `no_lo_se` go together in one, with
 all their markers. Otherwise write `no_lo_se`, or keep the judgement with the qualifier «evidencia débil»; one
 that rests only on the company (B) carries «según la empresa». A D source can support or contradict but never
 stands alone. A source older than three years that supports a current claim carries «fuente antigua» (the

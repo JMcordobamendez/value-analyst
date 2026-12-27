@@ -132,7 +132,11 @@ def test_a_copy_that_does_not_pass_where_the_original_passed_is_refused(aapl_wor
     forged = json.loads(saved.read_text(encoding="utf-8"))
     forged["note_sha256"] = hashlib.sha256(note.read_bytes()).hexdigest()
     saved.write_text(json.dumps(forged), encoding="utf-8")
-    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_check_failed"
+    found = copy(note, run, tmp_path / "copy", capsys)[1]
+    assert found.get("error") == "audit_copy_check_failed"
+    for words in ("does not pass today's check-note", "run `valor check-note` on it again", "(line ",
+                  "mend it before the copy", "if it passes there, the copy is not what was checked"):
+        assert words in found["message"], found
 
 
 def test_a_stored_text_that_is_gone_is_not_copied(aapl_world, tmp_path, capsys):

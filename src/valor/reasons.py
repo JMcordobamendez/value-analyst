@@ -73,8 +73,8 @@ def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None =
 
 # The gaps of the debt (debtsigns.py, blocks.unread_debt): printed under a figure, so short and with no name
 # of XBRL (`valor gaps` lists the concepts). Each says what can be done.
-_DEBT_WAY_OUT = ("un override solo la corrige si un concepto contiene toda la deuda a largo plazo "
-                 "(`valor gaps`)")
+_DEBT_WAY_OUT = ("solo se corrige clasificando a mano como deuda un dato del informe que contenga toda "
+                 "la deuda a largo plazo")
 DEBT_GAPS = (
     ("not_tagged_but_debt_concept_unread:",
      f"hay deuda que el motor no lee y no se toma como cero; {_DEBT_WAY_OUT}"),
@@ -82,10 +82,16 @@ DEBT_GAPS = (
      "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
      "concepto del informe la recoge, no se puede corregir"),
     ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
+    ("debt_borrowings_unread:",
+     "el informe da préstamos u otras deudas en partidas que el motor no lee, así que la deuda no se toma "
+     "como cero ni se da a medias; se arregla anotando a mano la deuda total que imprime el informe anual, "
+     "con su página"),
     ("override_total_below_current_debt",
-     "el override apunta a un total menor que la deuda a corto plazo: no vale como total"),
+     "la partida clasificada a mano como deuda total es menor que la deuda a corto plazo: no vale como "
+     "total"),
     ("debt_override_not_covering_date",
-     "el override que completa la deuda no llega a la fecha del balance intermedio"),
+     "la clasificación a mano de una partida que completa la deuda no llega a la fecha del balance "
+     "intermedio"),
     ("no_balance_sheet_figures", "el informe de ese año no trae ninguna cifra de balance"),
 )
 
@@ -116,9 +122,16 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_tagged_ifrs_filer",
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos",
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
-         "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
-         "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
+         "no se supone cero. Si lo etiqueta con un concepto propio, se puede clasificar a mano como "
+         "partida de las cuentas; si no lo etiqueta de ninguna forma, el hueco se queda"),
     *(_gap(why, text, text) for why, text in DEBT_GAPS),
+    _gap("lease_liabilities_not_tagged",
+         "las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
+         "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"),
+    _gap("lease_total_not_split",
+         "las cuentas etiquetan solo el total de lo que se debe por arrendamientos, sin separar la parte a "
+         "corto plazo, y el motor no lo lee como total: se arregla clasificando a mano ese total como deuda "
+         "por arrendamientos a largo plazo"),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
@@ -138,7 +151,7 @@ FAMILIES: tuple[Family, ...] = (
          "el informe PDF no la da y no se toma como cero"),
     _gap("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee",
          "una etiqueta del informe PDF que el motor no reconoce: no se lee"),
-    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}",
+    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida: {text}",
            f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
     _gap("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma",
          "informe PDF: una comprobación de la cifra falló y no se toma"),
@@ -182,11 +195,12 @@ FAMILIES: tuple[Family, ...] = (
     _gap("derived_needs:", "falta una línea para derivar la cifra del informe intermedio"),
     _gap("derived_basis_differs:", "las líneas del informe intermedio no salen en la misma base"),
     _gap("not_reported_in_period", "el informe intermedio no da esta línea en el periodo"),
-    _gap("period_length_unknown", "no se conoce la duración del periodo: `valor fetch` lo guarda",
-         "no se conoce la duración del periodo: `valor fetch` lo guarda"),
+    _gap("period_length_unknown",
+         "no se conoce la duración del periodo: hay que volver a descargar las cuentas"),
     _gap("interim_does_not_follow_the_last_annual", "el informe intermedio no sigue al último informe anual"),
     _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
     _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
+    _gap("lease_untagged_in_interim", "el informe intermedio no etiqueta los pasivos por arrendamiento"),
     # ---- no figure: the market
     _gap("per_share_refused:share_count_check:jump",
          "por acción, rechazada: el recuento de acciones no casa con el informe"),
@@ -202,7 +216,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("share_count_check:not_available", "no hay recuento de acciones en la portada con el que "
                                             "comprobar una partición"),
     _gap("share_count_check:", "el recuento de acciones de la portada no está comprobado"),
-    _gap("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    _gap("quote_not_stored", "sin cotización guardada: falta apuntar el precio"),
     _gap("quote_disagree", "las fuentes de cotización no coinciden: no se toma ningún precio"),
     _gap("quote_single_source", "una sola fuente de cotización: no basta para fijar el precio"),
     _gap("quote_unavailable", "ninguna fuente de cotización respondió"),
@@ -256,8 +270,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("debt_total_slightly_above",
           "el informe etiqueta un total de deuda algo mayor que la deuda leída: puede faltar una parte"),
     _note("debt_other_concepts_unread",
-          "la empresa etiqueta otra deuda que no se lee además de la del override: la deuda real puede ser "
-          "mayor (`valor gaps` la lista)"),
+          "la empresa etiqueta otra deuda que no se lee además de la partida clasificada a mano: la deuda "
+          "real puede ser mayor"),
     _note("debt_total_explained_by_leases",
           "el total de deuda solo cuadra contando los arrendamientos: puede faltar deuda"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
@@ -292,10 +306,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_in_restated_balance", "el informe que repite ese ejercicio no la trae en el criterio nuevo y "
          "no se usa la publicada antes"),
     _note("stale_share_count", "recuento de acciones de más de seis meses"),
-    _note("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento "
-                                           "oficial (valor share-count)"),
+    _note("split_check_by_official_count", "PER con la comprobación de partición hecha con el número de "
+                                           "acciones leído en el informe"),
     _note("official_share_count",
-          "acciones del recuento registrado por la skill, leído en un informe publicado por la empresa"),
+          "recuento de acciones leído por el analista en un informe publicado por la empresa"),
     _note("total_equity=equity_attrib+minorities_bs", "el patrimonio total suma el de los accionistas y los "
                                                       "minoritarios", shown=False),
     _note("growth_capex_on_total_capex_with_ppe_ratio",
@@ -328,13 +342,13 @@ FAMILIES: tuple[Family, ...] = (
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
-    _gap("total_debt_not_recorded", "sin la deuda financiera total copiada del informe para esa fecha o "
-         "ejercicio (`valor printed-measure`)"),
+    _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
+         "ejercicio: no se ha copiado del informe"),
     _gap("only_total_debt_recorded",
          "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
-    _gap("item_not_recorded:", "partida no copiada del informe anual, ni como cifra ni como ausente "
-         "(`valor printed-measure`)"),
-    _gap("measure_not_recorded:", "no copiada del informe anual (`valor printed-measure`)"),
+    _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
+         "ni su cifra ni que no la haya"),
+    _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
@@ -348,6 +362,19 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
+         "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
+    _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
+         "puede decirse cuánto): falta copiar «Inmuebles que corresponden a los socios minoritarios»"),
+    _gap("minority_property_not_below_property", "lo que corresponde a los socios minoritarios no es menos "
+         "que todos los inmuebles: no significativa"),
+    _gap("nav_scale_against_shares", "el valor neto total entre el valor por acción da un número de "
+         "acciones que no casa con el de la empresa: una de las dos cifras puede estar en otra escala"),
+    _gap("minority_property_scale", "los inmuebles apuntados de los socios minoritarios no llegan a la "
+         "décima parte de su patrimonio: hay que comprobar la escala con la que se copiaron"),
+    _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
+    _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
+         "significativa"),
     _note("printed_measure", "cifra copiada del informe anual"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
@@ -362,8 +389,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
     # ---- the peers a comparison could not cover (``valor compare``: ``not_covered``)
     _gap("duplicate", "ya está en la comparación"),
-    _gap("stale_data: run valor pdf-recheck", "sus cifras de PDF son de una versión anterior del motor"),
-    _gap("stale_data", "sus datos guardados son de una versión anterior del motor"),
+    _gap("stale_data: run valor pdf-recheck",
+         "sus cifras de PDF son de una versión anterior del motor: hay que volver a comprobarlas"),
+    _gap("stale_data", "sus datos guardados son de una versión anterior del motor: hay que volver a "
+         "descargarlos"),
     _gap("chart: no IFRS mapping loaded", "no hay cargado el mapa de cuentas IFRS que necesita"),
     _gap("not_fetched: the cross-check",
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
@@ -455,6 +484,15 @@ DERIVED_NAMES_ES = {
     "result_on_property": "Resultado sobre los inmuebles", "rent_yield": "Rentabilidad de las rentas",
     "development_return": "Rentabilidad de la promoción",
     "price_nav": "Precio / valor neto de los activos",
+    "paid_over_property": "Valor de los inmuebles que paga el precio",
+    "implied_yield": "Rentabilidad que sale a ese precio",
+    "nav_yield_up_025": "Valor neto por acción con 0,25 puntos más",
+    "nav_yield_up_050": "Valor neto por acción con 0,5 puntos más",
+    "nav_yield_up_100": "Valor neto por acción con 1 punto más",
+    "property_per_share": "Inmuebles por acción",
+    "minority_property": "Inmuebles que corresponden a los socios minoritarios",
+    "net_initial_yield": "Rentabilidad inicial neta",
+    "nav_per_share": "Valor neto de los activos por acción",
     "operating_yield": "Rentabilidad operativa sobre el VE",
     "investment_property": "Inversiones inmobiliarias",
     "average_investment_property": "Inversiones inmobiliarias medias",

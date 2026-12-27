@@ -393,7 +393,7 @@ def test_a_kind_that_is_not_supported_must_be_answered_anew(aapl_world, tmp_path
 def test_section_11_names_the_kind_and_the_group():
     rec = record(questions=[printed_question(2, "p2"), kind_question()])
     finals = {q["id"]: final_outcome(q) for q in rec["questions"]}
-    text = "\n".join(interrogation_tables(rec, finals).values())
+    text = "\n".join(interrogation_tables(rec, finals, {}).values())
     assert "(obligatoria: cifras del informe, resultado)" in text
     assert "(obligatoria: tipo de empresa)" in text
 

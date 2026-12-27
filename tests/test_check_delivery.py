@@ -89,6 +89,11 @@ def test_a_restating_filing_the_note_does_not_cite_is_a_finding(analysis):
     run["judgements"]["restatements"] = [{"line_item": "cfo", "fiscal_year": 2021, "original_document": "x",
                                           "restated_in": FILING}]
     assert template_codes(text, run) == ["restatement_not_cited"]
+    passage = f"Se reexpresó [dato: {FILING}, Nota 1; «las cifras del año anterior se han reexpresado»]."
+    cited = text.replace("Datos de la SEC.", f"Datos de la SEC.\n\n{passage}")
+    assert template_codes(cited, run) == []  # the passage of a [dato] cites the filing as a [cita] does
+    hidden = text.replace("Datos de la SEC.", f"Datos de la SEC.\n\n<!-- {passage} -->")
+    assert template_codes(hidden, run) == ["restatement_not_cited"]
 
 
 def test_a_note_edited_after_its_check_or_a_pdf_of_another_note_is_not_deliverable(analysis, tmp_path,

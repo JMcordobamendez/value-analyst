@@ -165,6 +165,11 @@ class CoverJump:
                 "latest_filing": self.latest.accession, "latest_filed": self.latest.filed.isoformat()}
 
 
+def is_jump(ratio: Decimal) -> bool:
+    """Whether two counts of shares whose ratio is this are not the same shares give or take."""
+    return ratio >= COVER_JUMP or ratio <= 1 / COVER_JUMP
+
+
 def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
     """The latest cover count filed after the baseline, if it is a jump (up or down)."""
     newer = [o for o in later if o.filed > baseline.filed and o.value > 0]
@@ -172,6 +177,6 @@ def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
         return None
     latest = max(newer, key=lambda o: (o.filed, o.accession))
     ratio = latest.value / baseline.value
-    if ratio >= COVER_JUMP or ratio <= 1 / COVER_JUMP:
+    if is_jump(ratio):
         return CoverJump(ratio, baseline, latest)
     return None

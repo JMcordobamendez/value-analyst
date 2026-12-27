@@ -13,7 +13,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from valor.calc import Grid, Val, calc, div, missing
+from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import (
@@ -26,7 +26,13 @@ from valor.model import (
 )
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
+from valor.splits import is_jump
 
+MINORITY_PROPERTY = "minority_property"
+MINORITY_LIMIT = Decimal("0.05")  # of total equity
+MINORITY_FLOOR = Decimal("0.1")  # of their equity: under it the recorded property is of another scale
+# the figures of the company that the discount takes
+DISCOUNT_MEASURES = ("nav", "nav_per_share", "net_initial_yield")
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
 KIND_RULE = "kind_rule"
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
@@ -48,6 +54,11 @@ RULED_OUT = frozenset({
     "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"})
 # the simple yields are shown, but those built on the flow before leases
 RULED_YIELDS = "fcf_simple_yield_conservative_"
+# the three fixed steps of the required yield in «Qué descuenta el precio»: printed as such, none chosen
+YIELD_STEPS = (("nav_yield_up_025", Decimal("0.0025")), ("nav_yield_up_050", Decimal("0.005")),
+               ("nav_yield_up_100", Decimal("0.01")))
+# its computed figures, in the order of its rows
+DISCOUNT_FIGURES = ("paid_over_property", "implied_yield", *(name for name, _ in YIELD_STEPS))
 
 
 def _item(g: Grid, measure: str, y: int) -> Val:
@@ -259,6 +270,146 @@ def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:
                 property_operating_result(g, y), mk.adjusted_ev(g, y, m), g.v("associates_investments", y))
 
 
+def _property_per_share(g: Grid, y: int) -> Val:
+    """The property of the balance that the shares of the parent hold (less the recorded property of the
+    minorities), over the count the company itself used, ``nav`` / ``nav_per_share``."""
+
+    def per_share(value: Decimal, total: Decimal, share: Decimal, others: Decimal = Decimal(0)) -> Decimal:
+        if value <= 0:
+            raise NotMeaningful("denominator<=0:property_per_share")
+        if others >= value:
+            raise NotMeaningful("minority_property_not_below_property")
+        return div((value - others) * share, total, "nav")
+
+    recorded = g.recorded(MINORITY_PROPERTY, y)
+    return calc(f"property_per_share@{y}", per_share, _investment_property(g, y), _measure(g, "nav", y),
+                _measure(g, "nav_per_share", y),
+                *([_measure(g, "minority_property", y)] if recorded else []))
+
+
+def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
+    """The equity of the minorities and the total equity of the balance, from tagged lines only: nothing is
+    taken as 0. None when the lines do not say whether there are minorities."""
+    total, own, others = (g.v(line, y).value for line in ("total_equity", "equity_attrib", "minorities_bs"))
+    if others is None:
+        if total is None or own is None:
+            return None
+        others = total - own
+    if total is None and own is not None:
+        total = own + others
+    return others, total
+
+
+def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
+    """Too large to leave their property inside that of the shares: over ``MINORITY_LIMIT`` of the total
+    equity, or with no total equity to set them against."""
+    if minorities is None or not minorities[0]:
+        return False
+    others, total = minorities
+    return total is None or total <= 0 or abs(others) > MINORITY_LIMIT * total
+
+
+def _too_small(g: Grid, y: int, minorities: tuple[Decimal, Decimal | None] | None) -> bool:
+    """A recorded property of the minorities far below their equity: copied at another scale."""
+    taken = _measure(g, "minority_property", y).value
+    return minorities is not None and taken is not None and taken < MINORITY_FLOOR * abs(minorities[0])
+
+
+def _known_count(g: Grid, y: int, m: mk.Market) -> Decimal | None:
+    """The count of shares of the company, or with none the diluted shares recorded."""
+    known = m.shares.value
+    return _measure(g, "diluted_shares", y).value if known is None else known
+
+
+def _other_scale(g: Grid, y: int, m: mk.Market) -> bool:
+    """``nav`` over ``nav_per_share`` is the count the company used. When it is a jump away from the count of
+    shares (or, with none, from the diluted shares recorded), one of the two was copied at another scale. The
+    step is that of the guard of the count; the count enters no formula."""
+    total, per = _measure(g, "nav", y).value, _measure(g, "nav_per_share", y).value
+    known = _known_count(g, y, m)
+    if total is None or not per or not known:
+        return False
+    return is_jump(total / per / known)
+
+
+def _positive_yield(y0: Decimal) -> Decimal:
+    if y0 <= 0:
+        raise NotMeaningful("yield_not_positive")
+    return y0
+
+
+def _paid_over_property(price: Val, per: Val, property_: Val) -> Val:
+    return calc("paid_over_property",
+                lambda paid, net, value: div(paid - net, value, "property_per_share"), price, per, property_)
+
+
+def _implied_yield(price: Val, per: Val, property_: Val, yield_: Val) -> Val:
+    def implied(paid: Decimal, net: Decimal, value: Decimal, y0: Decimal) -> Decimal:
+        _positive_yield(y0)
+        paid_property = 1 + div(paid - net, value, "property_per_share")
+        if paid_property <= 0:  # the discount is larger than all the property
+            raise NotMeaningful("price_leaves_no_property")
+        return y0 / paid_property
+
+    return calc("implied_yield", implied, price, per, property_, yield_)
+
+
+def _nav_if_yield_rises(name: str, step: Decimal, per: Val, property_: Val, yield_: Val) -> Val:
+    return calc(name, lambda net, value, y0: net - value * (1 - _positive_yield(y0) / (y0 + step)),
+                per, property_, yield_)
+
+
+def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
+    """What today's price discounts, for an owner that does not develop: arithmetic on the figures of the
+    company and a price, never a value of the share. None for any other company. With two values that are
+    not one measure there is no count of shares, and after a split the price is of other shares than the
+    values: then none of the five figures is computed."""
+    if g.kind.kind != "property_owner" or g.kind.also is not None:
+        return None
+    total, share = g.recorded("nav", y), g.recorded("nav_per_share", y)
+    refused = None
+    if m.guard == "share_count_check:jump":
+        refused = f"per_share_refused:{m.guard}"
+    elif total and share and (causes := _differences(total, share)):
+        refused = f"nav_measures_differ:{','.join(causes)}"
+    elif _other_scale(g, y, m):
+        refused = "nav_scale_against_shares"
+    recorded, minorities = g.recorded(MINORITY_PROPERTY, y), _minorities(g, y)
+    if not refused and not recorded and _large(minorities):
+        refused = "minority_property_not_recorded"
+    elif not refused and recorded and _too_small(g, y, minorities):
+        refused = "minority_property_scale"
+    per, yield_ = _measure(g, "nav_per_share", y), _measure(g, "net_initial_yield", y)
+    if refused:
+        found = {name: missing(name, refused) for name in DISCOUNT_FIGURES}
+    else:
+        property_ = _property_per_share(g, y)
+        found = {"paid_over_property": _paid_over_property(m.price, per, property_),
+                 "implied_yield": _implied_yield(m.price, per, property_, yield_),
+                 **{name: _nav_if_yield_rises(name, step, per, property_, yield_)
+                    for name, step in YIELD_STEPS}}
+        # as ``price_nav``: with no count of shares nothing says the price and the value per share are of
+        # the same shares (several classes: the price is one class's). The count enters no formula
+        if m.price.value is not None and m.shares.value is None:
+            found |= {name: missing(name, m.shares.reason) for name in DISCOUNT_FIGURES[:2]}
+    cells = {"nav_per_share": per, "price": m.price, "net_initial_yield": yield_, **found}
+    found_block = {"balance_date": g.period_end(y),
+                   "cells": {name: cell.as_dict() for name, cell in cells.items()},
+                   "not_recorded": [name for name in DISCOUNT_MEASURES if not g.recorded(name, y)]}
+    if not refused and not _known_count(g, y, m):
+        found_block["scale_unchecked"] = True
+    if not refused and recorded:
+        taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
+        if whole:
+            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
+    if not refused and not recorded and (minorities is None or minorities[0]):
+        # computed with their property inside: the table says so, with what is known of them
+        others, equity = minorities or (None, None)
+        found_block["minorities"] = {"amount": None if others is None else str(others),
+                                     "share": None if others is None or not equity else str(others / equity)}
+    return found_block
+
+
 SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (
     property_operating_result, net_debt_operating_result, interest_cover_property, debt_cost,
     debt_due_3y_share, fair_value_share, diluted_shares_growth, distributions, payout_epra,
@@ -271,7 +422,9 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     report name."""
     last = shown[-1]
     evidence, cash, liquid = g.kind.evidence, g.v(blocks.CASH, last), blocks.liquid(g, last)
-    return {"mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
+    discount = price_discount(g, last, m)
+    return {**({"discount": discount} if discount else {}),
+            "mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
             # an untagged investment property is "0.0000" in the evidence: not a share of the assets
             "owned": evidence.get("owned") if INVESTMENT_PROPERTY in evidence.get("concepts", {}) else None,
             "restated": [dict(e) for e in g.events if e["id"] == RESTATED_BASIS],

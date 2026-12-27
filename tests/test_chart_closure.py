@@ -74,7 +74,9 @@ ROLES = {
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
     "ppe_gross": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
-    "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
+    # read by `unread_leases` of metrics/blocks.py: the evidence that there are leases nobody tagged, and the
+    # size under which it is silent; no figure is computed from it
+    "rou_assets": ("metric", ()),
     "goodwill": ("metric", ()),
     "other_intangibles": ("metric", ()),
     "associates_investments": ("metric", ()),

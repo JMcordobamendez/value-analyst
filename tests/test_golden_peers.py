@@ -397,7 +397,7 @@ def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(bu
         else:
             assert shown == margin, ticker
     assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == (
-        "falta «Precio»: sin cotización guardada: `valor quote` la guarda")
+        "falta «Precio»: sin cotización guardada: falta apuntar el precio")
 
 
 def closing_rate(day: date) -> tuple[date, Decimal]:
@@ -469,7 +469,5 @@ def test_no_line_of_the_tables_of_the_frozen_companies_carries_a_raw_engine_code
             for line in text.splitlines():
                 if line.startswith("<!--"):
                     continue  # the anchors of the tables are names, not prose
-                if table_base(name) == "unknowns" and line.startswith("| "):
-                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0], line[:100]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
