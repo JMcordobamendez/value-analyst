@@ -283,9 +283,8 @@ Each step names the command it runs; the fields and codes written after a comman
      stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
      `diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
      about the FFO is read and settled before `valor report-tables`.
-   - Every override, every reading, every share count, every own cash, every group of printed figures and a
-     kind set by hand will be a mandatory question of the
-     interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
+   - Every override, every reading, every share count, every own cash, every group of printed figures, a
+     kind set by hand and the parts of the sum will be asked in the interrogation, always. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
      `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
@@ -390,7 +389,9 @@ Each step names the command it runs; the fields and codes written after a comman
      analysing: the company is in scope, but its leverage and EV figures include that arm's debt until phase
      3. State it in the paragraph that discusses leverage and EV with `[juicio:
      limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
-     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
+     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`. With parts, the marker goes in the
+     subsection of the parts and nowhere else (the template has its sentence there), as `no_material` or
+     `no_lo_se`: a group with a material lender has no parts.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
    where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las
@@ -412,10 +413,11 @@ Each step names the command it runs; the fields and codes written after a comman
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
    the record is checked, `override_not_removed`, `basis_reading_not_removed`,
-   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed` and
-   `company_kind_not_removed` need the removal (`valor share-count remove <id>`
+   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed`,
+   `company_kind_not_removed` and `group_part_not_removed` need the removal (`valor share-count remove <id>`
    needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>` or `valor printed-measure
-   <TICKER> remove <id>`; for the kind, `references/interrogation.md` says which `valor fetch`; the
+   <TICKER> remove <id>`; for a part, `valor group-part <company> remove <id>`, with no `valor fetch`; for the
+   kind, `references/interrogation.md` says which `valor fetch`; the
    others need `valor fetch <TICKER>`) and then a new `valor report-tables <TICKER> --run "<run
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

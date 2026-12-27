@@ -25509,8 +25509,8 @@ note = "a missing figure footnotes the raw code again"
 [[mutation]]
 task = "p8-3"
 file = "src/valor/report.py"
-old = '''        text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas'''
-new = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"  # labels carry commas'''
+old = "said = zero_note(lines) if zero_note else \"tratada como 0: \" + \"; \".join(zeros)"
+new = "said = zero_note(lines) if zero_note else \"tratada como 0: \" + \", \".join(zeros)"
 tests = ["tests/test_report_reasons.py"]
 note = "the assumed zero joins its lines with commas again"
 
@@ -41218,14 +41218,6 @@ note = "a price of another day is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if most is not None and carried > most * FIT:"
-new = "if False:"
-tests = ["tests/test_parts_record.py"]
-note = "a part larger than its balance line"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
 old = "return month == end.month and day in (None, end.day) and year in (None, end.year)"
 new = "return month == end.month"
 tests = ["tests/test_parts_record.py"]
@@ -41406,14 +41398,6 @@ old = "return any((amount(r, other.figures[r]), other.figures[r].page) == mine[r
 new = "return any(other.figures[r] == figures[r] for r in both)"
 tests = ["tests/test_parts_record.py"]
 note = "one figure typed two ways is two parts"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = "if _number(part) <= 0:"
-new = "if False:"
-tests = ["tests/test_parts_record.py"]
-note = "a figure of zero is recorded"
 
 [[mutation]]
 task = "sotp-5"
@@ -41849,14 +41833,6 @@ note = "gaps names a line of zero"
 
 [[mutation]]
 task = "sotp-5"
-file = "src/valor/cli.py"
-old = "**signs.get(str(year), {})}"
-new = "}"
-tests = ["tests/test_parts_record.py"]
-note = "gaps names no tagged line"
-
-[[mutation]]
-task = "sotp-5"
 file = "src/valor/parts.py"
 old = "amount(\"less\", figures[\"less\"]) >= amount(\"carrying\", figures[\"carrying\"]):"
 new = "amount(\"less\", figures[\"less\"]) > amount(\"carrying\", figures[\"carrying\"]) * 10:"
@@ -42086,22 +42062,6 @@ old = "< _half_unit(role, one) + _half_unit(role, two)"
 new = "< 0"
 tests = ["tests/test_parts_record.py"]
 note = "one stake in two scales is two parts"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = "and _number(figures[role]) < SHORT_COUNT:"
-new = "and False:"
-tests = ["tests/test_parts_record.py"]
-note = "49,545 thousands is a count in units"
-
-[[mutation]]
-task = "sotp-5"
-file = "src/valor/parts.py"
-old = "and _number(figures[role]) < SHORT_COUNT:"
-new = "and _number(figures[role]) <= SHORT_COUNT:"
-tests = ["tests/test_parts_record.py"]
-note = "ten million shares ask for a scale"
 
 [[mutation]]
 task = "sotp-5"
@@ -42881,22 +42841,6 @@ note = "a subsidiary not fetched has its own code"
 
 [[mutation]]
 task = "sotp-6"
-file = "src/valor/cli.py"
-old = "sub=subsidiary, settled_by=None"
-new = "sub=None, settled_by=None"
-tests = ["tests/test_parts_checks.py"]
-note = "--from reaches the record"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/cli.py"
-old = "settled_by=None if args.settled_by is None else Path(args.settled_by), **given)"
-new = "settled_by=None, **given)"
-tests = ["tests/test_parts_checks.py"]
-note = "--settled-by reaches the record"
-
-[[mutation]]
-task = "sotp-6"
 file = "src/valor/parts.py"
 old = "class classes clase clases classe klass klasse series serie serien"
 new = ""
@@ -43150,14 +43094,6 @@ old = "--settled-page <N>, a "
 new = "a "
 tests = ["tests/test_parts_checks.py"]
 note = "the refusal says the second way"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/cli.py"
-old = "grid.period_end(fiscal_year), found.name)"
-new = "grid.period_end(fiscal_year), \"\")"
-tests = ["tests/test_parts_checks.py"]
-note = "the command gives the subsidiary's name"
 
 [[mutation]]
 task = "sotp-6"
@@ -43890,14 +43826,6 @@ note = "what a part takes off its line not left in the books"
 [[mutation]]
 task = "sotp-8"
 file = "src/valor/metrics/parts.py"
-old = "\"left\": _left(g, y, valued, signs),"
-new = "\"left\": _left(g, y, [e for e in year if not e[\"own\"]], signs),"
-tests = ["tests/test_parts_formulas.py"]
-note = "a part kept at book taken out of what stays in the books"
-
-[[mutation]]
-task = "sotp-8"
-file = "src/valor/metrics/parts.py"
 old = "and any(e[\"held\"] == \"associate\" for e in valued),"
 new = ","
 tests = ["tests/test_parts_formulas.py"]
@@ -44278,14 +44206,6 @@ old = "    _parts_heading(live, run, result)\n"
 new = ""
 tests = ["tests/test_parts_note.py"]
 note = "check-note does not look for the heading"
-
-[[mutation]]
-task = "sotp-10"
-file = "src/valor/printrefs.py"
-old = "\"partes.valoracion\": \"Valoración de las partes\""
-new = "\"partes.valoracion\": \"Partes\""
-tests = ["tests/test_parts_note.py"]
-note = "the judgement of the parts printed with another subject"
 
 [[mutation]]
 task = "sotp-10"
@@ -45074,14 +44994,6 @@ note = "a stake among the liquid assets taken off twice"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
-new = "if False:"
-tests = ["tests/test_parts_formulas.py"]
-note = "a stake of no known line given a figure"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
 old = "net + min(held, sum(booked, ZERO))"
 new = "net + sum(booked, ZERO)"
 tests = ["tests/test_parts_formulas.py"]
@@ -45126,14 +45038,6 @@ old = "and TOTAL_FINANCIAL in signs and total == Decimal(signs[TOTAL_FINANCIAL])
 new = "):"
 tests = ["tests/test_parts_formulas.py"]
 note = "a line that is no total said to hold the associates"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = "total - covered <= covered * (FIT - 1)"
-new = "total - covered <= 0"
-tests = ["tests/test_parts_formulas.py"]
-note = "a rounding listed as left"
 
 [[mutation]]
 task = "sotp-9"
@@ -45398,22 +45302,6 @@ old = "if e[\"held\"] == \"financial\" and e[\"line\"] == line]"
 new = "if e[\"line\"] == line]"
 tests = ["tests/test_parts_formulas.py"]
 note = "a property taken for a stake among the liquid assets"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
-new = "if unsaid and liquid_outside.value:"
-tests = ["tests/test_parts_formulas.py"]
-note = "a stake that cannot be among the liquid assets left unknown"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/metrics/parts.py"
-old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
-new = "if unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):"
-tests = ["tests/test_parts_formulas.py"]
-note = "every unknown stake asked to fit for the gap"
 
 [[mutation]]
 task = "sotp-9"
@@ -46146,14 +46034,6 @@ note = "a fallen part takes a share count with it"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/interrogation.py"
-old = "if gone_parts and item.get(\"year\") is None and"
-new = "if False and"
-tests = ["tests/test_interrogation_parts.py"]
-note = "an answer on a removed part blocks the note for ever"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
 old = "if source is None and gone_parts:"
 new = "if False:"
 tests = ["tests/test_interrogation_parts.py"]
@@ -46390,22 +46270,6 @@ old = "if e.get(\"id\") in asked_parts]"
 new = "]"
 tests = ["tests/test_parts_rounds.py"]
 note = "a part removed before the panel backs answers"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
-old = "item.get(\"year\") is None and ref.removeprefix"
-new = "ref.removeprefix"
-tests = ["tests/test_parts_rounds.py"]
-note = "a figure of the parts of any year stands"
-
-[[mutation]]
-task = "sotp-11"
-file = "src/valor/interrogation.py"
-old = "ref.removeprefix(\"parts.\") in PARTS_FIGURES:"
-new = "ref.startswith(\"parts.\"):"
-tests = ["tests/test_parts_rounds.py"]
-note = "any name with parts. stands and the short forms do not"
 
 [[mutation]]
 task = "sotp-11"
@@ -47993,3 +47857,357 @@ old = '               bases=g.bases(measure, y))'
 new = '               )'
 tests = ["tests/test_cuts.py"]
 note = "a recorded figure that a standard moves carries no standard"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = '''return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
+    at_fair_value'''
+new = '''return Decimal(signs[TOTAL_FINANCIAL])
+    at_fair_value'''
+tests = ["tests/test_holding.py"]
+note = "stakes at fair value larger than the total tagged are refused as parts"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'if most is not None and carried + inside > most * FIT:'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a part larger than its balance line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a figure of zero is recorded"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/cli.py"
+old = "**tagged}"
+new = "}"
+tests = ["tests/test_parts_record.py"]
+note = "gaps names no tagged line"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and False:'
+tests = ["tests/test_parts_record.py"]
+note = "49,545 thousands is a count in units"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and 0 < _number(figures[role]) <= SHORT_COUNT:'
+tests = ["tests/test_parts_record.py"]
+note = "ten million shares ask for a scale"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'sub=subsidiary, taken=taken, **given,'
+new = 'sub=None, taken=taken, **given,'
+tests = ["tests/test_parts_checks.py"]
+note = "--from reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'settled_by=None if args.settled_by is None else Path(args.settled_by))'
+new = 'settled_by=None)'
+tests = ["tests/test_parts_checks.py"]
+note = "--settled-by reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = 'grid.period_end(fiscal_year), found.name, grid, signs)'
+new = 'grid.period_end(fiscal_year), "", grid, signs)'
+tests = ["tests/test_parts_checks.py"]
+note = "the command gives the subsidiary's name"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = '"left": _left(g, y, valued, signs, theirs),'
+new = '"left": _left(g, y, [e for e in year if not e["own"]], signs, theirs),'
+tests = ["tests/test_parts_formulas.py"]
+note = "a part kept at book taken out of what stays in the books"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/printrefs.py"
+old = "\"partes.valoracion\": \"Fiabilidad de los valores de las partes\""
+new = "\"partes.valoracion\": \"Partes\""
+tests = ["tests/test_parts_note.py"]
+note = "the judgement of the parts printed with another subject"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if False:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake of no known line given a figure"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'total - covered_by <= covered_by * (FIT - 1)'
+new = 'total - covered_by <= 0'
+tests = ["tests/test_parts_formulas.py"]
+note = "a rounding listed as left"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if unsaid and liquid_outside.value:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake that cannot be among the liquid assets left unknown"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if liquid_outside.value > 0 and unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):'
+tests = ["tests/test_parts_formulas.py"]
+note = "every unknown stake asked to fit for the gap"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (False and item.get("year") is None and name in PARTS_FIGURES'
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note for ever"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (name in PARTS_FIGURES'
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of the parts of any year stands"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "name = ref.removeprefix(\"parts.\")\n"
+new = "name = ref.removeprefix(\"parts.\") if ref.startswith(\"parts.\") else \"\"\n"
+tests = ["tests/test_parts_rounds.py"]
+note = "any name with parts. stands and the short forms do not"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if most is not None and carried + inside > most * FIT:'
+new = 'if most is not None and carried > most * FIT:'
+tests = ["tests/test_parts_group.py"]
+note = "what a subsidiary holds leaves the whole line of the group for a part"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = '_check_fits(grid, signs, fiscal_year, *where, None, in_year, [*theirs, sub])'
+new = 'pass'
+tests = ["tests/test_parts_group.py"]
+note = "a subsidiary recorded after its associate is not checked against it"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'sub=subsidiary, taken=taken, **given,'
+new = 'sub=subsidiary, **given,'
+tests = ["tests/test_parts_group.py"]
+note = "the command forgets the subsidiaries already recorded"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = "if of := [name for name, sub, signs in theirs if line_figure(sub, signs, y, line) is None]:\n            found.append({\"part\": entry[\"name\"], \"of\": of})"
+new = "if of := [name for name, sub, signs in theirs if line_figure(sub, signs, y, line) is None]:\n            pass"
+tests = ["tests/test_parts_group.py"]
+note = "a part that may be a subsidiary's own is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = "covered_by = covered + (sum((found or ZERO for _, found in held_by), ZERO) if apart else ZERO)"
+new = "covered_by = covered"
+tests = ["tests/test_parts_group.py"]
+note = "the lines of the subsidiaries stay in the books of the rest"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'entry["of_subs"] = unsaid'
+new = 'pass'
+tests = ["tests/test_parts_group.py"]
+note = "an unknown line of a subsidiary is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'return {**entry, "line": "unknown"}'
+new = 'return entry'
+tests = ["tests/test_parts_group.py"]
+note = "a declared line with no figure is believed"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = '"no_treasury": bool(own and "shares" in own["amounts"] and "treasury" not in own["amounts"]),'
+new = '"no_treasury": False,'
+tests = ["tests/test_parts_group.py"]
+note = "treasury shares nobody recorded count as none in silence"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
+new = 'if _number(part) <= 0:'
+tests = ["tests/test_parts_group.py"]
+note = "a treasury of none cannot be recorded"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = "if not any(_is_of(mark, currency) for mark in beside):\n                return beside[0]"
+new = "if False:\n                return beside[0]"
+tests = ["tests/test_parts_group.py"]
+note = "a price in dollars passes as euros"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = "beside = [m[1] for m in (before, after) if m]"
+new = "beside = _A_MARK.findall(folded)"
+tests = ["tests/test_parts_group.py"]
+note = "a currency elsewhere in the quotation saves the one beside the price"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = "for mark in _A_MARK.findall(fold(quote)) if not _is_of(mark, currency)), None)"
+new = "for mark in ()), None)"
+tests = ["tests/test_parts_group.py"]
+note = "a header quoted apart says nothing of the currency"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = "({_MARK})(?!\\)?\\s*\\d)\")"
+new = "({_MARK})\")"
+tests = ["tests/test_parts_group.py"]
+note = "the mark of the next figure is read as that of the price"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'return name in shown and (parts_gone or fallen)'
+new = 'return name in shown and parts_gone'
+tests = ["tests/test_parts_group.py"]
+note = "a debt that falls leaves its answers with no evidence"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'return name in shown and (parts_gone or fallen)'
+new = 'return parts_gone or fallen'
+tests = ["tests/test_parts_group.py"]
+note = "a figure that never was in a table is excused"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'shown = set(before) if isinstance(before, list) else set()'
+new = 'shown = set()'
+tests = ["tests/test_parts_group.py"]
+note = "what an earlier table printed is forgotten"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'for run_references in ((found or {}).get("references"), references):'
+new = 'for run_references in (references,):'
+tests = ["tests/test_parts_group.py"]
+note = "the figures of the table before are not read"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'if others > 0 and (total.value is None or others > GOODWILL_LIMIT * total.value):'
+new = 'if False:'
+tests = ["tests/test_parts_group.py"]
+note = "the goodwill a subsidiary had is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'others = (1 - Decimal(entry["amounts"]["share"])) * inside'
+new = 'others = inside'
+tests = ["tests/test_parts_group.py"]
+note = "the goodwill said is all of it, not the share of others"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'inside = Decimal(0) if held != "associate" else sum('
+new = 'inside = Decimal(0) if False else sum('
+tests = ["tests/test_parts_group.py"]
+note = "a loan inside the group refuses a real part again"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'for role in ("price", "value"):  # --carrying is of the books; a count has no currency'
+new = 'for role in ("price",):  # --carrying is of the books; a count has no currency'
+tests = ["tests/test_parts_group.py"]
+note = "a value in another currency is not looked at"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/stakes.py"
+old = "if value != 0 or concept in WHOLE_LINES:"
+new = "if value != 0:"
+tests = ["tests/test_parts_group.py"]
+note = "a declared zero is read as nothing said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/report.py"
+old = "if len(names) <= NAMES_SHOWN:"
+new = "if True:"
+tests = ["tests/test_parts_group.py"]
+note = "a closing line lists every name"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/judgements.py"
+old = 'if (found.key == "partes.valoracion" and found.value == "favorable" and _all_stated(run)'
+new = 'if (False and found.value == "favorable" and _all_stated(run)'
+tests = ["tests/test_parts_note.py"]
+note = "values all of the company pass without saying so"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/report.py"
+old = "if set(lines) & set(theirs) & (cash | owed):"
+new = "if False:"
+tests = ["tests/test_parts_group.py"]
+note = "a zero of a subsidiary says the wrong direction"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = "if unsaid := [name for name, found in held_by if found is None or (found and not apart)]:"
+new = "if unsaid := [name for name, found in held_by if found is None]:"
+tests = ["tests/test_parts_group.py"]
+note = "what stays in the books beside a loan inside the group is not said to be maybe theirs"

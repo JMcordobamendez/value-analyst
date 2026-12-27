@@ -953,7 +953,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         grid = Grid(_facts(ctx, company))
         year = latest[0]  # ``(fiscal year, period end)``
         held = grid.v("associates_investments", year).value
-        lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
+        tagged = {tag: value for tag, value in signs.get(str(year), {}).items() if Decimal(value)}
+        lines = {**({"associates_investments": str(held)} if held else {}), **tagged}
     kind = realestate.kind_in(company)
     records_as = kinds.record_kind(kind.kind, kind.candidate)  # a candidate bank records no part
     if lines and not parts.sec_filer(company) and kinds.spec(records_as).has_parts:
@@ -1296,9 +1297,12 @@ GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-
                     '<N>@<page>[:<scale>] (a number of shares is in units: under another --scale one below '
                     '10,000,000 says <N>@<page>:thousands or :units) and a price in pence <N>@<page>:pence; '
                     'A consolidated part takes, instead of --carrying, --from <subsidiary> --share <N> '
-                    '[--group-goodwill <N> | --created-by-group "<text>" --created-by-group-page <N>]. The '
+                    '[--group-goodwill <N> | --created-by-group "<text>" --created-by-group-page <N>]. '
+                    '--share is of the capital, not of the votes; a subsidiary held for sale whose debt, '
+                    'cash and result have left the lines of the group is not taken with --from. The '
                     'own market value: --self --method market --shares <N> [--treasury <N>] --price <N> (or '
-                    '--value <N>), with no --held nor --carrying. With --self or consolidated, '
+                    '--value <N>; --treasury 0 when the report prints that there are none), '
+                    'with no --held nor --carrying. With --self or consolidated, '
                     '[--adjusted <N> --adjusted-name "<text>"]. For shares under two names, '
                     '--settled-by <pdf> --settled-quote "<text>" with either --issued <N>@<page> '
                     '--share <N>, or --settled-page <N> and no --issued. '
@@ -1349,7 +1353,8 @@ def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
         raise CliError("group_part_from_not_stored",
                        f"fetch {ref} first: --from reads its accounts") from exc
     grid = Grid(_facts(ctx, found), (found.detail or {}).get("basis_events", ()))
-    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year), found.name)
+    signs = (found.detail or {}).get("balance_signs", {}).get(str(fiscal_year), {})
+    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year), found.name, grid, signs)
 
 
 def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
@@ -1385,12 +1390,18 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
         given["name"] = args.name or (company.name if args.own else None)  # the own value bears its name
         subsidiary = (None if args.from_company is None
                       else _subsidiary(ctx, args.from_company, args.fiscal_year))
+        # those already taken out whole: what they hold leaves less room in the lines of the group
+        taken = {p.from_company: _subsidiary(ctx, p.from_company, p.fiscal_year)
+                 for p in parts.group_parts_for(ctx.store, company.company_id)
+                 if not args.own and p.fiscal_year == args.fiscal_year and p.from_company is not None
+                 and p.method in parts.VALUED}
         created = parts.add_group_part(
             ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
             quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=company.currency,
             grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
             signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
-            sub=subsidiary, settled_by=None if args.settled_by is None else Path(args.settled_by), **given)
+            sub=subsidiary, taken=taken, **given,
+            settled_by=None if args.settled_by is None else Path(args.settled_by))
     except parts.PartError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
@@ -1816,9 +1827,11 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
             for ref in sorted({r.from_company for r in used if r.from_company})}
     currency = analysis["currency"]
     fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
+    sub_signs = {ref: (_resolve_stored(ctx, ref).detail or {}).get("balance_signs", {}).get(str(y), {})
+                 for ref in subs}
     block = parts_metrics.compute(
         _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
-        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}),
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}), sub_signs=sub_signs,
         financial=_financial(company))
     if block is None:
         return None
@@ -1930,6 +1943,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         with locked(path):  # a `valor snapshot` at the same time must not lose its entry
             _guard_run_path(path, company)
             kept = snapshots_of(path)
+            references = build_references(analysis, accounts, defensive, recent)
+            parts_shown = _parts_shown(_guard_run_path(path, company), references)
             tables = with_sources(made, documents, kept)
             made_run = build_run(
                 company=company.name, ticker=company.ticker, company_id=company.company_id,
@@ -1937,7 +1952,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
                         "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
                 order=list(tables), tables=tables,
-                references=build_references(analysis, accounts, defensive, recent),
+                references=references, parts_shown=parts_shown,
                 documents=documents, snapshots=kept,
                 engine=f"valor {__version__}; chart {ctx.chart.version}; "
                        f"mapping {ctx.mapping_for(company).version}",
@@ -1985,6 +2000,19 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
 # again: the peers, the window of a cyclical and its category (a value given is used, `--peers` alone
 # drops the peers).
 KEPT_PARAMS = ("peers", "fcf_window", "lynch")
+
+
+def _parts_shown(found: dict[str, Any] | None, references: Mapping[str, Any]) -> list[str]:
+    """The figures of the sum of the parts that a table of this run file has printed, now or before: an
+    answer may stand on one that a removal has since taken."""
+    before = (found or {}).get("parts_shown")
+    shown = set(before) if isinstance(before, list) else set()
+    for run_references in ((found or {}).get("references"), references):
+        for name, entry in (run_references if isinstance(run_references, dict) else {}).items():
+            if (name.startswith("parts.") and isinstance(entry, dict)
+                    and any(cell.get("value") is not None for cell in entry.get("values", {}).values())):
+                shown.add(name.removeprefix("parts."))
+    return sorted(shown)
 
 
 def _kept_params(args: argparse.Namespace, company: Company) -> dict[str, Any]:

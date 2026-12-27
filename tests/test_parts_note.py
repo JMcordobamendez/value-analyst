@@ -101,10 +101,14 @@ def test_the_note_carries_the_heading_of_the_parts():
     assert "parts_heading_missing" not in findings("Texto.\n", without_parts())
 
 
-def test_the_judgement_of_the_parts_is_printed_in_words():
+@pytest.mark.parametrize("value, said", [("favorable", "alta"), ("desfavorable", "baja"),
+                                         ("mixta", "desigual"), ("no_lo_se", "no lo sé")])
+def test_the_judgement_of_the_parts_prints_what_it_judges_and_no_verdict_on_the_price(value, said):
     labels = {FILING: Label("Cuentas 2025")}
-    said = plain(f"[juicio: partes.valoracion=mixta; fuentes: {FILING}]", labels)
-    assert said.strip() == "Valoración de las partes: mixta. Fuentes: Cuentas 2025"
+    printed = plain(f"[juicio: partes.valoracion={value}; fuentes: {FILING}]", labels)
+    assert printed.strip() == f"Fiabilidad de los valores de las partes: {said}. Fuentes: Cuentas 2025"
+    other = plain(f"[juicio: inmuebles.valoracion=favorable; fuentes: {FILING}]", labels)
+    assert "favorable" in other  # only the parts print their scale otherwise
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~"])
@@ -113,3 +117,30 @@ def test_a_heading_inside_a_fence_is_not_the_heading_of_the_parts(fence):
     assert "parts_heading_missing" in findings(f"{fence}text\n{HEADING}\n", run_with())  # never closed
     assert "parts_heading_missing" not in findings(f"{fence}\ncode\n{fence}\n\n{HEADING}\n", run_with())
     assert "parts_heading_missing" not in findings(f"<!--\n{fence}\n-->\n{HEADING}\n", run_with())
+
+
+@pytest.mark.parametrize("key", ["partes.valoracion", "limite.financiera_cautiva"])
+def test_check_note_says_which_judgement_of_the_parts_the_table_lacks(key):
+    table = "<!-- valor-table:sum_of_parts -->\n| a |\n<!-- /valor-table:sum_of_parts -->\n"
+
+    def missing(text, run):
+        return [f.message for f in check_note(text, run).findings if f.code == "judgement_missing"]
+
+    assert any(key in m for m in missing(f"{HEADING}\n\n{table}", run_with()))
+    assert any(key in m for m in missing(f"{table}<!-- [juicio: {key}=no_lo_se] -->\n", run_with()))
+    assert not any(key in m for m in missing(f"{table}[juicio: {key}=no_lo_se]\n", run_with()))
+    assert missing(f"{HEADING}\n\nTexto.\n", run_with()) == []  # no table: nothing to judge yet
+    assert missing(table, without_parts()) == []
+
+
+@pytest.mark.parametrize(("methods", "value", "said", "found"), [
+    (("stated", "stated"), "favorable", "", ["judgement_company_only"]),
+    (("stated", "stated"), "favorable", "; según la empresa", []),
+    (("stated", "market"), "favorable", "", []), (("stated", "stated"), "mixta", "", []),
+    (("stated", "book"), "favorable", "", ["judgement_company_only"])])
+def test_values_that_are_all_the_company_s_own_are_said_to_be_so(methods, value, said, found):
+    run = run_with()
+    for entry, method in zip(run["judgements"]["group_parts"], methods, strict=True):
+        entry["method"] = method
+    marker = f"[juicio: partes.valoracion={value}; fuentes: {FILING}{said}]\n"
+    assert codes(marker, run) == found
