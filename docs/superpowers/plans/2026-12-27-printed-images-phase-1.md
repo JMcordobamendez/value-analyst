@@ -4,7 +4,7 @@
 > and one reviewer per task) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5. Tasks 6, 7, 8 and the Closing are added in later commits.
+> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5, 6. Tasks 7, 8 and the Closing are added in later commits.
 
 **Goal:** Record `net_initial_yield` and `minority_property` when a report prints them only inside a
 picture, read by two blind readers and held by the table's own arithmetic, and say in the note that the
@@ -3269,6 +3269,324 @@ git add src/valor/model.py src/valor/marks.py src/valor/delivery.py src/valor/pr
   src/valor/pdfreport.py src/valor/pdfcheck.py tests/test_image_marks.py tests/test_labels.py \
   tests/test_marks.py tests/test_model.py tools/mutations.toml
 git commit -m "feat: the mark I of a figure read in a picture"
+```
+
+---
+
+### Task 6: What the note says
+
+**Files:**
+- Create: `tests/test_report_image.py`
+- Modify: `src/valor/metrics/blocks.py`, `src/valor/metrics/real_estate.py`, `src/valor/reasons.py`,
+  `src/valor/report.py`
+
+**Interfaces:**
+- Consumes: `entry["image"]` (T4), `Flag.IMAGE` (T5), `imagecheck.spanish_printed` (T3).
+- Produces: `report.image_note(entry, label=None) -> str`; metric gap
+  `image_anchor_broken:<measure>`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+import shutil
+import sqlite3
+
+import pytest
+from image_support import DEFINITION, Sheet, Table, image_pdf, reader
+from test_report_real_estate import INSUR_LEI, block, done, insur_store, report_run, run
+
+BALANCE = Table(
+    "Balance sheet by scope, December 2025",
+    ("Group as reported 2025", "Share of associates", "Non controlling interest", "Combined 2025"),
+    (("Investment properties at fair value", ("250,000", "1,000", "(2,000)", "249,000")),
+     ("Cash and cash equivalents", ("83,795", "500", "(300)", "83,995"))), unit_text="In thousand euros")
+YIELDS = Table("EPRA yields", ("2025", "2024"),
+               (("Annualised net rents", ("377", "330")), ("Grossed up property", ("10,056", "9,500")),
+                ("Net initial yield", ("3.75%", "3.28%"))), notes=("Excludes the building delivered",))
+FILLER = "Every figure of this report is made up and stands for no company that there is at all"
+
+
+def folders(root, pdf, page, table, tag):
+    def command(env, *argv):
+        return run(root, *argv)
+
+    return [str(reader(root, command, None, pdf, page, f"{tag}-{model}", model, table.reading()))
+            for model in ("sonnet", "opus")]
+
+
+@pytest.fixture(scope="module")
+def recorded(tmp_path_factory):
+    root = tmp_path_factory.mktemp("images")
+    insur_store(root, "--kind", "property_owner", "--kind-reason", "it rents")
+    text = ("Net asset value per share 15.36 as appraised by the valuer of the group",
+            "Net asset value of the parent 286,000 as appraised by the valuer of the group",
+            "The share capital is 18,669,031 ordinary shares at 31 December 2025",
+            "The company held 0 treasury shares at 31 December 2025",
+            "Weighted average diluted shares of 2025 18,669,031")
+    pdf = image_pdf(root / "results.pdf", [Sheet(lines=(DEFINITION, FILLER, *text)), Sheet(table=YIELDS),
+                                           Sheet(table=BALANCE)])
+    shared = ("--fiscal-year", "2025", "--pdf", str(pdf), "--reason", "the results")
+    done(root, "printed-measure", INSUR_LEI, "--measure", "nav_per_share", "--value", "15.36", "--page",
+         "1", "--quote", text[0], "--basis", "nta", "--appraiser", "the valuer", "--definition", DEFINITION,
+         "--definition-page", "1", *shared)
+    done(root, "printed-measure", INSUR_LEI, "--measure", "nav", "--value", "286000", "--scale",
+         "thousands", "--page", "1", "--quote", text[1], "--basis", "nta", "--appraiser", "the valuer",
+         "--holders", "parent", "--definition", DEFINITION, "--definition-page", "1", *shared)
+    done(root, "printed-measure", INSUR_LEI, "--measure", "diluted_shares", "--value", "18669031",
+         "--scale", "units", "--page", "1", "--quote", text[4], *shared)
+    done(root, "share-count", INSUR_LEI, "--pdf", str(pdf), "--page", "1", "--ordinary", "18669031",
+         "--treasury", "0", "--as-of", "2025-12-31", "--quote", text[2], "--quote", text[3], "--reason",
+         "the capital")
+    done(root, "printed-measure", INSUR_LEI, "--measure", "net_initial_yield", "--value", "3.75", "--page",
+         "2", "--readings", *folders(root, pdf, 2, YIELDS, "y"), "--cell", "Net initial yield|2025",
+         "--ratio", "Annualised net rents / Grossed up property", "--definition", DEFINITION,
+         "--definition-page", "1", *shared)
+    done(root, "printed-measure", INSUR_LEI, "--measure", "minority_property", "--value", "2000", "--scale",
+         "thousands", "--page", "3", "--readings", *folders(root, pdf, 3, BALANCE, "b"), "--cell",
+         "Investment properties at fair value|Non controlling interest", "--sum-row",
+         "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025", "--anchor",
+         "Cash and cash equivalents|Group as reported 2025=cash", *shared)
+    done(root, "quote", INSUR_LEI, "--price", "12.00", "--date", "2026-12-23", "--currency", "EUR",
+         "--source", "a broker")
+    return root
+
+
+def test_the_tables_say_the_figure_was_read_in_a_picture(recorded):
+    made = report_run(recorded)
+    printed = block(made["tables"], "printed_measures")
+    assert "PJI" in printed.replace("½", "") or "P½JI" in printed
+    assert "Leída en una imagen (p. 3). Cuadra con su tabla: 250.000 + 1.000 − 2.000 = 249.000." in printed
+    assert "Sin contraste con las cuentas" in printed
+    assert "«Excludes the building delivered»" in printed
+    discount = block(made["tables"], "price_discount")
+    assert "Inmuebles que corresponden a los socios minoritarios: leída en una imagen (p. 3)" in discount
+    assert "I" in {entry["mark"] for entry in made["legend"]}
+
+
+def test_restated_cash_takes_the_figure_away_and_the_report_still_runs(recorded, tmp_path):
+    root = tmp_path / "restated"
+    shutil.copytree(recorded, root)
+    with sqlite3.connect(root / "valor.sqlite") as db:
+        changed = db.execute("UPDATE fact SET value = '90000000' WHERE line_item = 'cash' "
+                             "AND fiscal_year = 2025").rowcount
+    assert changed >= 1
+    made = report_run(root)
+    broken = "la cifra leída en una imagen ya no cuadra con las cuentas"
+    assert broken in block(made["tables"], "unknowns")  # the table of the discount is gone with its figures
+    assert broken in block(made["tables"], "printed_measures")
+    assert "leída en una imagen (p. 3)" not in block(made["tables"], "price_discount")
+```
+
+- [ ] **Step 2: See them fail**
+
+Run: `PY -m pytest -q tests/test_report_image.py`
+Expected: 2 failed (no footnote, and no gap after the restatement).
+
+- [ ] **Step 3: The changes**
+
+A restated accounts figure that no longer equals the anchor takes the figure away (a gap, never the old
+value). The table of recorded figures then shows it without amount, with the reason as its footnote; «Lo que
+no sé» names the same reason for the discount rows that stood on it. The discount block must also stand
+without the figure (the `real_estate.py` line: without it `report-tables` crashes).
+
+```diff
+--- a/src/valor/metrics/blocks.py
++++ b/src/valor/metrics/blocks.py
+@@ -229,7 +229,14 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
+         return missing(name, reason)
+     if why := unqualified(g, entry):
+         return missing(name, why)
+-    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
++    flags = {Flag.JUDGEMENT}
++    if image := entry.get("image"):
++        anchor = image["anchor"]
++        # a later filing may have restated the figure the picture was tied to: then the tie is gone
++        if anchor is not None and g.v(anchor["line"], y).value != Decimal(anchor["value"]):
++            return missing(name, f"image_anchor_broken:{measure}")
++        flags.add(Flag.IMAGE)
++    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
+                notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]})
+ 
+ 
+```
+
+```diff
+--- a/src/valor/metrics/real_estate.py
++++ b/src/valor/metrics/real_estate.py
+@@ -405,7 +405,7 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
+         found_block["scale_unchecked"] = True
+     if not refused and recorded:
+         taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
+-        if whole:
++        if whole and taken is not None:  # a broken anchor takes the figure away, not the table
+             found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
+     if not refused and not recorded and (minorities is None or minorities[0]):
+         # computed with their property inside: the table says so, with what is known of them
+```
+
+```diff
+--- a/src/valor/reasons.py
++++ b/src/valor/reasons.py
+@@ -359,6 +359,8 @@ FAMILIES: tuple[Family, ...] = (
+     _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
+          "banco: no se usa hasta quitarla y registrarla de nuevo"),
+     _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
++    _gap("image_anchor_broken:", "la cifra leída en una imagen ya no cuadra con las cuentas: hay que "
++          "anotarla de nuevo"),
+     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
+          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
+     _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
+```
+
+```diff
+--- a/src/valor/report.py
++++ b/src/valor/report.py
+@@ -21,6 +21,7 @@ from valor.breaks import PERIMETER, between
+ from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
+ from valor.chart import load_chart
+ from valor.debtsigns import TAGGED_DEBT
++from valor.imagecheck import spanish_printed
+ from valor.keyfigures import (  # noqa: F401  (re-exported)
+     AMOUNT_KIND,
+     BASIS_NAMES,
+@@ -622,6 +623,27 @@ def _typed(figure: str) -> str:
+     return spanish(value, max(0, -value.as_tuple().exponent))
+ 
+ 
++# A figure read in a picture: the note says so, shows the sum that holds it and what the sum lets through
++IMAGE_NOTE = ("Leída en una imagen (p. {page}). Cuadra con su tabla: {equations}. "
++              "La cuenta admite de {low} a {high}")
++IMAGE_NO_ANCHOR = "Sin contraste con las cuentas"
++IMAGE_NOTES = "Notas de la imagen: {notes}"
++
++
++def image_note(entry: Mapping[str, Any], label: str | None = None) -> str:
++    """The footnote of a record read in a picture: ``label`` names the figure where no row of its own does."""
++    image = entry["image"]
++    fraction = catalogue()[entry["measure"]].unit == "fraction"
++    low, high = (spanish_printed(Decimal(v)) for v in image["range"])
++    said = IMAGE_NOTE.format(page=image["page"], equations="; ".join(image["equations"]), low=low,
++                             high=high + (" %" if fraction else ""))
++    if image["anchor"] is None:
++        said += f". {IMAGE_NO_ANCHOR}"
++    if image["notes"]:
++        said += ". " + IMAGE_NOTES.format(notes="; ".join(f"«{cell_text(n)}»" for n in image["notes"]))
++    return said if label is None else f"{label}: {said[0].lower()}{said[1:]}"
++
++
+ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+                  cell: Mapping[str, Any]) -> Row:
+     entry, currency = cell["entry"], analysis["currency"]
+@@ -653,6 +675,9 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
+ 
+     footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
++    if entry.get("image") and not left_out:  # how it was read, or why it no longer counts
++        footnotes = [image_note(entry) if cell["value"] is not None
++                     else _explained(str(cell.get("reason")), GAP_TEXT)]
+     if later := entry.get("later"):
+         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
+                                            until=later["until"], page=later["page"]))
+@@ -845,6 +870,19 @@ def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
+     return said
+ 
+ 
++def _discount_images(analysis: Mapping[str, Any]) -> list[str]:
++    """What the table took from a picture: the yield and the property of the minorities of the balance's
++    year, this one in no row of its own."""
++    recorded = analysis.get("recorded") or {}
++    last = str(analysis["latest_balance"]["fiscal_year"])  # the year of the table
++    out = []
++    for measure in ("net_initial_yield", "minority_property"):
++        cell = (recorded.get(measure) or {}).get(last)
++        if cell and cell["value"] is not None and cell["entry"].get("image"):
++            out.append(image_note(cell["entry"], catalogue()[measure].label_es))
++    return out
++
++
+ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
+     """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
+     figures exists: each gap is then in «Lo que no sé»."""
+@@ -860,6 +898,7 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
+             text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
+         rows.append([label, text])
+     extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
++             *_discount_images(analysis),
+              *_discount_minorities(found, analysis["currency"]),
+              *_discount_checks(found, analysis["currency"])]
+     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
+@@ -3109,6 +3148,7 @@ LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
+ MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
+ MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
+ MISSING_MEASURES_ES = "faltan {names}, sin copiar del informe anual"
++BROKEN_PICTURE = re.compile(r"image_anchor_broken:[a-z0-9_]+")
+ 
+ 
+ def _not_copied(key: str, named: str, not_recorded: Sequence[str]) -> str:
+@@ -3199,6 +3239,8 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham:
+         # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
+         if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
+             add(label, None, _not_copied(key, missed[1], discount.get("not_recorded") or []))
++        elif broken := BROKEN_PICTURE.search(str((cell or {}).get("reason") or "")):
++            add(label, None, _explained(broken[0], GAP_TEXT))
+         else:
+             read(label, None, cell)
+     for name, windows in analysis.get("averages", {}).items():
+```
+
+- [ ] **Step 4: See them pass, and nothing else move**
+
+Run: `PY -m pytest -q tests/test_report_image.py tests/test_report_baseline.py tests/test_report.py tests/test_report_real_estate.py tests/test_real_estate_metrics.py tests/test_reasons.py && RUFF check src tests`
+Expected: 438 passed, ruff clean.
+
+`tests/test_report_baseline.py` is the test that holds «not one byte» (§13.5): frozen companies, one of them
+a property company with both measures recorded from text.
+
+- [ ] **Step 5: Mutation rows**
+
+```toml
+[[mutation]]
+task = "img-6"
+file = "src/valor/metrics/blocks.py"
+old = "if anchor is not None and g.v(anchor[\"line\"], y).value != Decimal(anchor[\"value\"]):"
+new = "if False:"
+tests = ["tests/test_report_image.py"]
+note = "a restated anchor keeps the figure"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/metrics/real_estate.py"
+old = "if whole and taken is not None:  # a broken anchor"
+new = "if whole:  # a broken anchor"
+tests = ["tests/test_report_image.py"]
+note = "a broken anchor crashes the report"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "if entry.get(\"image\") and not left_out:"
+new = "if False:"
+tests = ["tests/test_report_image.py"]
+note = "the note does not say the figure was read in a picture"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "elif broken := BROKEN_PICTURE.search(str((cell or {}).get(\"reason\") or \"\")):"
+new = "elif False:"
+tests = ["tests/test_report_image.py"]
+note = "nothing says why the discount figures went"
+```
+
+Run: `PY tools/mutate.py --task img-6`
+Expected: every row killed.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/metrics/blocks.py src/valor/metrics/real_estate.py src/valor/reasons.py \
+  src/valor/report.py tests/test_report_image.py tools/mutations.toml
+git commit -m "feat: say in the note that a figure was read in a picture"
 ```
 
 ---
