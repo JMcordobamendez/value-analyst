@@ -14,10 +14,8 @@ from realestate_support import printed
 from valor import report
 from valor.analysis import analyse
 from valor.banktags import HELD_FOR_SALE
-from valor.calc import Grid
 from valor.fx import FxBook
-from valor.metrics import bank, equity
-from valor.metrics import market as mk
+from valor.metrics import bank
 from valor.metrics.graham import graham
 from valor.references import build_references
 from valor.store import Company
@@ -35,13 +33,8 @@ def company(entries=None, raw=None):
 
 def answers(firm, chart_lines=None, years=YEARS):
     facts = facts_of(chart_lines or lines(), years=years)
-    analysis = analyse(firm, facts, None, FxBook({}), today=TODAY)
-    if "bank" not in analysis:  # until ``analyse`` builds the block itself: the same grid and market
-        g = Grid(facts, firm.detail.get("basis_events", ()), standard=firm.accounting_standard, kind=BANK,
-                 printed=firm.detail["printed_measures"], raw=equity.grid_raw(firm.detail))
-        analysis["bank"] = bank.block(g, analysis["fiscal_years"],
-                                      mk.build_market(firm, None, FxBook({}), TODAY))
-    return analysis, graham(firm, facts, None, FxBook({}), today=TODAY)
+    return (analyse(firm, facts, None, FxBook({}), today=TODAY),
+            graham(firm, facts, None, FxBook({}), today=TODAY))
 
 
 ACCOUNTS = {"currency": "EUR", "fiscal_years": YEARS, "lines": []}
@@ -271,3 +264,21 @@ def test_what_is_unknown_of_the_price_of_a_bank_is_named_tangible():
     everything = "\n".join(text for name, text in tables(company()).items() if name.startswith("unknowns"))
     assert "Precio / valor contable tangible" in everything
     assert "| Precio / valor contable |" not in everything
+
+
+def test_what_a_bank_is_not_shown_is_named_and_says_it_is_a_bank():
+    everything = "\n".join(tables(company()).values())
+    assert "en un banco:" in everything and "inmobiliaria" not in everything
+
+
+def test_graham_does_not_ask_a_bank_its_size_nor_its_liquidity():
+    _, checked = answers(company())
+    assert "no aplicables 2" in report.graham_table(checked)
+
+
+def test_a_solo_record_is_not_read_nor_listed():
+    solo = [e for e in records() if e["measure"] != "customer_loans"]
+    solo.append(record("customer_loans", 2025, thousands=1, group=False))
+    analysis, _ = answers(company(entries=solo))
+    assert sorted(analysis["recorded"]["customer_loans"]) == ["2023", "2024"]
+    assert analysis["bank"]["series"]["cost_of_risk"]["2025"]["value"] is None

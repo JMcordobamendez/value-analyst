@@ -49390,3 +49390,125 @@ old = '''if not (analysis.get(REAL_ESTATE) or analysis.get(BANK_BLOCK)):'''
 new = '''if not analysis.get(REAL_ESTATE):'''
 tests = ["tests/test_bank_report.py"]
 note = "a bank has the table of recorded figures"
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/kinds.py"
+old = '"eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3"'
+new = '"eps_diluted_yoy", "eps_diluted_cagr3"'
+tests = ["tests/test_bank_analysis.py"]
+note = 'the tagged EPS is ruled out'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/kinds.py"
+old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True)'
+new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'PER after the AT1 coupon'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'out["market"]["ratios"]["price_book"] = _d(equity.price_tbv(g, last, m))'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'price to tangible book'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/latest.py"
+old = 'coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity'
+new = 'coupon_unknown = False'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no PER on twelve months without the coupon'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'size is not asked of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'liquidity is never failed by a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return equity.dividends(g, y)'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'dividends from the record'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/latest.py"
+old = 'if ruled and ruled.evs:'
+new = 'if False:'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value of the twelve months for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'equity.eps_after_coupon if g.spec.valued_on_equity else growth.eps_diluted,'
+new = 'growth.eps_diluted,'
+tests = ["tests/test_bank_analysis.py"]
+note = 'the years of falling earnings do not read the tag'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)'
+new = 'return g.v("eps_diluted", y)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham does not read the tagged EPS of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)'
+new = 'pb = mk.price_book(g, last, m)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham asks the tangible book'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/report.py"
+old = '''if not kind_spec(kind.kind).debt_lines_hidden:
+        return accounts'''
+new = '''if kind_spec(kind.kind).tagged_debt:
+        return accounts'''
+tests = ["tests/test_bank_analysis.py"]
+note = 'a bank keeps its tagged debt lines'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/report.py"
+old = '"not_applicable": "No aplicable"}'
+new = '}'
+tests = ["tests/test_kind_pending.py"]
+note = "the table of criteria has a word for what is not asked"
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/references.py"
+old = '*(["not_applicable"] if "not_applicable" in graham else [])):'
+new = '):'
+tests = ["tests/test_bank_analysis.py"]
+note = "what is not asked can be quoted"
