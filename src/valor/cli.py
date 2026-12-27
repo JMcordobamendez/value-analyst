@@ -1269,7 +1269,8 @@ def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
         raise CliError("group_part_from_not_stored",
                        f"fetch {ref} first: --from reads its accounts") from exc
     grid = Grid(_facts(ctx, found), (found.detail or {}).get("basis_events", ()))
-    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year), found.name)
+    signs = (found.detail or {}).get("balance_signs", {}).get(str(fiscal_year), {})
+    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year), found.name, grid, signs)
 
 
 def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
@@ -1303,12 +1304,18 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
         given["name"] = args.name or (company.name if args.own else None)  # the own value bears its name
         subsidiary = (None if args.from_company is None
                       else _subsidiary(ctx, args.from_company, args.fiscal_year))
+        # those already taken out whole: what they hold leaves less room in the lines of the group
+        taken = {p.from_company: _subsidiary(ctx, p.from_company, p.fiscal_year)
+                 for p in parts.group_parts_for(ctx.store, company.company_id)
+                 if not args.own and p.fiscal_year == args.fiscal_year and p.from_company is not None
+                 and p.method in parts.VALUED}
         created = parts.add_group_part(
             ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
             quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=company.currency,
             grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
             signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
-            sub=subsidiary, settled_by=None if args.settled_by is None else Path(args.settled_by), **given)
+            sub=subsidiary, taken=taken, **given,
+            settled_by=None if args.settled_by is None else Path(args.settled_by))
     except parts.PartError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
@@ -1734,9 +1741,11 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
             for ref in sorted({r.from_company for r in used if r.from_company})}
     currency = analysis["currency"]
     fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
+    sub_signs = {ref: (_resolve_stored(ctx, ref).detail or {}).get("balance_signs", {}).get(str(y), {})
+                 for ref in subs}
     block = parts_metrics.compute(
         _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
-        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}))
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}), sub_signs=sub_signs)
     if block is None:
         return None
     lender = parts.lender_for(ctx.store, company.company_id)

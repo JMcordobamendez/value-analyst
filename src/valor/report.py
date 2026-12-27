@@ -1023,6 +1023,15 @@ def _left_line(line: Mapping[str, Any]) -> str | None:
     return f"{said} ({' y '.join(inside)})" if inside else said
 
 
+def _by_subsidiaries(maybe: Sequence[Mapping[str, Any]]) -> list[tuple[str, list[str]]]:
+    """The parts that may be inside the same subsidiaries, under their names."""
+    found: dict[str, list[str]] = {}
+    for entry in maybe:
+        of = _listed([_typed_name(name) for name in entry["of"]])
+        found.setdefault(of, []).append(_typed_name(entry["part"]))
+    return list(found.items())
+
+
 def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
     """The closing lines, written by the engine."""
     lines = [PARTS_NOTICE]
@@ -1045,6 +1054,10 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
                      "resto a su valor en libros.")
     else:
         lines += _rest_profit_lines(block, notes)
+    for of, names in _by_subsidiaries(block.get("maybe_theirs", ())):
+        are = "puede ser" if len(names) == 1 else "pueden ser"
+        lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: las cuentas de {of} no dicen "
+                     "cuánto tiene en esa línea del balance.")
     if block["unnamed"]:
         lines.append(UNNAMED_LINES)
     if block["other_class_share"]:

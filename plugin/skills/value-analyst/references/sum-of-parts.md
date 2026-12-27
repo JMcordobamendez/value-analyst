@@ -108,6 +108,11 @@ How it is held:
   - A subsidiary of a subsidiary: record only the upper one. With both, its assets are taken off twice.
 - `--held associate`, `--held financial` or `--held property`: `--carrying <N>`, what the balance sheet has
   for it. `--less <N>` takes a printed amount off that.
+- What a `--from` subsidiary holds is the group's only through it: its value holds it already, so record no
+  part of its own. The engine takes what the subsidiary has in each balance line off what the group has
+  there, and refuses a part that does not fit in the rest (`group_part_too_large`). Where the subsidiary's
+  accounts give no figure for that line, the part is accepted and a closing line says that it could be the
+  subsidiary's: check it in the subsidiary's report.
 - With `--held financial`, also `--line noncurrent|liquid|current|unknown`: the line of the balance sheet
   where the stake is. The note of financial assets says it. `liquid`: among the deposits and securities
   that the net debt takes off (`marketable_current`, `liquid_investments`). `current`: the other current
@@ -134,7 +139,8 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `group_part_figures_disagree`: two printed figures do not agree. Read them again.
 - `group_part_shares_against_stake`: the shares over the shares issued are not the stake. One of the three
   is of another part.
-- `group_part_too_large`: it does not fit in its balance sheet line. Check `--line`, `--held` and the scale.
+- `group_part_too_large`: it does not fit in its balance sheet line, once what the `--from` subsidiaries
+  have there is taken off. Check `--line`, `--held` and the scale, and whether it is a subsidiary's own.
 - `group_part_exists`: it is already recorded.
 - `group_part_pdf_of_another_company`: `--pdf` is the report of another company.
 - `shares_under_two_names`: the report prints that number of shares under another name too. Get the part's

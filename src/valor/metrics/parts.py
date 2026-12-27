@@ -30,7 +30,7 @@ from valor.metrics.blocks import (
 )
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
 from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
-from valor.parts import FIT
+from valor.parts import FIT, their_line
 from valor.stakes import INVESTMENT_PROPERTY, TOTAL_FINANCIAL, financial_line
 
 VALUED = ("market", "appraised", "stated")
@@ -272,6 +272,22 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
     return left
 
 
+def _maybe_theirs(valued: Sequence[Mapping[str, Any]], theirs: Sequence[tuple[str, Grid, Mapping]],
+                  y: int) -> list[dict]:
+    """The parts in a line a consolidated subsidiary gives no figure for: they may be its own, and so inside
+    its value already."""
+    found = []
+    for entry in valued:
+        if entry["held"] == "consolidated":
+            continue
+        unsaid = {"financial": "noncurrent", "property": "investment_property"}.get(entry["held"])
+        line = ("associates" if entry["held"] == "associate"
+                else unsaid if entry["line"] in (None, "unknown") else entry["line"])
+        if of := [name for name, sub, signs in theirs if their_line(sub, signs, y, line) is None]:
+            found.append({"part": entry["name"], "of": of})
+    return found
+
+
 def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
     """``MAX_ROWS`` rows at most: every part with no value or no book value and the largest of the others, in
     the order of the records, then the rest added up. With more of those than that the table is longer: none
@@ -299,10 +315,12 @@ def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> li
 
 
 def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid], fx: FxBook,
-            currency: str, signs: Mapping[str, str] = MappingProxyType({})) -> dict[str, Any] | None:
+            currency: str, signs: Mapping[str, str] = MappingProxyType({}),
+            sub_signs: Mapping[str, Mapping[str, str]] = MappingProxyType({})) -> dict[str, Any] | None:
     """The block of year ``y``, or ``None`` when no part has a value from outside. A part recorded at book
     enters nothing: it stays in the rest, with its debt and its profit if it is a subsidiary. ``signs``: the
-    tagged lines of the year's balance sheet (``stakes.balance_signs``)."""
+    tagged lines of the year's balance sheet (``stakes.balance_signs``); ``sub_signs``, those of each
+    subsidiary."""
     year = [e for e in entries if e["fiscal_year"] == y]
     valued = [e for e in year if not e["own"] and e["method"] in VALUED]
     if not valued:
@@ -386,6 +404,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     small = (total.value is not None and book_rest.value is not None and total.value > 0
              and abs(book_rest.value) <= REST_LIMIT * total.value)
     consolidated = [e for e in valued if e["held"] == "consolidated"]
+    theirs = [(e["name"], subs[e["from_company"]], sub_signs.get(e["from_company"], {}))
+              for e in consolidated]
     # the line of the group holds the leases of every subsidiary: with it, it is the only one to give
     lines = theirs_unprinted if unprinted is None else [{"of": None, "amount": format(unprinted, "f")}]
     # nothing is said of them where they leave the net debt unknown: no figure counts them as zero then
@@ -413,6 +433,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "own_other_class": bool(own and own.get("other_class")),
             "outside": [e["name"] for e in consolidated],
             "left": _left(g, y, valued, signs),
+            "maybe_theirs": _maybe_theirs(valued, theirs, y),
             # neither a line of financial assets nor one of investment property: nothing to name them by
             "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,
             # a result nobody gave may be inside the profit of the rest as well as one that was read

@@ -15,11 +15,12 @@ import sqlite3
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from itertools import groupby
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from valor.calc import Grid
@@ -54,7 +55,7 @@ from valor.quote import PENCE
 from valor.realestate import GENERAL, Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
-from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling
+from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling, financial_line
 from valor.store import Company, Store
 
 METHODS = ("market", "appraised", "stated", "book")
@@ -89,6 +90,9 @@ class Sub:
     currency: str | None
     period_end: str | None  # the close of the year of the record; None when it has no accounts of that year
     name: str  # as stored
+    # its accounts and the tagged lines of its balance sheet of that year: what it holds is no room for a part
+    grid: Grid | None = None
+    signs: Mapping[str, str] = field(default_factory=dict)
 
 
 class PartError(Exception):
@@ -740,35 +744,57 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
     return sum(held, Decimal(0)) if held else None
 
 
+def their_line(grid: Grid, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
+    """What a consolidated subsidiary holds in that line of its own balance sheet, all of it in the lines of
+    the group; ``None`` when its accounts give no figure. Of the tagged financial assets the prudent reading
+    (``financial_line``): a part is refused only when it surely does not fit."""
+    if line == "associates":
+        return grid.v("associates_investments", year).value
+    if line == "noncurrent":
+        tagged = financial_line(signs)
+        return None if tagged is None else tagged + (grid.v("marketable_noncurrent", year).value or 0)
+    return _line_ceiling(grid, signs, year, line)
+
+
 def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
             line_of_balance: str = "unknown") -> Decimal | None:
     """What the balance sheet can hold of parts ``held`` that way: in the line they are said to be in, or in
     all that could hold them when that is not known or says nothing; ``None`` when nothing does."""
+    return _ceiling_in(grid, signs, year, held, line_of_balance)[0]
+
+
+def _ceiling_in(grid: Grid, signs: Mapping[str, str], year: int, held: str,
+                line_of_balance: str) -> tuple[Decimal | None, tuple[str, ...]]:
+    """``ceiling``, and the lines it is taken from, as ``their_line`` names them."""
+    financial = ("noncurrent", "current", "liquid")
+    of_kind = {"associate": ("associates",), "financial": financial,
+               "property": ("investment_property", "plant")}[held]
+
     def line(name: str) -> Decimal:
         return grid.v(name, year).value or Decimal(0)
 
     if line_of_balance != "unknown":
         most = _line_ceiling(grid, signs, year, line_of_balance)
         if most is not None:
-            return most
+            return most, (line_of_balance,)
     if held == "associate" and grid.v("associates_investments", year).value is not None:
-        return line("associates_investments")
+        return line("associates_investments"), of_kind
     if held == "property":  # surplus property may also sit in the plant
         tagged_property = [Decimal(signs[INVESTMENT_PROPERTY])] if INVESTMENT_PROPERTY in signs else []
         plant = grid.v("ppe_net", year).value
         if tagged_property or plant is not None:
-            return sum(tagged_property, plant or Decimal(0))
+            return sum(tagged_property, plant or Decimal(0)), of_kind
     tagged = financial_ceiling(signs)
     if held == "financial" and tagged is not None:
         return tagged + sum(map(line, ("other_current_financial_assets", "liquid_investments",
-                                       "marketable_current", "marketable_noncurrent")), Decimal(0))
+                                       "marketable_current", "marketable_noncurrent")), Decimal(0)), of_kind
     total = grid.v("total_assets", year).value
     if total is None:
-        return None
+        return None, of_kind
     # deposits and money market funds may hold a financial part, never a property
     not_holders = NOT_A_HOLDER if held == "property" else (
         *(x for x in NOT_A_HOLDER if x != "liquid_investments"), "ppe_net")
-    return total - sum(map(line, not_holders), Decimal(0))
+    return total - sum(map(line, not_holders), Decimal(0)), of_kind
 
 
 # ---- the store -------------------------------------------------------------------------------
@@ -914,21 +940,29 @@ def _booked(figures: Mapping[str, Part]) -> Decimal:
 
 
 def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None,
-                figures: Mapping[str, Part], in_year: Sequence[GroupPart]) -> None:
+                figures: Mapping[str, Part] | None, in_year: Sequence[GroupPart],
+                theirs: Sequence[Sub] = ()) -> None:
     """The parts held one way fit in the line each is said to be in, and all of them in the lines that could
-    hold them: whatever the order they are recorded in."""
+    hold them: whatever the order they are recorded in. ``theirs``: the consolidated subsidiaries with a value
+    of their own; what they hold in a line, whole, leaves less of it for a part. With ``figures`` as ``None``,
+    the check is of the parts already recorded alone."""
     others = [(p.line, _booked(p.figures)) for p in in_year if p.held == held and "carrying" in p.figures]
-    every = [_booked(figures), *(booked for _, booked in others)]
+    new = [] if figures is None else [_booked(figures)]
+    every = [*new, *(booked for _, booked in others)]
     checks = [("unknown", sum(every), f"the {held} parts would carry {{}} in all and the balance sheet holds "
                                       "{} in the lines that could hold them")]
     if line not in (None, "unknown"):
-        in_line = [_booked(figures), *(booked for where, booked in others if where == line)]
+        in_line = [*new, *(booked for where, booked in others if where == line)]
         checks.insert(0, (line, sum(in_line), f"the {held} parts of the {line} line would carry {{}} and "
                                               "the balance sheet holds {}"))
     for where, carried, said in checks:
-        most = ceiling(grid, signs, year, held, where)
-        if most is not None and carried > most * FIT:
-            raise PartError("group_part_too_large", said.format(carried, most))
+        most, lines = _ceiling_in(grid, signs, year, held, where)
+        inside = sum((their_line(sub.grid, sub.signs, year, one) or 0
+                      for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
+        if most is not None and carried + inside > most * FIT:
+            raise PartError("group_part_too_large", said.format(carried, most) + (
+                f", {inside} of it in the accounts of the subsidiaries of --from, which are consolidated in "
+                "full" if inside else ""))
 
 
 def add_group_part(
@@ -942,11 +976,13 @@ def add_group_part(
         other_class: str | None = None, other_class_page: int | None = None, own: bool = False,
         issued: str | None = None, treasury: str | None = None, group_goodwill: str | None = None,
         adjusted: str | None = None, adjusted_name: str | None = None, sub: Sub | None = None,
+        taken: Mapping[str, Sub] = MappingProxyType({}),
         created_by_group: str | None = None, created_by_group_page: int | None = None,
         settled_by: Path | None = None, settled_quote: str | None = None, settled_page: int | None = None,
         own_companies: Sequence[str] = (), now: datetime | None = None) -> GroupPart:
     """Record a part after every check; nothing is written if one fails. ``own`` is the market value of the
-    company itself; ``sub``, the subsidiary of a consolidated part; ``settled_by``, the document that says
+    company itself; ``sub``, the subsidiary of a consolidated part; ``taken``, those of the consolidated
+    parts already recorded, by company id; ``settled_by``, the document that says
     how many shares the part has issued, or, with ``settled_page``, prints the same number of shares beside
     the name of the group. That document names the part, and on more pages than any other name of the
     warning (``_check_whose``).
@@ -1152,8 +1188,14 @@ def add_group_part(
                                        for c in (company_id, *own_companies)):
             raise _usage("--settled-by is a report of this company: give the part's own report, or its "
                          "exchange")
+        theirs = [taken[p.from_company] for p in in_year
+                  if p.held == "consolidated" and p.method in VALUED and p.from_company in taken]
         if not own and held != "consolidated":
-            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year)
+            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year, theirs)
+        elif held == "consolidated" and method in VALUED:  # the parts recorded before it, against it too
+            for where in sorted({(p.held, p.line) for p in in_year if "carrying" in p.figures},
+                                key=str):
+                _check_fits(grid, signs, fiscal_year, *where, None, in_year, [*theirs, sub])
         cur = db.execute(f"INSERT INTO group_part ({', '.join(row)}) VALUES "
                          f"({', '.join('?' * len(row))})", tuple(row.values()))
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (cur.lastrowid,)).fetchone())

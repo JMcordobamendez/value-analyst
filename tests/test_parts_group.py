@@ -1,0 +1,188 @@
+"""An invented group (M EUR) for the findings of the final review of the sum of the parts: 80 M net shares
+at 10, capitalisation 800; debt 500, cash 200, minorities 40; a subsidiary held at 80 % with a market value
+of 1,000, equity 200, debt 100, cash 50 and an associate of 150 on its own balance sheet. The price pays 250
+for the rest."""
+
+from decimal import Decimal
+
+import pytest
+from pdf_support import make_pdf
+from test_parts_formulas import NONE, grid, part
+from test_printed import LEI, page
+from test_printed_cli import run
+
+from valor import parts
+from valor.chart import load_ifrs, load_us_gaap
+from valor.metrics import parts as metrics
+from valor.model import Fact, Source, Status
+from valor.realestate import GENERAL, Kind
+from valor.store import Company, Store
+
+CLOSE = "at 31 December 2025"
+FOUNDED = "The group founded the subsidiary itself"
+NONE_LENDS = "The group lends nothing to customers"
+PAGES = [
+    page("Figures",
+         (NONE_LENDS, None), (FOUNDED, None),
+         (f"Subsidiary shares in issue {CLOSE}", "100,000,000"),
+         (f"Subsidiary share price {CLOSE}", "10.00"),
+         ("Owned of the subsidiary in per cent", "80"),
+         (f"Associate stake value {CLOSE}", "400"),
+         ("Associate carrying amount", "150"),
+         (f"Liquid stake value {CLOSE}", "80"),
+         ("Liquid stake carrying amount", "80")),
+]
+GROUP = dict(equity_attrib=600, minorities_bs=40, total_equity=640, cash=200, st_debt=0, lt_debt=500,
+             lease_current=0, lease_noncurrent=0, ebit=100, associates_investments=150, total_assets=3000)
+SUB = dict(equity_attrib=200, minorities_bs=0, total_equity=200, cash=50, st_debt=0, lt_debt=100,
+           lease_current=0, lease_noncurrent=0, ebit=20, goodwill=0, associates_investments=150,
+           total_assets=300)
+
+
+def millions(lines):
+    return {name: None if value is None else value * 10**6 for name, value in lines.items()}
+
+
+def group_grid(**more):
+    return grid(**millions(GROUP | more))
+
+
+def sub_grid(**more):
+    return grid("lei:SUB", **millions(SUB | more))
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(tmp_path / "v.sqlite")
+    s.upsert_company(Company(LEI, "Grupo", currency="EUR"))
+    s.upsert_company(Company("lei:SUB", "Filial", currency="EUR"))
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def pdf(tmp_path):
+    return make_pdf(tmp_path / "group.pdf", PAGES)
+
+
+def general():
+    return Kind(kind=GENERAL, also=None, candidate=None, evidence={}, set_by_hand=None)
+
+
+def subsidiary(signs=None, **more):
+    return parts.Sub("lei:SUB", "EUR", "2025-12-31", "Filial", grid=sub_grid(**more), signs=signs or {})
+
+
+def add(store, pdf, *, group=None, signs=None, **args):
+    if parts.lender_for(store, LEI) is None:
+        parts.set_lender(store, company_id=LEI, answer="none", pdf=pdf, page=1, quote=NONE_LENDS,
+                         kind=general())
+    base = dict(company_id=LEI, fiscal_year=2025, pdf=pdf, reason="the report", grid=group or group_grid(),
+                signs=signs or {}, kind=general(), reporting_currency="EUR", page=1, scale="millions")
+    return parts.add_group_part(store, **(base | args))
+
+
+def add_sub(store, pdf, sub=None, **more):
+    args = dict(name="Filial", method="market", held="consolidated", sub=sub or subsidiary(),
+                issued="100,000,000", price="10.00", share="80", created_by_group=FOUNDED,
+                created_by_group_page=1,
+                quotes=[f"Subsidiary shares in issue {CLOSE} 100,000,000",
+                        f"Subsidiary share price {CLOSE} 10.00", "Owned of the subsidiary in per cent 80"])
+    return add(store, pdf, **(args | more))
+
+
+def add_associate(store, pdf, **more):
+    args = dict(name="Asociada", method="market", held="associate", value="400", carrying="150",
+                quotes=[f"Associate stake value {CLOSE} 400", "Associate carrying amount 150"])
+    return add(store, pdf, **(args | more))
+
+
+AMPLE = dict(equity_attrib=960, total_equity=1000)  # or minorities of 40 are too large to say anything
+
+
+def block_of(records, group=None, sub=None, signs=None, sub_signs=None):
+    return metrics.compute(group or group_grid(), 2025, records, {"lei:SUB": sub or sub_grid()}, NONE, "EUR",
+                           signs=signs or {}, sub_signs={"lei:SUB": sub_signs or {}})
+
+
+def m(value):
+    return value * 10**6
+
+
+OWN = part("Grupo", m(800), own=True, ident=1)
+FILIAL = part("Filial", m(800), held="consolidated", share="0.8", sub="lei:SUB", ident=2,
+              created_by_group=FOUNDED)
+
+
+def test_the_price_pays_250_for_the_rest():
+    assert block_of([OWN, FILIAL])["rows"]["paid"]["value"] == m(250)
+
+
+# ---- 1. what a subsidiary holds is no room for a part -----------------------------------------
+
+
+def test_the_associate_of_a_subsidiary_is_not_recorded_again(store, pdf):
+    add_sub(store, pdf)
+    with pytest.raises(parts.PartError) as caught:  # accepted, the rest came out at -150
+        add_associate(store, pdf, taken={"lei:SUB": subsidiary()})
+    assert caught.value.code == "group_part_too_large", str(caught.value)
+
+
+def test_the_command_hands_over_the_subsidiaries_already_recorded(tmp_path, pdf):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    chart = load_us_gaap()[0]
+    detail = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
+              "mapping_version": load_ifrs(chart)[1].version}
+    for company, name, ticker, lines in ((LEI, "Grupo", "GRP", GROUP), ("lei:SUB", "Filial", "FIL", SUB)):
+        s.upsert_company(Company(company, name, ticker=ticker, currency="EUR",
+                                 accounting_standard="ifrs-full", detail=detail))
+        s.replace_facts(company, Source.ESEF_XBRL, [
+            Fact(company, line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(v))
+            for line, v in millions(lines).items()])
+    s.close()
+    env = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+    common = ["group-part", "GRP", "--fiscal-year", "2025", "--method", "market", "--pdf", str(pdf), "--page",
+              "1", "--scale", "millions", "--reason", "the report"]
+    assert run(env, "group-part", "GRP", "lender", "none", "--pdf", str(pdf), "--page", "1", "--quote",
+               NONE_LENDS)[0] == 0
+    code, out = run(env, *common, "--name", "Filial", "--held", "consolidated", "--from", "FIL", "--issued",
+                    "100,000,000", "--price", "10.00", "--share", "80", "--created-by-group", FOUNDED,
+                    "--created-by-group-page", "1", "--quote",
+                    f"Subsidiary shares in issue {CLOSE} 100,000,000",
+                    "--quote", f"Subsidiary share price {CLOSE} 10.00", "--quote",
+                    "Owned of the subsidiary in per cent 80")
+    assert code == 0, out
+    code, out = run(env, *common, "--name", "Asociada", "--held", "associate", "--value", "400",
+                    "--carrying", "150", "--quote", f"Associate stake value {CLOSE} 400", "--quote",
+                    "Associate carrying amount 150")
+    assert code != 0 and out["error"] == "group_part_too_large", out
+
+
+def test_nor_in_the_other_order(store, pdf):
+    add_associate(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        add_sub(store, pdf, taken={})
+    assert caught.value.code == "group_part_too_large", str(caught.value)
+
+
+def test_an_associate_beyond_that_of_the_subsidiary_is_recorded(store, pdf):
+    group = group_grid(associates_investments=300)
+    add_sub(store, pdf, group=group)
+    add_associate(store, pdf, group=group, taken={"lei:SUB": subsidiary()})
+
+
+def test_a_subsidiary_kept_at_book_takes_no_room(store, pdf):
+    add_sub(store, pdf, method="book", issued=None, price=None,
+            quotes=["Owned of the subsidiary in per cent 80"])
+    add_associate(store, pdf, taken={"lei:SUB": subsidiary()})
+
+
+def test_with_no_figure_of_the_subsidiary_the_part_says_it_could_be_its_own(store, pdf):
+    silent = subsidiary(associates_investments=None)
+    add_sub(store, pdf, sub=silent)
+    add_associate(store, pdf, taken={"lei:SUB": silent})
+    stake = part("Asociada", m(400), held="associate", carrying=m(150), ident=3)
+    block = block_of([OWN, FILIAL, stake], sub=sub_grid(associates_investments=None))
+    assert block["maybe_theirs"] == [{"part": "Asociada", "of": ["Filial"]}]
+    assert block_of([OWN, FILIAL, stake])["maybe_theirs"] == []
