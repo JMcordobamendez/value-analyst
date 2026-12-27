@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from valor import kinds, realestate, stakes
+from valor import banktags, kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -323,6 +323,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
         notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
+    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,
@@ -346,6 +347,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            **({"bank": banktags.tagged(
+                [r.facts for r in reports_read], result.currency,
+                {(c.row.filing_id, d["concept"], d["start"], d["end"])
+                 for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",

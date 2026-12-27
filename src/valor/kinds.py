@@ -87,6 +87,7 @@ class KindSpec:
     pending_code: str | None = None  # the error of a candidate that has not answered everything
     takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
+    bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -99,7 +100,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
-             pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+             pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
+             bank_tags=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True),
 )}

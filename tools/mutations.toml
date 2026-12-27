@@ -47214,3 +47214,51 @@ old = '+ KIND_UNDO.format(one=ONE_OF_ES[kind]))'
 new = ')'
 tests = ["tests/test_kind_pending.py", "tests/test_kind_cli.py"]
 note = "a company named a bank by mistake is not told how to undo it"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'found[key] = str(values.pop()) if len(values) == 1 else CONFLICT'
+new = 'found[key] = str(max(values))'
+tests = ["tests/test_bank_tags.py"]
+note = "two figures of one tag count as none"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'and f.unit == currency'
+new = 'and f.unit'
+tests = ["tests/test_bank_tags.py"]
+note = "only the currency of the report"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'values = by_end[max(by_end)]'
+new = 'values = by_end[min(by_end)]'
+tests = ["tests/test_bank_tags.py"]
+note = "the latest close of the year"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"gross_income": ("GrossProfit",),'
+new = '"gross_income": ("GrossProfit", "Revenue"),'
+tests = ["tests/test_bank_tags.py"]
+note = "Revenue is never the gross income"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'CONFLICT if key in disputed else f.value)'
+new = 'f.value)'
+tests = ["tests/test_bank_tags.py"]
+note = "a figure a twin disputes counts as none"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/esef/pipeline.py"
+old = 'for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),'
+new = 'for c in chosen.values() for d in ()})} if bank_tags else {}),'
+tests = ["tests/test_bank_tags.py"]
+note = "the fetch says what the twins dispute"
