@@ -235,7 +235,7 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
   year never end at zero or below: that is refused.
 - `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
 - With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
-  not type it before the reference, and never type the number without it: `check-note` refuses it.
+  not type it before the reference, and never type the number without it: the check of the note refuses it.
 - `rote_printed` and `efficiency_printed` are the bank's own: no change of the accounts cuts them. The row and the
   reference of a year that may cross IFRS 17 (an insurer inside) or IFRS 18 (`efficiency_printed`) say so. For IFRS 17 the
   engine knows of the insurer only by `insurance_liabilities`: a figure, or `--absent` in each year compared.
