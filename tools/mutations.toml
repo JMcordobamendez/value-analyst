@@ -46358,3 +46358,27 @@ old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
 new = "return \"\""
 tests = ["tests/test_parts_rounds.py"]
 note = "a message about a figure of a subsidiary does not say whose"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'return found if found in FINANCIAL else None'
+new = 'return found'
+tests = ["tests/test_kinds.py"]
+note = "a holding candidate waits like a bank"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'return pending(candidate) or kind'
+new = 'return kind'
+tests = ["tests/test_kinds.py"]
+note = "a candidate bank records its figures as a general company"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'not in (HOLDING, *FINANCIAL))'
+new = 'not in (HOLDING,))'
+tests = ["tests/test_kinds.py"]
+note = "a candidate bank keeps the property signs"
