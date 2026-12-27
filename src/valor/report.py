@@ -31,6 +31,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     INTEREST_PAID_BASE,
     OWN_CASH_HEADLINE_NOTE,
     OWN_CASH_ONLY,
+    SALES_LINES,
     SHARES_GROWTH,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
@@ -2208,7 +2209,6 @@ def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[st
     return [said.get(keys[label], []) for label in labels], extra + insurer_check_lines(analysis)
 
 
-SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
 NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
                  "la tabla «Asegurar, reservas, inversiones y solvencia».")
 

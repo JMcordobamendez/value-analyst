@@ -5579,7 +5579,7 @@ note = "I1: metrics reads stale data"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    annual ="
+old = "    company = _figures(ctx, args.company, compares=False)\n    annual ="
 new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
@@ -41773,7 +41773,7 @@ note = "a figure printed with a minus is not dated"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "company = _figures(ctx, rest[0])"
+old = "company = _figures(ctx, rest[0], compares=False)"
 new = "pass"
 tests = ["tests/test_parts_record.py"]
 note = "a part is recorded against figures of an older mapping"
@@ -46325,8 +46325,8 @@ note = "a candidate with everything missing gets its figures"
 [[mutation]]
 task = "fin-4"
 file = "src/valor/cli.py"
-old = 'return _answered(ctx, _analysable(ctx, ref))'
-new = 'return _analysable(ctx, ref)'
+old = "company = _answered(ctx, _analysable(ctx, ref))"
+new = "company = _analysable(ctx, ref)"
 tests = ["tests/test_kind_pending.py"]
 note = "the figures of a candidate are computed as a general company's"
 
@@ -48144,14 +48144,6 @@ tests = ["tests/test_kind_pending.py"]
 note = "a candidate with everything missing gets its figures"
 
 [[mutation]]
-task = "fin-4"
-file = "src/valor/cli.py"
-old = 'return _answered(ctx, _analysable(ctx, ref))'
-new = 'return _analysable(ctx, ref)'
-tests = ["tests/test_kind_pending.py"]
-note = "the figures of a candidate are computed as a general company's"
-
-[[mutation]]
 task = "fin-4b"
 file = "src/valor/kinds.py"
 old = 'found = record_kind(kind, candidate)'
@@ -48202,7 +48194,7 @@ note = "an accepted bank gets the sum of its parts"
 [[mutation]]
 task = "fin-4b"
 file = "src/valor/cli.py"
-old = "        company = _figures(ctx, rest[0])\n        kind = realestate.kind_in(company)"
+old = "        company = _figures(ctx, rest[0], compares=False)\n        kind = realestate.kind_in(company)"
 new = "        company = _analysable(ctx, rest[0])\n        kind = realestate.kind_in(company)"
 tests = ["tests/test_parts_financial.py"]
 note = "a candidate bank is told its kind is undecided when it records a part"
@@ -49543,8 +49535,8 @@ note = "Graham is not given the standard"
 [[mutation]]
 task = "cuts"
 file = "src/valor/cli.py"
-old = 'and "insurance_tags" not in (one.detail or {})'
-new = 'and False'
+old = 'one is None or one.accounting_standard != "ifrs-full" or "insurance_tags" in (one.detail or {})'
+new = 'True'
 tests = ["tests/test_cuts.py"]
 note = "a company stored with no figure of insurance is analysed"
 
@@ -49659,3 +49651,35 @@ old = 'accounts = without_sales_lines(accounts, kind)'
 new = 'accounts = accounts'
 tests = ["tests/test_insurer_tables.py"]
 note = "the command prints no line of sales for an insurer"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '            or not years or not min(years) < 2023 <= max(years)):'
+new = '            or not years):'
+tests = ["tests/test_cuts.py"]
+note = "a company with no year on each side of IFRS 17 is stale"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = "    _insurance_read(ctx, ref, company)\n"
+tests = ["tests/test_cuts.py"]
+note = "a command that compares nothing across IFRS 17 is stopped"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "no command asks for the figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'b.id == "ifrs17" and b.condition is None'
+new = 'b.id == "ifrs17"'
+tests = ["tests/test_cuts.py"]
+note = "a bank with no figure of insurance is not stale"
