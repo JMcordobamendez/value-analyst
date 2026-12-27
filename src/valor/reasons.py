@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor.breaks import BREAKS
 from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
@@ -827,6 +828,22 @@ def _lines(raw: str) -> str:
     return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
 
 
+def _standard_change(code: str) -> str | None:
+    """One sentence for each change of standard, with the year it was adopted, whatever the figure and the
+    year of the cell: one footnote in a table. ``None`` for any other code."""
+    if found := _BREAK.match(code):
+        break_id = found[1]
+    elif found := _NO_OPENING.match(code):
+        break_id = found[2]
+    else:
+        return None
+    if break_id not in STANDARDS:  # a change of perimeter keeps its family sentence
+        return None
+    year = next(b.adopted_year for table in BREAKS.values() for b in table if b.id == break_id)
+    return (f"en {year} cambia la norma contable ({STANDARDS[break_id]}): no se comparan ni se mezclan "
+            "cifras de la norma anterior y de la nueva")
+
+
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,
               first_year: int | None = None) -> tuple[str, tuple[int, ...]]:
     """The footnote sentence of a code as a template with ``{years}`` where the code names years,
@@ -843,6 +860,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
+        if inner and _standard_change(inner):  # the figure is there: the change is why it is not used
+            return _standard_change(inner), ()
         head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
@@ -850,16 +869,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
-    if (found := _BREAK.match(code)) and found[1] in STANDARDS:
-        break_id, broken, said = found[1], found[2], ("las cifras en la norma anterior no se comparan ni se "
-                                                      "mezclan con las de la nueva")
-    elif (found := _NO_OPENING.match(code)) and found[2] in STANDARDS:
-        break_id, broken, said = found[2], found[1], "no hay saldo de apertura en la misma norma"
-    else:
-        break_id = broken = said = ""
-    if break_id:
-        text = f"cambia la norma contable ({STANDARDS[break_id]}): {said}"
-        return (text, ()) if dated else (f"en {{years}} {text}", (int(broken),))
+    if said := _standard_change(code):
+        return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)

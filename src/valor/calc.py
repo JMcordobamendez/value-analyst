@@ -72,18 +72,17 @@ def weakest(statuses: Iterable[Status]) -> Status:
     return max(statuses, key=STRENGTH.index)
 
 
-def mixed(bases: Iterable[tuple[str, int, bool]]) -> str | None:
-    """``accounting_break_<id>:<year>`` when the figures behind one are on two standards: the year from which
-    they are all on the new one."""
-    old: dict[str, int] = {}
-    new = set()
-    for break_id, year, is_new in bases:
-        if is_new:
-            new.add(break_id)
-        else:
-            old[break_id] = max(year, old.get(break_id, year))
-    for break_id in sorted(old.keys() & new):
-        return f"accounting_break_{break_id}:{old[break_id] + 1}"
+def mixed(bases: Iterable[tuple[str, int, bool | None, str]]) -> str | None:
+    """``accounting_break_<id>:<year>`` when the figures behind one are, or may be, on two standards: those of
+    a report nobody knows are on one same standard, whichever it is, and on no other report's for certain."""
+    sides: dict[str, list[tuple[int, bool | None, str]]] = {}
+    for break_id, year, side, report in bases:
+        sides.setdefault(break_id, []).append((year, side, report))
+    for break_id, found in sorted(sides.items()):
+        known = {side for _, side, _ in found if side is not None}
+        unknown = {report for _, side, report in found if side is None}
+        if len(known) == 2 or (unknown and (known or len(unknown) > 1)):
+            return f"accounting_break_{break_id}:{max(year for year, side, _ in found if not side) + 1}"
     return None
 
 
@@ -115,8 +114,9 @@ class Val:
     notes: tuple[str, ...] = ()
     inputs: tuple[str, ...] = ()
     detail: Mapping[str, Any] = field(default_factory=dict)
-    # (change of standard, fiscal year, on the new basis) of every stored figure behind this one; not printed
-    bases: frozenset[tuple[str, int, bool]] = frozenset()
+    # (change of standard, fiscal year, on the new basis or None: not known, report) of every stored figure
+    # behind this one; not printed
+    bases: frozenset[tuple[str, int, bool | None, str]] = frozenset()
 
     @property
     def mark(self) -> str:
@@ -259,8 +259,17 @@ class Grid:
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
         self._reports = dict(reports or {})  # report -> the year its fiscal year began (``breaks``)
+        self._reaches: dict[str, int] = {}  # report -> the last year a figure or a record of it is of
+        read = [(f.document, f.fiscal_year) for f in annual if f.value is not None]
+        read += [(entry.get("pdf_sha256"), year) for year, entries in self._printed.items()
+                 for entry in entries.values()]
+        for document, year in read:
+            for report in (document or "").split(", "):
+                self._reaches[report] = max(year, self._reaches.get(report, year))
         if self.years and kind is not None:  # ``conditions``: what of the company a change needs to move it
-            self.events += events_for(kind.kind, self.years[-1], conditions)
+            self.events += [e for e in events_for(kind.kind, self.years[-1], conditions)
+                            # a filer under US GAAP has none of the changes of IFRS
+                            if not (standard == "us-gaap" and e["id"].startswith("ifrs"))]
         self._ends: dict[int, str] = {}
         self._starts: dict[int, str] = {}
         for f in annual:  # a year displaced by a label collision has no figure, hence no date
@@ -298,12 +307,15 @@ class Grid:
             return missing(found.name, reason)
         return replace(found, bases=bases)
 
-    def bases(self, line: str, year: int, document: str | None = None) -> frozenset[tuple[str, int, bool]]:
+    def bases(self, line: str, year: int, document: str | None = None
+              ) -> frozenset[tuple[str, int, bool | None, str]]:
         """On which side of each change of standard that moves ``line`` a figure read in ``document`` is. A
         derived figure names several reports."""
-        begun = [self._reports.get(d) for d in (document or "").split(", ")]
-        return frozenset((e["id"], year, on_new_basis(e["standard"], year, of))
-                         for e in self.events if "standard" in e and line in e["lines"] for of in begun)
+        reports = document.split(", ") if document else [f"{line}@{year}"]
+        moved = [e for e in self.events if "standard" in e and line in e["lines"]]
+        begun, reaches = self._reports.get, self._reaches.get
+        return frozenset((e["id"], year, on_new_basis(e["standard"], year, begun(of), reaches(of)), of)
+                         for e in moved for of in reports)
 
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
@@ -391,12 +403,14 @@ class Grid:
             if not e.get("cut"):
                 continue
             if "standard" in e:
-                sides: set[tuple[str, int, bool]] = set()
+                sides: set[tuple[str, int, bool | None, str]] = set()
                 for line in touched & set(e["lines"]):
                     found = [(y, f) for y in range(start, end + 1)
                              if (f := self._facts.get((line, y))) is not None and f.value is not None]
-                    for y, f in found or [(start, None), (end, None)]:
-                        sides |= {s for s in self.bases(line, y, f and f.document) if s[0] == e["id"]}
+                    for y, f in found:
+                        sides |= {s for s in self.bases(line, y, f.document) if s[0] == e["id"]}
+                    if not found:  # a name no figure is stored under: the years alone
+                        sides |= {(e["id"], y, y >= e["first_fiscal_year"], "") for y in (start, end)}
                 if reason := mixed(sides):
                     out.append((e, int(reason.rpartition(":")[2])))
             elif between(e, start, end) and (

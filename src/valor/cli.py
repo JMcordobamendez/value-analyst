@@ -29,7 +29,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
-from valor.breaks import PERIMETER
+from valor.breaks import INSURANCE_RECORD, PERIMETER, conditions, published_years
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -539,6 +539,20 @@ def _resolve_stored(ctx: Context, ref: str) -> Company:
     return company
 
 
+def _with_record_reports(ctx: Context, company: Company, records: Sequence[PrintedMeasure]) -> Company:
+    """The company with the report of each document a figure a standard moves was recorded from, where its
+    publication date says it (``detail.record_reports``)."""
+    digests = {r.pdf_sha256 for r in records if r.measure == INSURANCE_RECORD}
+    if not digests:
+        return company
+    rows = ctx.store.conn.execute(
+        f"SELECT sha256, filed FROM document WHERE sha256 IN ({','.join('?' * len(digests))})",
+        sorted(digests)).fetchall()
+    closes = {f.period_end for f in _facts(ctx, company)}
+    found = published_years({row["sha256"]: row["filed"] for row in rows}, closes)
+    return replace(company, detail={**(company.detail or {}), "record_reports": found}) if found else company
+
+
 def _analysable(ctx: Context, ref: str) -> Company:
     """A stored company whose figures were stored by the chart and the mapping running now. Data
     stored by another version would be read against this chart: a line it did not have is taken
@@ -580,12 +594,16 @@ def _analysable(ctx: Context, ref: str) -> Company:
             if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
                 first[key] = event  # the adoption is the first year either source shows it
         company = replace(company, detail={**detail, "basis_events": list(first.values())})
+        for key in ("filings", "insurance_tags"):  # the reports and the insurance of either source
+            if both := {**others.get(key, {}), **detail.get(key, {})}:
+                company = replace(company, detail={**company.detail, key: both})
     company = with_readings(company, readings_for(ctx.store, company.company_id))
     count = active_share_count(ctx.store, company.company_id)
     if count is not None:
         latest = latest_year(_facts(ctx, company))
         company = with_share_count(company, count, latest[1] if latest else None)
-    company = with_printed(company, printed_measures_for(ctx.store, company.company_id))
+    records = printed_measures_for(ctx.store, company.company_id)
+    company = _with_record_reports(ctx, with_printed(company, records), records)
     company = with_own_cash(company, own_cash_for(ctx.store, company.company_id))
     return company
 
@@ -1976,6 +1994,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 financial=sorted({found.company_id for found in (
                     company, *(_stored(ctx.store, ref) for ref in args.peers), *subsidiaries)
                     if found is not None and _financial(found)}),
+                conditions=sorted(conditions(company.detail, _facts(ctx, company))),
                 removed_share_counts=[
                     {"id": c.id, "cross_check": c.reference}
                     for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
