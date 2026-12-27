@@ -10,7 +10,7 @@ from golden_support import golden_cache
 
 from valor import reasons
 from valor.cli import main
-from valor.metrics import real_estate
+from valor.metrics import bank, real_estate
 from valor.report import (
     ASC606_NOTE,
     METRIC_GROUPS,
@@ -295,7 +295,7 @@ def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
 
 def metrics_stub():
     sample = {"millions": 2_500_000, "pct": "0.5", "times": "2.5", "plain": "1.5",
-              "net_millions": 2_500_000, "net_times": "2.5"}
+              "net_millions": 2_500_000, "net_times": "2.5", "pct_two": "0.005", "points": "0.02"}
     series = {group: {key: {"2023": cell(sample[kind])} for key, _, kind in rows}
               for _, group, rows in METRIC_GROUPS.values()}
     return {"currency": "USD", "fiscal_years": [2023], "series": series}
@@ -940,6 +940,29 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
 
 
 PINNED_METRICS = {
+    "metrics_bank": ("El banco, año a año", "bank", [
+        ("bank_tangible_equity", "Patrimonio tangible", "millions"),
+        ("bank_tbv_per_share", "Valor contable tangible por acción", "plain"),
+        ("bank_rote", "ROTE, tras el cupón de los AT1", "pct"),
+        ("bank_return_on_assets", "Rentabilidad de los activos", "pct_two"),
+        ("bank_asset_leverage", "Activos / patrimonio tangible", "times"),
+        ("bank_net_interest_on_assets", "Margen de intereses / activos medios", "pct_two"),
+        ("bank_efficiency", "Eficiencia, con tasas y fondos de garantía", "pct"),
+        ("bank_efficiency_without_charges", "Eficiencia sin tasas ni aportaciones a fondos", "pct"),
+        ("bank_cost_of_risk", "Coste del riesgo", "pct_two"),
+        ("bank_losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
+        ("bank_bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
+        ("bank_coverage", "Cobertura", "pct"),
+        ("bank_uncovered_bad_loans", "Dudosos menos todas las provisiones / patrimonio tangible", "pct"),
+        ("bank_cet1_ratio", "Ratio CET1", "pct"),
+        ("bank_cet1_headroom", "Margen sobre el CET1 exigido", "points"),
+        ("bank_cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
+        ("bank_rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
+        ("bank_lcr", "LCR", "pct"),
+        ("bank_loans_to_deposits", "Créditos / depósitos", "pct"),
+        ("bank_bond_gap", "Pérdida latente en bonos / CET1", "pct"),
+        ("bank_tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
+        ("bank_payout", "Pagado en el año / beneficio", "pct")]),
     "metrics_returns": ("Rentabilidad", "returns", [
         ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
         ("roic_with_leases", "ROIC con arrendamientos", "pct"),
@@ -1011,7 +1034,10 @@ def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
     from valor.analysis import YEARLY
 
     for _, group, rows in METRIC_GROUPS.values():
-        series = real_estate.SERIES if group == "real_estate" else YEARLY[group]
+        if group == "bank":
+            series = {f"bank_{k}" for k in bank.SERIES}
+        else:
+            series = real_estate.SERIES if group == "real_estate" else YEARLY[group]
         assert {key for key, _, _ in rows} <= set(series), group
 
 
@@ -1578,7 +1604,8 @@ def full_analysis():
 
 
 # the tables of a property company only, or of one with parts recorded (the sum of the parts)
-PROPERTY_TABLES = ("metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts")
+PROPERTY_TABLES = ("metrics_bank", "metrics_real_estate", "ffo", "printed_measures", "price_discount",
+                   "sum_of_parts")
 
 
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():
