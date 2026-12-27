@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import json
 import pkgutil
 from dataclasses import replace
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
 from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
@@ -15,8 +17,10 @@ from test_equity import YEAR, market
 from test_equity import grid as equity_grid
 from test_kind_cli import run
 from test_realestate import REGISTER
+from test_sec_ifrs import rows_for
+from test_sec_ifrs import run as sec_run
 
-from valor import breaks, kinds, metrics
+from valor import breaks, cli, kinds, metrics
 from valor.calc import Grid, Val, calc, div
 from valor.chart import load_chart
 from valor.esef.client import URL_FILINGS
@@ -26,7 +30,9 @@ from valor.model import Status
 from valor.realestate import Kind
 from valor.reasons import cell_sentence, cell_text
 from valor.report import Notes
-from valor.store import Store
+from valor.store import Company, Document, Store
+
+from factories import ACME_CIK, facts_payload, seed_sec, seed_tickers
 
 YEARS = [2021, 2022, 2023, 2024]
 REPORTS = {f"r{y}": y for y in (2021, 2022, 2023, 2024, 2025)}
@@ -95,7 +101,7 @@ def test_a_recorded_figure_that_the_standard_moves_carries_it():
     g = equity_grid(kind="insurer", records={"insurance_liabilities": 5})
     g.events = breaks.events_for("insurer", YEAR)
     found = blocks.recorded(g, "insurance_liabilities", YEAR, "none")
-    assert found.bases == {("ifrs17", YEAR, True)}
+    assert {(b, y, side) for b, y, side, _ in found.bases} == {("ifrs17", YEAR, True)}
 
 
 def test_a_line_the_standard_does_not_move_is_not_touched():
@@ -117,8 +123,9 @@ def test_a_bank_with_an_insurer_inside_is_cut_on_its_profit_too():
 
 @pytest.mark.parametrize(("kind", "break_id", "figure_year", "begun", "new"), [
     ("insurer", "ifrs17", 2022, 2022, False), ("insurer", "ifrs17", 2022, 2023, True),
-    ("insurer", "ifrs17", 2021, 2023, True), ("insurer", "ifrs17", 2022, None, True),
-    ("insurer", "ifrs17", 2021, None, False),
+    ("insurer", "ifrs17", 2021, 2023, True), ("insurer", "ifrs17", 2023, None, True),
+    ("insurer", "ifrs17", 2022, None, None), ("insurer", "ifrs17", 2021, None, None),
+    ("insurer", "ifrs17", 2020, None, False),
     # a change that restates no earlier year goes by the year of the figure, whoever prints it
     ("bank", "ifrs9", 2017, 2018, False), ("bank", "crr3", 2024, 2025, False),
     ("bank", "crr3", 2025, 2025, True)])
@@ -149,7 +156,7 @@ def test_one_footnote_in_a_table_says_which_year_changes_and_why():
     cells = [ratio(g, 2022, 2022), mean(g, "net_profit", 2023)]
     assert notes.reason(cells[0].reason) == notes.reason("accounting_break_ifrs17:2022")
     (said,) = notes.items
-    assert "2022" in said and "2023" in said and "NIIF 17" in said and "NIIF 4" in said
+    assert "2023" in said and "NIIF 17" in said and "NIIF 4" in said
     text = cell_sentence(cells[1].reason)
     assert "2023" in text and "NIIF 17" in text
     assert "NIIF 17" in cell_text("missing_input:net_profit@2023(accounting_break_ifrs17:2023)")[0]
@@ -233,7 +240,9 @@ def test_every_formula_that_reads_a_moved_line_carries_its_standard(kind, monkey
             if not isinstance(value, Val) or value.value is None or not read & moved:
                 continue
             checked.add(name)
-            if "ifrs17" not in {b for b, _, _ in value.bases}:
+            if name == "blocks.leases":  # reads the assets only to see that there is a balance sheet
+                continue
+            if "ifrs17" not in {b for b, *_ in value.bases}:
                 forgot.append((name, source, sorted(read & moved)))
     assert forgot == []
     assert {"equity.owners_equity", "equity.per", "returns.roe", "returns.net_margin",
@@ -273,3 +282,156 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
     assert mean(g, "net_profit", 2023).reason == "first_year_of_standard:2023:ifrs17"
     assert mean(g, "total_equity", 2023).value is not None
     assert ratio(g, 2022, 2022).reason == "accounting_break_ifrs17:2023"
+
+
+# ---- the review of 2026-12-27
+
+def test_a_report_nobody_knows_makes_a_gap_and_never_a_mean():
+    facts = [replace(f, document={2021: "a", 2022: "a", 2023: "b", 2024: "b"}[f.fiscal_year])
+             for f in facts_of({"total_equity": [100, 200, 300, 400]}, years=YEARS)]
+    g = Grid(facts, kind=Kind("insurer", None, None, {}, None))  # "b" reaches 2024: it is a new report
+    assert mean(g, "total_equity", 2022).value == D(150)  # one same report: one same standard
+    assert mean(g, "total_equity", 2023).value is None  # "a" may be either
+    assert mean(g, "total_equity", 2024).value == D(350)
+
+
+def test_the_filings_of_the_sec_are_reports():
+    detail = {"filings": {"0000999999-23-000009": "2022-12-31", "0000999999-24-000009": "2023-12-31"}}
+    assert breaks.report_years(detail) == {"0000999999-23-000009": 2022, "0000999999-24-000009": 2023}
+
+
+def test_a_sec_filer_under_ifrs_keeps_the_report_of_each_filing(capsys, tmp_path):
+    accn = {y: f"0000999999-{y - 1999:02d}-000009" for y in (2019, 2020)}
+    filings = [{"accessionNumber": accn[y], "filingDate": f"{y + 1}-03-01", "reportDate": f"{y}-12-31",
+                "form": "20-F", "primaryDocument": "f.htm"} for y in (2019, 2020)]
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="2080", filings=filings,
+             facts=facts_payload(ACME_CIK, "Foreign Plc", [*rows_for(2019), *rows_for(2020)]))
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    assert sec_run(capsys, env, "fetch", "FORE")[0] == 0
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    try:
+        company = store.company("FORE")
+    finally:
+        store.close()
+    assert breaks.report_years(company.detail) == {accn[2019]: 2019, accn[2020]: 2020}
+
+
+@pytest.mark.parametrize(("kind", "conditions", "cut"), [
+    ("insurer", (), True), ("bank", (), False), ("bank", ("insurer_inside",), True),
+    ("general", (), False), ("general", ("insurer_inside",), True),
+    ("property_owner", ("insurer_inside",), True), ("developer", ("insurer_inside",), True)])
+@pytest.mark.parametrize("line_", ["total_assets", "total_liabilities", "ebit", "income_tax"])
+def test_ifrs17_cuts_the_balance_sheet_and_the_result_of_an_insurer(kind, conditions, cut, line_):
+    g = Grid(stored(line_, [1, 2, 3, 4], PROFIT_FROM), kind=Kind(kind, None, None, {}, None),
+             reports=REPORTS, conditions=conditions)
+    assert (g.crossed(2022, 2023, [line_]) is not None) is cut
+
+
+def test_ifrs18_cuts_no_assets():
+    for table in breaks.BREAKS.values():
+        for b in table:
+            if b.id == "ifrs18":
+                assert not {"total_assets", "total_liabilities"} & set(b.lines)
+
+
+def test_a_recorded_figure_is_of_the_standard_of_the_report_it_was_read_in():
+    def liabilities(documents, **more):
+        records = {str(y): {"insurance_liabilities": {"id": y, "value": "5", "effect": None,
+                                                      "pdf_sha256": d}} for y, d in documents.items()}
+        g = Grid(stored("cash", [1, 2, 3, 4], EQUITY_FROM), printed=records,
+                 kind=Kind("insurer", None, None, {}, None), **more)
+        return g.bases("insurance_liabilities", 2022, documents[2022])
+
+    def side(bases):
+        return [s for _, _, s, _ in bases]
+
+    assert side(liabilities({2022: "sha22"}, reports={"sha22": 2022})) == [False]
+    assert side(liabilities({2022: "sha23"}, reports={"sha23": 2023})) == [True]
+    assert side(liabilities({2022: "unknown"})) == [None]
+    assert side(liabilities({2022: "sha", 2023: "sha"})) == [True]  # it reaches 2023: a new report
+
+
+def test_the_publication_date_of_a_recorded_document_says_its_report():
+    closes = ["2021-12-31", "2022-12-31", "2023-12-31"]
+    assert breaks.published_years({"a": "2023-03-01", "b": None, "c": "2021-06-01"}, closes) == {"a": 2022}
+
+
+def test_one_footnote_for_each_change_with_one_year():
+    g = grid()
+    notes = Notes()
+    for code in (ratio(g, 2022, 2022).reason, mean(g, "net_profit", 2023).reason,
+                 "accounting_break_ifrs17:2022",
+                 "missing_input:net_profit@2023(accounting_break_ifrs17:2023)"):
+        notes.reason(code)
+    (said,) = notes.items
+    assert "en 2023 cambia la norma contable (NIIF 17" in said and "2022" not in said
+
+
+def test_us_gaap_has_no_cut_of_ifrs():
+    g = Grid(stored("net_profit", [1, 2, 3, 4], PROFIT_FROM), standard="us-gaap",
+             kind=Kind("insurer", None, None, {}, None), reports=REPORTS)
+    assert g.crossed(2022, 2023, ["net_profit"]) is None and g.events == []
+
+
+def tagged(liabilities, assets="1000"):
+    return {"insurance_tags": {"2022-12-31": {"liabilities": liabilities, "assets": assets}}}
+
+
+def recorded(value, effect=None):
+    return {"printed_measures": {"2024": {"insurance_liabilities": {"value": value, "effect": effect}}}}
+
+
+@pytest.mark.parametrize(("detail", "assets", "inside"), [
+    ({}, 1000, False),
+    (tagged("31"), 1000, True), (tagged("30"), 1000, False),  # over 3 % of the assets, not at it
+    (tagged("1", assets=None), 1000, True), (tagged("0"), 1000, False),
+    (recorded("31"), 1000, True), (recorded("30"), 1000, False),
+    (recorded("1"), None, True), (recorded("0", "absent"), None, False)])
+def test_an_insurer_inside_is_insurance_liabilities_over_the_share_of_the_assets(detail, assets, inside):
+    facts = [] if assets is None else facts_of({"total_assets": [assets]}, years=[2024])
+    assert breaks.conditions(detail, facts) == ({"insurer_inside"} if inside else set())
+    assert breaks.INSURER_INSIDE_SHARE == D("0.03")
+
+
+@pytest.mark.parametrize(("liabilities", "inside"), [(50_000_000, True), (20_000_000, False)])
+def test_an_insurer_inside_cuts_the_analysis_and_the_run_says_it(capsys, tmp_path, liabilities, inside):
+    """The whole path: the tags of a fetch, the store, ``valor metrics`` and the run of a note. The
+    liabilities are those of 2022 alone, so the latest balance sheet shows no insurer: an ordinary company."""
+    cache, items = tmp_path / "cache", []
+    for fy in (2021, 2022, 2023, 2024):
+        item = filing_item(year(fy)[1])
+        items.append(item)
+        end = year(fy)[1]
+        extra = ([fact("ifrs-full:InsuranceContractsIssuedThatAreLiabilities", liabilities, end)]
+                 if fy == 2022 else None)
+        body = statements(fy, revenue=100, assets=1000, extra=extra,
+                          comparative={"revenue": 100, "assets": 1000})
+        seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    code, out = run(capsys, tmp_path, "metrics", LEI)
+    assert code == 0, out
+    said = json.dumps(out)
+    assert ("accounting_break_ifrs17" in said or "first_year_of_standard" in said) is inside
+    path = tmp_path / "note.json"
+    code, out = run(capsys, tmp_path, "report-tables", LEI, "--run", str(path))
+    assert code == 0, out
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written.get("conditions") == (["insurer_inside"] if inside else None)
+
+
+def test_the_report_of_a_recorded_document_is_told_by_its_publication_date(monkeypatch, tmp_path):
+    company = Company("lei:x", "X", detail={})
+    store = Store(tmp_path / "v.sqlite")
+    try:
+        store.upsert_company(company)
+        store.upsert_document(Document("pdf:ab", company.company_id, "pdf", "r", "t", "ab", "2024-01-01",
+                                       filed="2023-03-01"))
+        monkeypatch.setattr(cli, "_facts", lambda ctx, c: stored("total_assets", [1, 2, 3, 4], EQUITY_FROM))
+        records = [SimpleNamespace(pdf_sha256="ab", measure="insurance_liabilities")]
+        found = cli._with_record_reports(SimpleNamespace(store=store), company, records)
+    finally:
+        store.close()
+    assert found.detail["record_reports"] == {"ab": 2022}

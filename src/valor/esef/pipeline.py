@@ -44,7 +44,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind
+from valor.esef.scope import financial_kind, insurance_tags
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -369,6 +369,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             **({"balance_signs": held}
                if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
             **({"intangibles_total": intangibles} if intangibles else {}),
+            **({"insurance_tags": shown} if (shown := insurance_tags(raw)) else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

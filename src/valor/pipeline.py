@@ -15,6 +15,7 @@ from valor.cover import cover_count, last_annual_report, xbrl_lag
 from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
+from valor.esef.scope import insurance_tags
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.interim import InterimFault
@@ -326,6 +327,10 @@ def _store_run(
             "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),
             "possible_adjustments": possible_adjustments(raw_all, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, standard), "xbrl_lag": xbrl_lag(sub.filings, raw),
+            # IFRS alone: which report each filing is, for the changes of standard (``breaks``)
+            **({"filings": {f.accession: f.report_date.isoformat() for f in sub.annual_filings()
+                            if f.report_date is not None}} if standard == "ifrs-full" else {}),
+            **({"insurance_tags": shown} if (shown := insurance_tags(raw_all)) else {}),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])
     store.replace_gaps(company_id, gaps)

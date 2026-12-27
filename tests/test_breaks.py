@@ -25,8 +25,12 @@ EQUITY = ["equity_attrib"]
 
 
 def grid(kind, events=(), **more):
+    """2021 from the report of 2022; 2022, restated, and 2023 from that of 2023."""
     facts = facts_of({"equity_attrib": [100, 200, 300, 400]}, years=[2021, 2022, 2023, 2024])
-    return Grid(facts, events, kind=Kind(kind, None, None, {}, None), **more)
+    of = {2021: "r2022", 2022: "r2023", 2023: "r2023", 2024: "r2024"}
+    reports = {f"r{y}": y for y in (2022, 2023, 2024)}
+    return Grid([replace(f, document=of[f.fiscal_year]) for f in facts], events,
+                kind=Kind(kind, None, None, {}, None), reports=reports, **more)
 
 
 def mean(g, year, **more):
@@ -110,8 +114,8 @@ def from_reports(documents):
     ({2021: "r2022", 2022: "r2022", 2023: "r2024", 2024: "r2024"}, 2023),
     # every report stored: the figure of 2022 is the restated one of the report of 2023
     ({2021: "r2022", 2022: "r2023", 2023: "r2024", 2024: "r2024"}, 2022),
-    # a figure whose report nobody knows moves no cut
-    ({2021: "r2022", 2022: "DOC", 2023: "r2024", 2024: "r2024"}, 2022)])
+    # a report nobody knows that reaches 2023 is a report on the new standard
+    ({2021: "r2022", 2022: "DOC", 2023: "DOC", 2024: "r2024"}, 2022)])
 def test_the_cut_follows_the_basis_of_the_report_each_figure_comes_from(documents, cut):
     reports = {f"r{y}": y for y in (2021, 2022, 2023, 2024)}
     g = Grid(from_reports(documents), kind=Kind("insurer", None, None, {}, None), reports=reports)

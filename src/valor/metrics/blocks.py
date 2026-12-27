@@ -231,7 +231,7 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
         return missing(name, why)
     return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
                notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]},
-               bases=g.bases(measure, y))
+               bases=g.bases(measure, y, entry.get("pdf_sha256")))
 
 
 def financial_debt(g: Grid, y: int) -> Val:
