@@ -48063,8 +48063,8 @@ note = "a currency elsewhere in the quotation saves the one beside the price"
 [[mutation]]
 task = "sotp-final"
 file = "src/valor/parts.py"
-old = "for mark in _A_MARK.findall(fold(quote)) if not _is_of(mark, currency)), None)"
-new = "for mark in ()), None)"
+old = "for m in _A_MARK.finditer(_without_names(fold(quote), names))"
+new = "for m in ()"
 tests = ["tests/test_parts_group.py"]
 note = "a header quoted apart says nothing of the currency"
 
@@ -48643,3 +48643,347 @@ old = 'b.id == "ifrs17" and b.condition is None'
 new = 'b.id == "ifrs17"'
 tests = ["tests/test_cuts.py"]
 note = "a bank with no figure of insurance is not stale"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "folded = _without_names(_without_other_digits(folded, start, end), names, (start, end))"
+new = "folded = _without_other_digits(folded, start, end)"
+tests = ["tests/test_parts_currency.py"]
+note = "a word of the name is read as the currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_A_MARK.finditer(_without_names(fold(quote), names))"
+new = "_A_MARK.finditer(fold(quote))"
+tests = ["tests/test_parts_currency.py"]
+note = "a name in a header is read as the currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "names = [name, store.company(company_id).name,"
+new = "names = [name,"
+tests = ["tests/test_parts_currency.py"]
+note = "the name of the company is read as a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "len(core) - 1, 1, -1"
+new = "len(core) - 1, len(core), -1"
+tests = ["tests/test_parts_currency.py"]
+note = "a name printed by its first words is not known"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "core and (core[-1] in LEGAL or len(core[-1]) == 1)"
+new = "False"
+tests = ["tests/test_parts_currency.py"]
+note = "a name printed without its legal form is not known"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if len(run) == 1 and (not text[m.start()].isupper()"
+new = "if len(run) == 1 and (False"
+tests = ["tests/test_parts_currency.py"]
+note = "a word in small letters is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?i)\\b(?:in|en|of|de|british)$"
+new = "(?!)"
+tests = ["tests/test_parts_currency.py"]
+note = "the currency said after «in» is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if said := [mark for m in converted if m for mark in m.groups() if mark]:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a converted figure beside ours says nothing"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if found and currency != reporting and all(map(_stuck_elsewhere, found)):"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "the mark of another figure shows the currency of this one"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "and currency != reporting and all("
+new = "and all("
+tests = ["tests/test_parts_currency.py"]
+note = "in the currency of the accounts a mark elsewhere refuses"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "return bool(_THEN_A_FIGURE.match(text, mark.end()) or "
+new = "return bool("
+tests = ["tests/test_parts_currency.py"]
+note = "a mark before another figure is not stuck to it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "r\"(?<![\\d.,])(?:19|20)\\d\\d(?!\\d|[.,]\\d)\""
+new = "r\"(?!)\""
+tests = ["tests/test_parts_currency.py"]
+note = "a year is taken for another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_KRONOR = frozenset(\"SEK NOK DKK ISK\".split())"
+new = "_KRONOR = frozenset(\"EUR SEK NOK DKK ISK\".split())"
+tests = ["tests/test_parts_currency.py"]
+note = "kr passes as euros"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_UNCLEAR_WORDS = (rf\"(?:{_COUNTED_IN}|"
+new = "_UNCLEAR_WORDS = (_PESOS, rf\"(?:{_COUNTED_IN}|"
+tests = ["tests/test_parts_currency.py"]
+note = "real assets and weights are read as a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "unclear = \", which does not say which currency\" if other.casefold() in _UNCLEAR else \"\""
+new = "unclear = \"\""
+tests = ["tests/test_parts_currency.py"]
+note = "the refusal does not say the currency is not clear"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if word.isupper() and word in _CODES:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a code of the name is wiped with it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if before.endswith(\"(\") or "
+new = "if "
+tests = ["tests/test_parts_currency.py"]
+note = "a word in brackets is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "return bool((last <= start and"
+new = "return False and bool((last <= start and"
+tests = ["tests/test_parts_currency.py"]
+note = "a word stuck to the figure is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if last <= start or first >= end:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a date or a «000» is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "dates = (rf\""
+new = "dates = () and (rf\""
+tests = ["tests/test_parts_currency.py"]
+note = "a date with its month in words is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "spans += [m.span(1) for m in _ONE_OF_A_UNIT.finditer(text)]"
+new = "spans += []"
+tests = ["tests/test_parts_currency.py"]
+note = "the 1 of «in USD 1» is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?!\\s*:?\\s*\\d[\\d.,]*\\s*%|"
+new = "(?!"
+tests = ["tests/test_parts_currency.py"]
+note = "a weight in per cent is a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?:cartera|portfolio))\")"
+new = "(?:nada))\")"
+tests = ["tests/test_parts_currency.py"]
+note = "a peso of the portfolio is a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?:bn|[MTkm])?('''
+new = '''rf"('''
+tests = ["tests/test_parts_currency.py"]
+note = "a code with its unit before is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))(?:mn|bn|[mMk])?")'''
+new = '''r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))")'''
+tests = ["tests/test_parts_currency.py"]
+note = "a code with its unit after is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''|(?:[Uu]sd|[Ee]ur|[Gg]bp|[Cc]hf|[Ss]ek|[Nn]ok|"'''
+new = '''|(?:[Ee]ur|"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a code in small letters is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?:mexican|argentin(?:e|ian)|chilean|"
+new = "(?:mexican|chilean|"
+tests = ["tests/test_parts_currency.py"]
+note = "Argentine pesos in a header are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "|brazilian reals?"
+new = ""
+tests = ["tests/test_parts_currency.py"]
+note = "Brazilian reals are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "r\"(?-i:Ps\\.)\")"
+new = "r\"(?!)\")"
+tests = ["tests/test_parts_currency.py"]
+note = "«Ps.» enters as euros"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"|\s*[,;(\[]?\s*(?:{_JOINED}\s*{_ABOUT}|(?=(?i:approximately|approx|circa)){_ABOUT})"'''
+new = '''rf"|(?!)"'''
+tests = ["tests/test_parts_currency.py"]
+note = "an equivalent in words says nothing"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "any(not _stuck_elsewhere(m) for m in _A_MARK.finditer(folded))"
+new = "bool(_A_MARK.search(folded))"
+tests = ["tests/test_parts_currency.py"]
+note = "the mark of another figure silences the header"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_MARK_BEFORE.search(folded, 0, start + 1)"
+new = "_MARK_BEFORE.search(folded, 0, start)"
+tests = ["tests/test_parts_currency.py"]
+note = "«pesos» before the figure is not seen beside it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''PHP UYU DOP CUP BOB PEN RUB AED SAR THB IDR MYR VND").split()'''
+new = '''").split()'''
+tests = ["tests/test_parts_currency.py"]
+note = "the codes of other currencies are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''(r"kron(?:er|e|a)|coronas?"'''
+new = '''(r"kron(?:er|e)|coronas?"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a krona in the singular is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''(r"(?:philippine|filipino) pesos?|pesos? filipinos?", {"PHP"}),'''
+new = '''(r"(?!)", {"PHP"}),'''
+tests = ["tests/test_parts_currency.py"]
+note = "Philippine pesos are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"\s*[(\[/]\s*{_ABOUT}(?:'''
+new = '''rf"\s*[(\[/]\s*(?:'''
+tests = ["tests/test_parts_currency.py"]
+note = "a word between the bracket and the figure converted hides it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''_JOINED = rf"(?:{_EQUIVALENT}|(?i:representing|or)(?![A-Za-z]))"'''
+new = '''_JOINED = rf"(?:{_EQUIVALENT})"'''
+tests = ["tests/test_parts_currency.py"]
+note = "representing and or join no conversion"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''_PRICE = rf"(?!{_TOTAL})\d(?![\d.,]*\s*{_TOTAL})"'''
+new = '''_PRICE = r"\d"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a total in millions in brackets taken for the price converted"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"({_MARK})(?!\s*(?:{_TOTAL}|\d[\d.,]*\s*{_TOTAL}))")'''
+new = '''rf"({_MARK})")'''
+tests = ["tests/test_parts_currency.py"]
+note = "a total in millions in words taken for the price converted"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''r"(?<=[A-Za-z]\()\d{1,2}(?=\))", '''
+new = ''''''
+tests = ["tests/test_parts_currency.py"]
+note = "the number of a footnote read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?<=\bFY)\d\d{_NUMBERED}",'''
+new = '''r"(?!)",'''
+tests = ["tests/test_parts_currency.py"]
+note = "the year of account read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?<=\b(?i:level) )\d{_NUMBERED}", rf"(?<=\b(?i:note) )\d{{1,2}}{_NUMBERED}",'''
+new = '''r"(?!)",'''
+tests = ["tests/test_parts_currency.py"]
+note = "the number of a level or of a note read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''if re.match(r"\s*,?\s*(?i:per|por)\s+(?i:share|acci[óo]n)", text[last:]):'''
+new = '''if False:'''
+tests = ["tests/test_parts_currency.py"]
+note = "a currency word per share read as the name of the part"
