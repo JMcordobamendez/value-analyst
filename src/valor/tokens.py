@@ -284,7 +284,7 @@ LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|sec
 NAMES = (r"\b(10)-[KQ]\b", r"\b(20|40)-F\b", r"\b([68])-K\b", r"\b[SF]-(1)\b", r"\b[QT]([1-4])\b",
          r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b",
          # the accounting standards and the tiers of capital a financial company names
-         r"\b(?:NIIF|IFRS)[ \t]+(9|17|18)\b(?![.,]\d)", r"\bTier[ \t]+([12])\b(?![.,]\d)")
+         r"\b(?:NIIF|IFRS)[ \t]+(9|17|18)\b", r"\bTier[ \t]+([12])\b")
 PAGES = (  # up to three digits: no report a note cites has a thousand pages
          r"\b(?:pp?|págs?)\. ?(\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])",
          r"\bpáginas? (\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])")

@@ -69,6 +69,56 @@ BAD = [
 ]
 
 
+# written after the code, to try it: seven of the first list of bad ones escaped it (and one more asked for
+# the net debt, which the spec does not rule out of a note)
+LATER_GOOD = [
+ "Medimos el ratio combinado tal como lo da la empresa: descontado y después de reaseguro, un 91 %.",
+ "El ratio de solvencia (modelo interno; perímetro del grupo) terminó el año en el 205 %.",
+ "Desde 2022 los ingresos por seguro han crecido un 28 %.",
+ "El dividendo por acción ha subido un 60 % desde 2019, de 0,25 a 0,40 euros.",
+ "En 2020 la empresa salió a bolsa; en 2025 las primas brutas emitidas crecieron un 9 %.",
+ "Desde 2015 cotiza en Madrid y su patrimonio es hoy de 900 millones.",
+ "Tampoco calculamos la caja libre, puesto que el dinero cobrado es de los asegurados.",
+ "La empresa no tiene sentido analizarla con el EV/EBIT, ya que su deuda forma parte del negocio.",
+ "Las cifras de 2021 y 2022 no son comparables, porque en medio cambió la norma contable.",
+ "El beneficio de 2025 fue de 180 millones, un 12 % más que en 2024.",
+]
+LATER_BAD = [
+ (RATIO, "La aseguradora presume de un combinado del 88 % y un ratio de solvencia holgado del 210 %."),
+ (RATIO, "El combinado ratio se situó en el 94 %, neto de reaseguro."),
+ (RATIO, "La solvencia del grupo medida por el ratio de Solvencia II alcanza el 195 %."),
+ (GROWTH, "Desde 2020 la compañía ha doblado su beneficio, un 100 % más."),
+ (GROWTH, "El valor contable por acción era de 4,10 euros en 2019 y es de 6,30 en 2025, un 54 % más."),
+ (GROWTH, "En seis años, de 2019 a 2025, los ingresos por seguro han avanzado un 45 %."),
+ (GROWTH, "Frente a 2021, el resultado técnico de 2025 es un 60 % superior."),
+ (GROWTH, "La cartera de primas se ha expandido un 35 % respecto a 2018."),
+ (RULED, "El flujo libre de caja ronda los 200 millones, aunque no es comparable."),
+]
+
+
+@pytest.mark.parametrize("text", LATER_GOOD)
+def test_a_later_good_sentence_passes(text):
+    assert codes(text) == []
+
+
+@pytest.mark.parametrize(("code", "text"), LATER_BAD)
+def test_a_later_bad_sentence_is_caught(code, text):
+    assert set(codes(text)) == {code}  # a sentence that names both ratios is caught for each
+
+
+@pytest.mark.parametrize("text", [
+    "En 2021 las primas crecieron un 5 % respecto a 2020.",  # both under the old standard
+    "Combinado: siniestros y gastos por cada 100 de ingresos.",  # the gloss names no ratio
+])
+def test_what_the_new_words_must_not_catch(text):
+    assert codes(text) == []
+
+
+def test_a_combined_ratio_called_by_its_short_name_is_one():
+    assert [p.token for p in insurernote.problems(
+        "La aseguradora presume de un combinado del 88 %.", lambda at: True, {})] == ["ratio combinado"]
+
+
 def test_there_are_twenty_of_each():
     assert (len(GOOD), len(BAD)) == (20, 20)
 

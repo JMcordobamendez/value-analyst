@@ -16,7 +16,7 @@ from valor.tablesyntax import table_blocks
 
 # what a ratio must say beside it, the first time a section names it: each group needs one of its words.
 # The second group of the combined ratio takes the words the engine itself prints for its qualifier
-QUALIFIED = {"ratio combinado": (r"ratios? combinados?",
+QUALIFIED = {"ratio combinado": (r"ratios? combinados?|combinado ratio|\b(?:el|un|su) combinado\b",
                                  (("reaseguro",),
                                   ("descont", "con descuento", "sin descuento", "descuento: no se sabe"))),
              "ratio de solvencia": (r"ratios? de solvencia",
@@ -33,11 +33,17 @@ BROKEN_LINES = re.compile(
 # the verbs a change is said with; «bajo» is left out, it is nearly always «under»
 GROWTH = re.compile(r"\b(crec\w+|aument\w+|sub(?:e|en|i[óod]|ier)\w*|c(?:ae|ayó|aen|aída|aye)\w*|descen\w+|"
                     r"baj(?!o\b)\w+|reduc\w+|redu[jc]\w+|multiplic\w+|duplic\w+|triplic\w+|empeor\w+|"
+                    r"dobla\w*|dobló|avanz\w+|expand\w+|superior(?:es)?|inferior(?:es)?|"
                     r"mejor(?:a|ó|an|aron|ad[oa]s?)\b|pas(?:a|ó|an|aron|ado)\s+de\s+(?=\d))", re.IGNORECASE)
+# a change said without a verb: «un 54 % más»
+MORE_OR_LESS = re.compile(r"\d\s*%\s+(?:más|menos)\b", re.IGNORECASE)
+# one year and these: the other end of the comparison is today
+AGAINST = re.compile(r"\b(?:respecto (?:a|de)|frente a|en comparación con|comparad[oa]s? con)\b",
+                     re.IGNORECASE)
 AMOUNT = re.compile(r"\d\s*%|\bveces\b|\bpuntos\b|\bmillones\b")
 YEAR = re.compile(r"(?<![\d.,])(19\d\d|20\d\d)(?![\d]|[.,]\d)")
 FIRST_COMPARABLE_YEAR = 2022
-RULED_OUT = re.compile(r"(?i:(?:flujos? de )?caja libre)|\b(?:FCF|EV|VE|ROCE)\b")
+RULED_OUT = re.compile(r"(?i:(?:flujos? de )?caja libre|flujos? libres? de caja)|\b(?:FCF|EV|VE|ROCE)\b")
 # a sentence that says why the figure does not apply: it denies it and gives the reason
 DENIAL = re.compile(r"\b(no|tampoco|ni|carece)\b", re.IGNORECASE)
 CAUSE = re.compile(r"\b(porque|ya que|pues|puesto que|por regla|al ser|(?:en|para) una aseguradora)\b",
@@ -89,9 +95,11 @@ def _grows_across(sentence: str) -> bool:
     years = [int(y) for y in YEAR.findall(sentence)]
     if not years or min(years) >= FIRST_COMPARABLE_YEAR:
         return False
-    if max(years) < FIRST_COMPARABLE_YEAR and not re.search(r"(?i)\bdesde\b", sentence):
+    to_today = re.search(r"(?i)\bdesde\b", sentence) or (len(set(years)) == 1 and AGAINST.search(sentence))
+    if max(years) < FIRST_COMPARABLE_YEAR and not to_today:
         return False
-    return all(pattern.search(sentence) for pattern in (BROKEN_LINES, GROWTH, AMOUNT))
+    changed = GROWTH.search(sentence) or MORE_OR_LESS.search(sentence)
+    return bool(changed and BROKEN_LINES.search(sentence) and AMOUNT.search(sentence))
 
 
 def problems(text: str, visible: Callable[[int], bool], run: dict[str, Any],

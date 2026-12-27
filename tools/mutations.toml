@@ -50519,7 +50519,7 @@ note = "the return is in the section of the price"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'conditions.add("insurer_inside")'
+old = 'conditions |= {"insurer_inside"}'
 new = 'pass'
 tests = ["tests/test_bank_note.py"]
 note = "an insurer inside has its break"
@@ -50587,3 +50587,171 @@ old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
 new = 'if inside and figures >= 2:'
 tests = ["tests/test_bank_note.py"]
 note = "parent compared with the group in words"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "if not all(any(word in lower for word in group) for group in groups):"
+new = "if False:"
+tests = ["tests/test_insurer_note.py"]
+note = "a ratio without its qualifiers fails (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "if re.search(spelled, lower) and (section, ratio) not in named:"
+new = "if re.search(spelled, lower) and (0, ratio) not in named:"
+tests = ["tests/test_insurer_note.py"]
+note = "the first mention of each section, not of the note (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "if not years or min(years) >= FIRST_COMPARABLE_YEAR:"
+new = "if not years:"
+tests = ["tests/test_insurer_note.py"]
+note = "growth within the new standard passes (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "explained = DENIAL.search(sentence) and CAUSE.search(sentence)"
+new = "explained = DENIAL.search(sentence)"
+tests = ["tests/test_insurer_note.py"]
+note = "a ruled out measure needs the reason, not only a denial (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/notecheck.py"
+old = "    _of_its_kind(live, run, result, passages)\n"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "the three rules run on the note of an insurer"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "float|beneficios?|ganancias?|BPA|ROE|"
+new = "float|"
+tests = ["tests/test_insurer_note.py"]
+note = "profit and return on equity do not grow across the two standards either (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(\"descont\", \"con descuento\", \"sin descuento\", \"descuento: no se sabe\")"
+new = "(\"descont\",)"
+tests = ["tests/test_insurer_note.py"]
+note = "the words the engine prints are accepted (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = 'ratios? combinados?|'
+new = 'ratio combinado|'
+tests = ["tests/test_insurer_note.py"]
+note = "the plural names the ratio too (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "sub(?:e|en|i[óod]|ier)"
+new = "sub(?:e|en|i[óod])"
+tests = ["tests/test_insurer_note.py"]
+note = "«subieron» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|pas(?:a|ó|an|aron|ado)\\s+de\\s+(?=\\d)"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "«pasaron de ... a ...» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|\\bmillones\\b"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "a growth said in millions is a growth figure (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(?:FCF|EV|VE|ROCE)"
+new = "(?:EV|VE|ROCE)"
+tests = ["tests/test_insurer_note.py"]
+note = "FCF is the free cash flow by another name (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/judgements.py"
+old = "if owner.block == \"real_estate\":"
+new = "if False:"
+tests = ["tests/test_insurer_judgement.py"]
+note = "the sentence of a property judgement is the one it had"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''|\b(?:el|un|su) combinado\b'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«un combinado del 88 %» names the ratio too (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''changed = GROWTH.search(sentence) or MORE_OR_LESS.search(sentence)'''
+new = '''changed = GROWTH.search(sentence)'''
+tests = ["tests/test_insurer_note.py"]
+note = "«un 54 % más» is a change without a verb (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = ''' or (len(set(years)) == 1 and AGAINST.search(sentence))'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "one old year and «respecto a» is compared with today (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''|flujos? libres? de caja'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«flujo libre de caja» is the free cash flow (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''dobla\w*|dobló|avanz\w+|expand\w+|superior(?:es)?|inferior(?:es)?|'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«doblado», «avanzado», «expandido», «superior» are changes (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/notecheck.py"
+old = '''kinds.BANK: banknote, '''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "one rule 8: the note of a bank goes to its module"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/tokens.py"
+old = '''(9|17|18)'''
+new = '''(9|17)'''
+tests = ["tests/test_tokens.py"]
+note = "NIIF 18 is a name"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/tokens.py"
+old = '''         r"\b(?:NIIF|IFRS)[ \t]+'''
+new = '''         r"\b(?:NIIF)[ \t]+'''
+tests = ["tests/test_tokens.py"]
+note = "IFRS 17 is the same name as NIIF 17"
