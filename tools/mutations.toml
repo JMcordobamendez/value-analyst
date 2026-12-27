@@ -40924,15 +40924,15 @@ note = "joint ventures are not asked with associates"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if held is not None and not owners._large(held):"
-new = "if held is not None:"
+old = "if held is not None and held[0] and not owners._large(held):"
+new = "if held is not None and held[0]:"
 tests = ["tests/test_ffo.py"]
 note = "minorities above the limit are charged to the parent"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if held is not None and not owners._large(held):"
+old = "if held is not None and held[0] and not owners._large(held):"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "minorities under the limit are asked"
@@ -41060,8 +41060,8 @@ note = "a year left out is not named"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "return calc(name, lambda a, b: div(a, b, \"ffo\"), amount, ffo)"
-new = "return calc(name, lambda a, b: div(a, abs(b), \"ffo\"), amount, ffo)"
+old = "return calc(name, lambda a, b: div(a, b, \"ffo_calculated\"), amount, ffo)"
+new = "return calc(name, lambda a, b: div(a, abs(b), \"ffo_calculated\"), amount, ffo)"
 tests = ["tests/test_ffo.py"]
 note = "a multiple over a loss"
 
@@ -41244,16 +41244,16 @@ note = "a conflict counts as not tagged"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "return g.v(\"associates_investments\", y).value == 0 and _zero_or_untagged(g.v(\"associates_share\", y))"
-new = "return g.v(\"associates_investments\", y).value == 0"
+old = "return share.value == 0"
+new = "return True"
 tests = ["tests/test_ffo.py"]
 note = "a result of associates with a balance of 0 is not looked at"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "g.v(\"associates_investments\", y).value == 0 and"
-new = "not g.v(\"associates_investments\", y).value and"
+old = "g.v(\"associates_investments\", y).value != 0:"
+new = "g.v(\"associates_investments\", y).value:"
 tests = ["tests/test_ffo.py"]
 note = "an untagged balance of associates counts as 0"
 
@@ -41268,24 +41268,24 @@ note = "the associates looked at are those of the last year"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/real_estate.py"
-old = "return whole is not None and whole == own"
-new = "return whole == own"
+old = "return tagged if held is None else not held[0]"
+new = "return True if held is None else not held[0]"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "minorities the accounts do not show count as none"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/real_estate.py"
-old = "return whole is not None and whole == own"
-new = "return False"
+old = "return tagged if held is None else not held[0]"
+new = "return False if held is None else not held[0]"
 tests = ["tests/test_ffo.py"]
 note = "a consolidated profit equal to the attributable one is not looked at"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/real_estate.py"
-old = "if not no_minorities(g, y):"
-new = "if False:"
+old = "if not no_minorities(g, y) or (before is not None and before[0] > 0):"
+new = "if before is not None and before[0] > 0:"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the dividends paid to the minorities count"
 
@@ -41408,3 +41408,83 @@ old = "out[\"warnings\"] += ffo.epra_warnings(out[\"real_estate\"])"
 new = "pass"
 tests = ["tests/test_report_real_estate.py"]
 note = "the distance to the EPRA Earnings is not warned"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "if tagged and not same_value(whole, own):"
+new = "if False:"
+tests = ["tests/test_ffo.py"]
+note = "a profit of minorities with none at the close is not looked at"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "if tagged and not same_value(whole, own):"
+new = "if tagged and whole != own:"
+tests = ["tests/test_ffo.py"]
+note = "the rounding of the filer is a difference"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if held is not None and held[0] and not owners._large(held):"
+new = "if held is not None and not owners._large(held):"
+tests = ["tests/test_ffo.py"]
+note = "minorities gone at the close are charged to the parent"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "if not no_minorities(g, y) or (before is not None and before[0] > 0):"
+new = "if not no_minorities(g, y):"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the minorities of the close before are not looked at"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "if not no_minorities(g, y) or (before is not None and before[0] > 0):"
+new = "if not no_minorities(g, y) or (before is None or before[0] > 0):"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a close before that does not say holds back the distributions"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "before = _minorities(g, y - 1)"
+new = "before = _minorities(g, y)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the close of the year stands for the one before"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return g.v(\"associates_investments\", y - 1).value == 0"
+new = "return True"
+tests = ["tests/test_ffo.py"]
+note = "associates sold in the year are not asked for"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if share.value is None and share.reason == NOT_TAGGED:"
+new = "if share.value is None:"
+tests = ["tests/test_ffo.py"]
+note = "a result of associates in conflict counts as untagged"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if (inside and inside[\"effect\"] != \"absent\") or "
+new = "if "
+tests = ["tests/test_ffo.py"]
+note = "a result of joint ventures inside the operating one asks nothing"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if (inside and inside[\"effect\"] != \"absent\") or "
+new = "if inside or "
+tests = ["tests/test_ffo.py"]
+note = "a result of joint ventures recorded as absent asks"

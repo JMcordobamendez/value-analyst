@@ -423,6 +423,10 @@ def test_associates_sold_during_the_year_are_asked_without_a_tagged_result(befor
     lines = {"associates_investments": {2024: before, 2025: 0}}
     found = of("merlin", lines=lines, without=NO_JV_RECORD)
     assert "item_not_recorded:jv_adjustments" in reason(found, "ffo")
+    # a result in conflict is not an untagged one: asked even with both closes at 0
+    conflict = {"associates_investments": {2024: 0, 2025: 0}, "associates_share": {2025: CONFLICT}}
+    assert "item_not_recorded:jv_adjustments" in reason(of("merlin", lines=conflict, without=NO_JV_RECORD),
+                                                        "ffo")
     # a result of the year tagged 0 says there was nothing, whatever the close before
     found = of("merlin", lines={**lines, "associates_share": {2025: 0}}, without=NO_JV_RECORD)
     assert value(found, "ffo") == 310_040_000
