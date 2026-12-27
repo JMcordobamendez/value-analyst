@@ -111,6 +111,7 @@ class MeasureDef:
     choices: dict[str, dict[str, str]] = field(default_factory=dict)  # of a qualifier, in place of its own
     solo: bool = False  # the parent company's figure is accepted: --perimeter solo
     as_of_close: bool = False  # --as-of is the close of the fiscal year
+    groups: dict[str, str] = field(default_factory=dict)  # the group of a kind of company, in place of group
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,14 @@ class Qualifier:
 def qualifier_defs() -> dict[str, Qualifier]:
     data = tomllib.loads(CATALOGUE.read_text(encoding="utf-8"))
     return {row["id"]: Qualifier(**row) for row in data.get("qualifier", [])}
+
+
+def group_of(definition: MeasureDef, kind: str) -> str:
+    """The group a measure is asked in for a company of ``kind``: one of that kind's groups (the last one for
+    a measure that says none of them)."""
+    own = [group for group, _ in kind_spec(kind).groups]
+    group = definition.groups.get(kind, definition.group)
+    return group if group in own else own[-1]
 
 
 def qualifiers_es(entry: Mapping[str, Any]) -> str:
@@ -300,6 +309,9 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_sign_differs")
         if abs(abs(value) - abs(tag)) > abs(tag) * CHECK_TOLERANCE:
             found.append("tag_amount_differs")
+    if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
+        if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
+            found.append(f"dividends_paid_differ_from_tag:{signed(entry)}:{-paid}:{entry['currency']}")
     return found
 
 

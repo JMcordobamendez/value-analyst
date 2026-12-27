@@ -46342,14 +46342,6 @@ note = "the payout over the EPRA Earnings keeps the place"
 [[mutation]]
 task = "ffo"
 file = "src/valor/data/printed_measures.toml"
-old = "effect = true\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
-new = "effect = false\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
-tests = ["tests/test_printed.py"]
-note = "the coupon is recorded without saying its sign"
-
-[[mutation]]
-task = "ffo"
-file = "src/valor/data/printed_measures.toml"
 old = "needs_definition = true\neffect = false\nnegative = true\nread_by = \"table ffo\""
 new = "needs_definition = false\neffect = false\nnegative = true\nread_by = \"table ffo\""
 tests = ["tests/test_printed.py"]
@@ -46854,8 +46846,8 @@ note = "the PDF of a subsidiary's debt is no source"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
-new = "*(_measure_judgement(r) for name, r in their_printed)],"
+old = "*({**_measure_judgement(r, record_kind), \"company\": name}\n                                  for name, r in their_printed)],"
+new = "*(_measure_judgement(r, record_kind) for name, r in their_printed)],"
 tests = ["tests/test_parts_rounds.py"]
 note = "a figure of a subsidiary that does not say whose it is"
 
@@ -48282,3 +48274,59 @@ old = 'BRACKETED = re.compile(rf"(?<!\S)\( ?'
 new = 'BRACKETED = re.compile(rf"\( ?'
 tests = ["tests/test_printed_places.py"]
 note = "a bracket glued to a word is taken as a minus"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/data/printed_measures.toml"
+old = "effect = true\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
+new = "effect = false\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
+tests = ["tests/test_printed.py"]
+note = "the coupon is recorded without saying its sign"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'return group if group in own else own[-1]'
+new = 'return definition.group'
+tests = ["tests/test_printed_shared.py"]
+note = "a bank is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:'
+new = 'if False:'
+tests = ["tests/test_printed_shared.py"]
+note = "dividends that differ from the tag are not said"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = '"group": group_of(definition, kind), "label_es"'
+new = '"group": definition.group, "label_es"'
+tests = ["tests/test_printed_shared.py"]
+note = "the run files a record under the group of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
+new = 'record_kind = "general"  # its groups'
+tests = ["tests/test_printed_shared.py"]
+note = "report-tables files the records of a bank under the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'g.v("dividends_paid", year).value) is not None:'
+new = 'g.opt("dividends_paid", year).value) is not None:'
+tests = ["tests/test_printed_shared.py"]
+note = "an untagged dividend is read as zero and the record is said to differ"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/reasons.py"
+old = 'return _dividends_apart(*code.split(":")[1:]), ()'
+new = 'pass'
+tests = ["tests/test_printed_shared.py"]
+note = "the notice of the dividend gives no figure"

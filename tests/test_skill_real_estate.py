@@ -270,9 +270,10 @@ def test_step_one_no_longer_refuses_a_property_company():
 
 
 def test_the_words_of_the_property_group_of_the_vocabulary_are_the_engines():
-    words = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))["vocabulary"]["real_estate"]
+    vocabulary = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))["vocabulary"]
+    words = vocabulary["real_estate"]
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src" / "valor").rglob("*.py"))
-    assert set(catalogue()) <= set(words)
+    assert set(catalogue()) <= set(words) | set(vocabulary["financials"])
     missing = [w for w in words if w not in catalogue() and not w.startswith("kind.") and w not in source]
     assert not missing, missing
 

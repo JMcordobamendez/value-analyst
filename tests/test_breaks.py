@@ -38,8 +38,7 @@ def ids(events):
 
 
 def test_every_line_of_a_break_is_known():
-    # ``insurance_liabilities`` is a shared figure: its own task brings it into the catalogue, before or after
-    known = set(load_chart().ids()) | set(catalogue()) | {"insurance_liabilities"}
+    known = set(load_chart().ids()) | set(catalogue())
     named = {line for table in breaks.BREAKS.values() for b in table for line in b.lines}
     assert named - known - breaks.PLANNED == set()
     assert breaks.PLANNED <= named and not breaks.PLANNED & known
@@ -152,7 +151,8 @@ NOT_MOVED = frozenset("""total_debt total_leases company_net_debt debt_due_3y av
     shareholder_distributions rent_result development_result development_one_off_sales development_margin
     impairments financial_value_change tax_on_adjustments jv_adjustments minority_adjustments hybrid_coupon
     trading_margin trading_sales trading_cost company_ffo nav nav_per_share minority_property
-    net_initial_yield diluted_shares occupancy development_inventory order_book""".split())
+    net_initial_yield diluted_shares occupancy development_inventory order_book hybrid_capital
+    shares_outstanding dividends_paid share_repurchases""".split())
 
 
 def moved(kind):

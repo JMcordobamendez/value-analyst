@@ -82,12 +82,19 @@ def test_an_absent_answer_takes_no_currency(record):
     assert refused.value.code == "usage"
 
 
-def test_with_no_measure_that_takes_absent_the_message_says_so(record):
+def none_takes_absent(monkeypatch):
+    for name in [m for m, d in printed.catalogue().items() if d.absent]:
+        monkeypatch.delitem(printed.catalogue(), name)
+
+
+def test_with_no_measure_that_takes_absent_the_message_says_so(record, monkeypatch):
+    none_takes_absent(monkeypatch)
     with pytest.raises(printed.PrintedMeasureError, match="no measure of the catalogue takes --absent"):
         record(measure(), [INCOME], absent=True, page=1)
 
 
 def test_a_measure_that_takes_absent_is_named(record, monkeypatch):
+    none_takes_absent(monkeypatch)
     monkeypatch.setitem(printed.catalogue(), "other", measure("other", absent=True))
     with pytest.raises(printed.PrintedMeasureError, match="--absent is of other only"):
         record(measure(), [INCOME], absent=True, page=1)
