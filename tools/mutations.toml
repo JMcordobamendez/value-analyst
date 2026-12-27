@@ -49311,3 +49311,11 @@ old = '''3. The capital or the funding is weaker than its ratio says.
 new = ''''''
 tests = ["tests/test_skill_bank.py"]
 note = 'the auditor fable loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''its `kind` is `bank`, `property_owner` or'''
+new = '''its `kind` is `property_owner` or'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor skips the theses when the run is of a bank'
