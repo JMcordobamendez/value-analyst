@@ -93,6 +93,17 @@ def caveats(cell: dict[str, Any] | None, kind: str) -> list[str]:
     return notes.items
 
 
+# The figures of the sum of the parts an answer or the note may quote, as ``parts.<name>``: the row of the
+# block each one is, its words, its kind and its unit.
+PARTS_FIGURES = {
+    "paid_rest": ("paid", "Lo que el precio paga por el resto", "millions", "currency"),
+    "book_rest": ("book_rest", "Libros del resto", "millions", "currency"),
+    "sum": ("sum", "Suma de las partes", "millions", "currency"),
+    "discount": ("discount", "Descuento o prima de la suma de las partes", "pct", ""),
+    "times": ("times", "Veces el resultado del resto", "times", ""),
+}
+
+
 def _entry(label: str, kind: str, unit: str, currency: str, cells: dict[str, dict[str, Any] | None],
            *, series: bool) -> dict[str, Any]:
     values: dict[str, dict[str, Any]] = {}
@@ -170,15 +181,14 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)
     if parts_block := analysis.get("parts"):
-        quoted = [("paid_rest", "paid", "Lo que el precio paga por el resto", "millions", "currency"),
-                  ("book_rest", "book_rest", "Libros del resto", "millions", "currency")]
+        quoted = ["paid_rest", "book_rest"]
         # what the table prints and no more: over a large rest the sum and the discount are no figures
         if parts_block["shows_discount"]:
-            quoted += [("sum", "sum", "Suma de las partes", "millions", "currency"),
-                       ("discount", "discount", "Descuento o prima de la suma de las partes", "pct", "")]
+            quoted += ["sum", "discount"]
         else:
-            quoted.append(("times", "times", "Veces el resultado del resto", "times", ""))
-        for name, key, label, kind, unit in quoted:
+            quoted.append("times")
+        for name in quoted:
+            key, label, kind, unit = PARTS_FIGURES[name]
             refs[f"parts.{name}"] = _entry(label, kind, unit, analysis["currency"],
                                            {CURRENT: parts_block["rows"][key]}, series=False)
     for key in ("passed", "covered", "failed", "unknown", "of"):

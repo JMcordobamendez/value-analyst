@@ -97,9 +97,9 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               removed_group_parts: list[dict[str, Any]] | None = None,
               removed_share_counts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """``kind``: that of a company that is not ordinary by rule. ``removed_measures``: the id and group of the
-    recorded figures that were removed, which a verdict of the interrogation may still name.
-    ``removed_group_parts``: the removed records of the parts, whole: an answer already judged may stand on
-    their pages.
+    recorded figures not in force, which a verdict of the interrogation may still name.
+    ``removed_group_parts``: the records of the parts that are not in the table, removed or not, whole: an
+    answer already judged may stand on their pages.
     ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure."""
     listed = {name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}
     return {"format": RUN_FORMAT,

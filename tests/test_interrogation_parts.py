@@ -136,9 +136,10 @@ def test_a_figure_of_the_table_that_went_with_its_parts_still_backs_an_answer(tm
     item = {"kind": "valor", "ref": "parts.times"}
     run = {"references": {}, "judgements": {}}
     assert _evidence_problem(item, run, tmp_path, {})  # never there: refused
-    assert _evidence_problem(item, {**run, "removed_group_parts": [entry(1)]}, tmp_path, {}) is None
+    gone = {**run, "removed_group_parts": [entry(1)]}
+    assert _evidence_problem(item, gone, tmp_path, {}, asked_parts={1}) is None
     other = {"kind": "valor", "ref": "revenue", "year": 2025}
-    assert _evidence_problem(other, {**run, "removed_group_parts": [entry(1)]}, tmp_path, {})
+    assert _evidence_problem(other, gone, tmp_path, {}, asked_parts={1})
 
 
 def test_the_page_of_a_removed_part_still_backs_a_quotation(tmp_path):
@@ -149,7 +150,7 @@ def test_the_page_of_a_removed_part_still_backs_a_quotation(tmp_path):
     item = {"kind": "cita", "source": "group-part-1", "locator": "",
             "quote": "Shares of the part in issue at the close"}
     run = {"references": {}, "judgements": {}, "documents": [], "snapshots": [], "removed_group_parts": [old]}
-    assert _evidence_problem(item, run, tmp_path, {"_scratch": str(tmp_path)}) is None
+    assert _evidence_problem(item, run, tmp_path, {"_scratch": str(tmp_path)}, asked_parts={1}) is None
 
 
 def test_a_second_document_that_is_gone_leaves_the_page_source_with_no_text(tmp_path):

@@ -59,7 +59,7 @@ from valor.judgements import parse as parse_marker
 from valor.labels import label_es
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue
-from valor.references import RefError, candidates, resolve
+from valor.references import PARTS_FIGURES, RefError, candidates, resolve
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -253,8 +253,8 @@ def _listed(entry: dict[str, Any]) -> str:
     if entry.get("at_most"):
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
-    return (f"id {entry['id']}: {entry['label_es']}, {figure}, ejercicio {entry['fiscal_year']}, "
-            f"PDF p. {pages}")
+    label = entry["label_es"] + (f" de {entry['company']}" if entry.get("company") else "")
+    return f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, PDF p. {pages}"
 
 
 def _listed_part(entry: dict[str, Any]) -> str:
@@ -286,6 +286,11 @@ def asked_about(run: dict[str, Any], kind: str, ident: int) -> dict[str, Any] | 
 
 def _of_group(records: list[dict[str, Any]], ident: int) -> list[dict[str, Any]]:
     return sorted((e for e in records if GROUPS.index(e["group"]) + 1 == ident), key=lambda e: e["id"])
+
+
+def _whose(entry: dict[str, Any]) -> str:
+    """The company a message names beside a record that is of a subsidiary."""
+    return f" of {entry['company']}" if entry.get("company") else ""
 
 
 def _pair(entry: dict[str, Any]) -> dict[str, Any]:
@@ -444,7 +449,7 @@ def _not_asked(run: dict[str, Any], item: tuple[str, int], questions: list[dict[
     code, noun = (("group_part_not_asked", "part") if kind == "group_parts"
                   else ("printed_measure_not_asked", "printed measure"))
     seen = {i for q in questions for i in q["mandatory"]["asked"]}
-    return [Problem(code, where, f"no auditor was asked about {noun} {e['id']}: {way}")
+    return [Problem(code, where, f"no auditor was asked about {noun} {e['id']}{_whose(e)}: {way}")
             for e in records if e["id"] not in seen]
 
 
@@ -671,13 +676,15 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
     return cache[key]
 
 
-def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
-                      removed: bool = False) -> str | None:
+def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict, removed: bool = False,
+                      asked_parts: frozenset[int] = frozenset()) -> str | None:
     """What is wrong with one piece of evidence, or ``None`` if the run backs it. With ``removed``, a record
-    that is no longer in the run backs it too: its page and its figure."""
+    that is no longer in the run backs it too: its page and its figure. A part that is no longer in the table
+    backs its page, and the figures of the table, when the panel saw it (``asked_parts``)."""
     if not isinstance(item, dict):
         return "a piece of evidence is an object with its kind"
     kind = item.get("kind")
+    gone_parts = [e for e in run.get("removed_group_parts", []) if e.get("id") in asked_parts]
     if kind == "valor":
         ref = str(item.get("ref"))
         try:
@@ -685,10 +692,10 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
         except RefError as exc:
             if removed and any(ref == f"printed.{e.get('measure')}"
                                and str(e.get("fiscal_year")) == str(item.get("year"))
-                               for e in run.get("removed_measures", [])):
+                               for e in run.get("removed_measures", []) if not e.get("company")):
                 return None
             # the parts that fell took the table and its figures with them: the answers already judged stand
-            if ref.startswith("parts.") and run.get("removed_group_parts"):
+            if gone_parts and item.get("year") is None and ref.removeprefix("parts.") in PARTS_FIGURES:
                 return None
             return f"the figure {item.get('ref')!r}: {exc}"
         return None
@@ -700,8 +707,8 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
             gone = {"judgements": {"printed_measures": run.get("removed_measures", [])}}
             source = _judgement_page(gone, str(item.get("source")),
                                      cache.setdefault("_removed", {"_scratch": cache["_scratch"]}))
-        if source is None and run.get("removed_group_parts"):
-            gone = {"judgements": {"group_parts": run["removed_group_parts"]}}
+        if source is None and gone_parts:
+            gone = {"judgements": {"group_parts": gone_parts}}
             source = _judgement_page(gone, str(item.get("source")),
                                      cache.setdefault("_removed_parts", {"_scratch": cache["_scratch"]}))
         if source is None:
@@ -739,8 +746,16 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
         return _check_answers(record, run, folder, {"_scratch": scratch})
 
 
+def _asked_parts(record: dict[str, Any]) -> frozenset[int]:
+    """The parts some question about the parts asked: those the panel saw."""
+    return frozenset(i for q in record.get("questions", [])
+                     if isinstance(q.get("mandatory"), dict) and q["mandatory"].get("kind") == "group_parts"
+                     for i in q["mandatory"].get("asked") or [])
+
+
 def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, cache: dict) -> list[Problem]:
     out: list[Problem] = []
+    asked_parts = _asked_parts(record)
     for q in record.get("questions", []):
         rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
         for n, r in enumerate(rounds, start=1):
@@ -762,7 +777,7 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
             removed = n < len(rounds) or (outcome == "no_lo_se"
                                           or rounds[-1].get("verdict") == "no_respaldada")
             for item in evidence:
-                if why := _evidence_problem(item, run, folder, cache, removed):
+                if why := _evidence_problem(item, run, folder, cache, removed, asked_parts):
                     out.append(Problem("evidence_not_backed", where, why))
             if outcome == "corregida" and not (r.get("change") or "").strip():
                 out.append(Problem("change_missing", where, "a correction names the change made to the note"))
@@ -1015,6 +1030,8 @@ def _figure_words(item: dict[str, Any], run: dict[str, Any]) -> str:
     label = _label(found[0], references[found[0]]) if len(found) == 1 else None
     if not found and (measure := catalogue().get(ref.removeprefix("printed."))):  # removed from the run
         label = measure.label_es
+    elif not found and (row := PARTS_FIGURES.get(ref.removeprefix("parts."))):  # gone with its table
+        label = row[1]
     year = f", ejercicio {item['year']}" if item.get("year") else ""
     return f"{label or NO_LABEL}{year}"
 
@@ -1238,7 +1255,7 @@ def _still_recorded(q: dict[str, Any], outcome: str, records: list[dict[str, Any
     for entry in records:
         if entry["id"] in item["asked"] and (entry["id"] in fallen or (not said and outcome == "no_lo_se")):
             out.append(Problem(NOT_REMOVED[item["kind"]], f"questions[{q['id']}]",
-                               f"the interrogation did not support {noun} {entry['id']}: run "
+                               f"the interrogation did not support {noun} {entry['id']}{_whose(entry)}: run "
                                f"`{REMOVE_COMMAND[item['kind']]} {entry['id']}`, `report-tables --run` "
                                "again, then render-note, check-note and this command"))
     return out

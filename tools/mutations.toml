@@ -13075,8 +13075,8 @@ note = "the overrides table is cut by rows, whatever its justifications take"
 [[mutation]]
 task = "p4-1"
 file = "src/valor/cli.py"
-old = '*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],'
-new = '],'
+old = "*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),"
+new = ""
 tests = ["tests/test_run_judgements.py"]
 note = "the overrides of the peers are not judgements of the run"
 
@@ -45870,16 +45870,16 @@ note = "a sum of parts given as an amount"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/references.py"
-old = "        else:\n            quoted.append((\"times\""
-new = "        if True:\n            quoted.append((\"times\""
+old = "        else:\n            quoted.append(\"times\")"
+new = "        if True:\n            quoted.append(\"times\")"
 tests = ["tests/test_parts_report.py"]
 note = "times quotable where the table prints none"
 
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/cli.py"
-old = "r for r in group_parts if block and r.fiscal_year == block[\"fiscal_year\"]]"
-new = "r for r in group_parts if block]"
+old = "r for r in active if block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "r for r in active if block]"
 tests = ["tests/test_parts_acceptance.py"]
 note = "the parts of every year as judgements"
 
@@ -45926,15 +45926,15 @@ note = "a fallen part takes a share count with it"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/interrogation.py"
-old = "if ref.startswith(\"parts.\") and run.get(\"removed_group_parts\"):"
-new = "if False:"
+old = "if gone_parts and item.get(\"year\") is None and"
+new = "if False and"
 tests = ["tests/test_interrogation_parts.py"]
 note = "an answer on a removed part blocks the note for ever"
 
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/interrogation.py"
-old = "if source is None and run.get(\"removed_group_parts\"):"
+old = "if source is None and gone_parts:"
 new = "if False:"
 tests = ["tests/test_interrogation_parts.py"]
 note = "the page of a removed part backs nothing"
@@ -46062,8 +46062,8 @@ note = "the path of the lenders' PDF in the copied store"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "for ref in sorted({r.from_company for r in (*group_parts, *gone_parts) if r.from_company}):"
-new = "for ref in sorted({r.from_company for r in group_parts if r.from_company}):"
+old = "{r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]"
+new = "{r.from_company for r in group_parts if r.from_company})]"
 tests = ["tests/test_parts_acceptance.py"]
 note = "the filings of the subsidiary of a removed part leave the run"
 
@@ -46090,3 +46090,131 @@ old = "removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],"
 new = "removed_group_parts=[r.as_entry() for r in gone_parts],"
 tests = ["tests/test_parts_acceptance.py"]
 note = "a removed part loses the passage on lending an answer may quote"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if r.measure in GENERAL_MEASURES]"
+new = "if False]"
+tests = ["tests/test_parts_rounds.py"]
+note = "the debt and leases of a subsidiary are not in the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
+new = "*(row for sub in () if sub.company_id not in listed_apart"
+tests = ["tests/test_parts_rounds.py"]
+note = "the overrides of a subsidiary are not in the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
+new = "*(row for sub in subsidiaries"
+tests = ["tests/test_parts_rounds.py"]
+note = "the override of a subsidiary that is also a peer listed twice"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "if r.active]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary in force with no table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others += [r.pdf_sha256 for _, r in their_printed]"
+new = "others += []"
+tests = ["tests/test_parts_rounds.py"]
+note = "the PDF of a subsidiary's debt is no source"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
+new = "*(_measure_judgement(r) for name, r in their_printed)],"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary that does not say whose it is"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if (name, r) not in their_printed)],"
+new = "if False)],"
+tests = ["tests/test_parts_rounds.py"]
+note = "the removed figures of a subsidiary leave the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "gone_parts = [r for r in every_part if r not in group_parts]"
+new = "gone_parts = [r for r in every_part if r.removed_at is not None]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a record in force vanishes with the table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "for e in run.get(\"removed_measures\", []) if not e.get(\"company\")):"
+new = "for e in run.get(\"removed_measures\", [])):"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary backs that of the company"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if e.get(\"id\") in asked_parts]"
+new = "]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a part removed before the panel backs answers"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "item.get(\"year\") is None and ref.removeprefix"
+new = "ref.removeprefix"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of the parts of any year stands"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "ref.removeprefix(\"parts.\") in PARTS_FIGURES:"
+new = "ref.startswith(\"parts.\"):"
+tests = ["tests/test_parts_rounds.py"]
+note = "any name with parts. stands and the short forms do not"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "label = row[1]"
+new = "label = None"
+tests = ["tests/test_parts_rounds.py"]
+note = "section 11 has no words for a figure that went with its table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "for i in q[\"mandatory\"].get(\"asked\") or [])"
+new = "for i in [])"
+tests = ["tests/test_parts_rounds.py"]
+note = "what the panel asked about the parts is forgotten"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "(f\" de {entry['company']}\" if entry.get(\"company\") else \"\")"
+new = "\"\""
+tests = ["tests/test_parts_rounds.py"]
+note = "the judge is not told whose figure it is"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
+new = "return \"\""
+tests = ["tests/test_parts_rounds.py"]
+note = "a message about a figure of a subsidiary does not say whose"

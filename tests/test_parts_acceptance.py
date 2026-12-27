@@ -353,7 +353,8 @@ def test_a_removed_part_keeps_its_page_for_what_was_already_judged(capsys, world
     for found in (written, made):  # the analyst's run reads the PDFs; the copy, its own text
         for quote in (NO_CREDIT, ISSUED, f"{HELD} {CLOSE}"):
             item = {"kind": "cita", "source": f"group-part-{part['id']}", "locator": "", "quote": quote}
-            assert _evidence_problem(item, found, root, {"_scratch": str(root)}) is None, quote
+            why = _evidence_problem(item, found, root, {"_scratch": str(root)}, asked_parts={part["id"]})
+            assert why is None, quote
 
 
 def test_a_copy_without_parts_gains_no_list_of_them(capsys, world, tmp_path_factory):
