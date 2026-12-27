@@ -47989,3 +47989,35 @@ old = 'key=lambda day: (starts[day], day),'
 new = 'key=lambda day: (starts[day], -day.toordinal()),'
 tests = ["tests/test_insurer_filed.py"]
 note = "between two starts as frequent, the later one"
+
+[[mutation]]
+task = "ins-rr-e"
+file = "src/valor/pdf/importer.py"
+old = '(?:re(?=insurance))?(?:'
+new = '(?:'
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "reinsurance is insurance"
+
+[[mutation]]
+task = "ins-rr-e"
+file = "src/valor/pdf/importer.py"
+old = 'r"s?(?![^\W\d_])")'
+new = 'r"(?![^\W\d_])")'
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a label in the plural"
+
+[[mutation]]
+task = "ins-rr-e"
+file = "src/valor/pdf/importer.py"
+old = 'unicodedata.normalize("NFC", pages[number - 1])'
+new = 'pages[number - 1]'
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "accents written apart from their letters"
+
+[[mutation]]
+task = "ins-rr-e"
+file = "src/valor/pdf/importer.py"
+old = '    "provisiones técnicas", "technical provisions", "liabilities for insurance contracts",'
+new = ''
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "the old names of the line"

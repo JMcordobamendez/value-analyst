@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -271,11 +272,14 @@ INSURER_LABELS = (
     "liabilities under insurance contracts",
     "résultat des activités d'assurance", "passifs liés à des contrats d'assurance",
     "passifs des contrats d'assurance",
-    "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen")
-# a whole label, though the number of a footnote may stick to it, and never «social insurance»: that is
-# what an employer owes for its staff
-_INSURER_LABEL = re.compile(rf"(?<![^\W\d_])(?<!social[ -])(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
-                            r"(?![^\W\d_])")
+    "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen",
+    "provisiones técnicas", "technical provisions", "liabilities for insurance contracts",
+    "passifs relatifs aux contrats d'assurance", "passività per contratti assicurativi")
+# a whole label, though it may be in the plural or the number of a footnote may stick to it, and never
+# «social insurance»: that is what an employer owes for its staff. «Reinsurance» before it is insurance too.
+_INSURER_LABEL = re.compile(
+    rf"(?<![^\W\d_])(?<!social[ -])(?:re(?=insurance))?(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
+    r"s?(?![^\W\d_])")
 _HOW_TO_SAY_SO = "`valor fetch <company> --kind general --kind-reason \"why\"`"
 
 
@@ -312,7 +316,9 @@ def _refuse_financial_by_pdf(company: Company, header: ReportHeader, source: Pat
         return
     pages = _text_layer(source)[0].split("\f")
     for number in _statement_pages(header, len(pages)):
-        text = " ".join(pages[number - 1].lower().replace("\u2019", "'").split())
+        # a PDF may write an accent apart from its letter: composed first, or no label would fit
+        text = unicodedata.normalize("NFC", pages[number - 1]).lower().replace("\u2019", "'")
+        text = " ".join(text.split())
         if found := _INSURER_LABEL.search(text):
             say = _HOW_TO_SAY_SO if fetched else '`valor pdf-import ... --kind general --kind-reason "why"`'
             raise PdfImportError("financial_company_not_by_pdf",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import asdict, replace
 
 import pytest
@@ -21,6 +22,7 @@ from test_pdf_cli import (  # noqa: F401 - labels and esef_env are fixtures
 
 from valor import kinds
 from valor.model import Source
+from valor.pdf import importer
 from valor.pdf.importer import INSURER_LABELS
 from valor.realestate import Kind
 
@@ -61,7 +63,13 @@ def refused(capsys, tmp_path, candidates, *more, ref=ISIN, **env):
     *INSURER_LABELS,
     "Insurance contracts issued that are liabilities", "Insurance liabilities",
     "Pasivos de contratos de seguro", "Passifs des contrats d'assurance",
-    "Passifs des contrats d\u2019assurance"])
+    "Passifs des contrats d\u2019assurance",
+    # refused before the labels were made whole words, and since let in
+    "Reinsurance liabilities", "Insurance and reinsurance contract liabilities",
+    "Pasivos por contratos de seguros",
+    # other names of the same line
+    "Provisiones técnicas", "Technical provisions", "Liabilities for insurance contracts",
+    "Passifs relatifs aux contrats d\u2019assurance", "Passività per contratti assicurativi"])
 def test_a_statement_with_the_label_of_an_insurer_is_refused(capsys, tmp_path, label):
     message = refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=3, label=label)))
     assert "ESEF" in message and "--kind general --kind-reason" in message
@@ -70,6 +78,21 @@ def test_a_statement_with_the_label_of_an_insurer_is_refused(capsys, tmp_path, l
         assert store.company(ISIN) is None and store.companies() == []  # nothing was written
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("label", ["Passività per contratti assicurativi",
+                                   "Résultat des activités d'assurance"])
+def test_accents_written_apart_from_their_letters_hide_no_label(capsys, tmp_path, monkeypatch, label):
+    """Some PDFs give «a» and then the accent. The font of the test PDFs cannot draw that, so the text layer
+    read from one is taken apart here."""
+    read = importer._text_layer
+
+    def apart(pdf):
+        text, count = read(pdf)
+        return unicodedata.normalize("NFD", text), count
+
+    monkeypatch.setattr(importer, "_text_layer", apart)
+    refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=3, label=label)))
 
 
 def test_the_new_labels_are_in_the_list():
@@ -98,7 +121,8 @@ def test_the_last_statement_is_looked_at_two_pages_on_and_no_further(capsys, tmp
 
 
 @pytest.mark.parametrize("label", [
-    "Social insurance liabilities", "Social-insurance liabilities", "Reinsurance liabilities",
+    "Social insurance liabilities", "Social-insurance liabilities",
+    "Geotechnical provisions",  # «technical provisions» is the end of a longer word there
     "Pasivos por seguros sociales", "Dettes d\u2019assurances sociales",
     "Verbindlichkeiten aus Sozialversicherung"])
 def test_social_security_is_no_insurance(capsys, tmp_path, label):
