@@ -294,9 +294,9 @@ def _financial_refusal(company: Company) -> PdfImportError:
 
 def _statement_pages(header: ReportHeader, count: int) -> list[int]:
     """The pages of the statements: each from its first page up to the one the next begins on, since a
-    statement can run over two; the last one with the page after it."""
+    statement can run over two; the last one with the two pages after it."""
     starts = sorted({s.pdf_page for s in header.statements.values()})
-    ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []
+    ends = [*(following - 1 for following in starts[1:]), starts[-1] + 2] if starts else []
     return [n for first, last in zip(starts, ends, strict=True) for n in range(first, min(last, count) + 1)]
 
 

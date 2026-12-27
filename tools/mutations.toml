@@ -47266,18 +47266,18 @@ note = "general with its reason lifts the refusal by labels"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
-new = "ends = [*starts[:-1], starts[-1] + 1] if starts else []"
+old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 2] if starts else []"
+new = "ends = [*starts[:-1], starts[-1] + 2] if starts else []"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "a statement over two pages"
 
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
-new = "ends = [*(following - 1 for following in starts[1:]), starts[-1]] if starts else []"
+old = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 2] if starts else []"
+new = "ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []"
 tests = ["tests/test_insurer_by_pdf.py"]
-note = "the last statement may run onto the next page"
+note = "the last statement may run two pages on"
 
 [[mutation]]
 task = "ins-4"

@@ -39,8 +39,9 @@ def pages(*, on: int, label: str, year: int = YEAR):
         if pdf_page == on:
             rows = (*rows, (label, 100, 90))
         out.append(Page(ACME_TITLES[statement], rows, footer=str(pdf_page - 1), years=(year, year - 1)))
-    if on == 5:
-        out.append(Page("Continued", ((label, 100, 90),), years=(year, year - 1)))
+    for page in range(5, on + 1):
+        rows = ((label, 100, 90),) if page == on else (("Other", 100, 90),)
+        out.append(Page("Continued", rows, years=(year, year - 1)))
     return out
 
 
@@ -88,6 +89,12 @@ def test_a_balance_over_two_pages_is_read_up_to_the_next_statement(capsys, tmp_p
 
 def test_the_page_after_the_last_statement_is_read_too(capsys, tmp_path):
     refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=5, label=LABEL)))
+
+
+def test_the_last_statement_is_looked_at_two_pages_on_and_no_further(capsys, tmp_path):
+    message = refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=6, label=LABEL)))
+    assert "page 6 " in message
+    imported(capsys, tmp_path, YEAR, pages=pages(on=7, label=LABEL))
 
 
 @pytest.mark.parametrize("label", [
