@@ -239,6 +239,9 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
 - A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
   said by whoever records it, never read from the page, which may print every charge in parentheses. The charges of a
   year never end at zero or below: that is refused.
+- `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
+  in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
+  charge. A record of the other sign than the tagged figure is a conflict: neither is used.
 - `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
 - With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
   not type it before the reference, and never type the number without it: the check of the note refuses it.

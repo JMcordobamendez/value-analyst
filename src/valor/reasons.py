@@ -374,6 +374,9 @@ FAMILIES: tuple[Family, ...] = (
          "operativo: no se ha copiado su importe"),
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
+    _gap("record_against_tag:",
+         "la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: "
+         "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",

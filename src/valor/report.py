@@ -49,7 +49,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
+from valor.metrics.blocks import AGAINST_TAG, TOTAL_DEBT, UNQUALIFIED
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
@@ -615,7 +615,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    left_out = str(cell.get("reason") or "").startswith((UNQUALIFIED, AGAINST_TAG))
     if left_out:
         value = NOT_USED
     elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it

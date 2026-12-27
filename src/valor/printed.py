@@ -28,7 +28,7 @@ from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.kinds import spec as kind_spec
-from valor.metrics.blocks import LEASE_LINES, UNQUALIFIED, tagged_debt
+from valor.metrics.blocks import LEASE_LINES, UNQUALIFIED, against_tag, tagged_debt
 from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
@@ -110,6 +110,7 @@ class MeasureDef:
     magnitudes: bool = False  # parts add up whatever sign each is printed with: they are all charges
     unquantified: bool = False  # --unquantified: a place that holds some of it and prints no amount
     place_labels: dict[str, str] = field(default_factory=dict)  # a place as the table says it
+    charge: bool = False  # +<figure>: a charge the page prints in parentheses; --negative: a release
     absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
     qualifiers: tuple[str, ...] = ()  # compulsory
     optional_qualifiers: tuple[str, ...] = ()
@@ -355,6 +356,8 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_sign_differs")
         if abs(abs(value) - abs(tag)) > abs(tag) * CHECK_TOLERANCE:
             found.append("tag_amount_differs")
+    if opposite := against_tag(g, entry):
+        found.append(opposite)
     if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
         if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
             found.append(f"dividends_paid_differ_from_tag:{signed(entry)}:{-paid}:{entry['currency']}")
@@ -712,6 +715,15 @@ def add_printed_measure(
 
     said = _qualified(found, kind, qualifiers or {})
 
+    plus: set[int] = set()  # the figures said to be a charge: +<figure>
+    if found.charge:
+        if value is not None and value.startswith("+"):
+            value, plus = value[1:], {0}
+        plus |= {i for i, p in enumerate(parts) if p.startswith("+")}
+        parts = [p.removeprefix("+") for p in parts]
+        if plus and negative:
+            raise _usage("+<figure> says it is a charge and --negative that it is a release: give one")
+
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
     if effect == "absent":
@@ -823,6 +835,11 @@ def add_printed_measure(
                 if part.figure is not None:
                     _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
+            if found.charge:  # keep what was said over the page, and only that
+                said_sign = ["+" if below and i in plus else "-" if negative and not below else None
+                             for i, below in enumerate(signs)]
+                figures = [replace(f, typed_sign=s) for f, s in zip(figures, said_sign, strict=True)]
+                signs = [below and i not in plus for i, below in enumerate(signs)]
             added = [below for f, below in zip(figures, signs, strict=True)
                      if f.place != TREASURY and not found.magnitudes]  # charges add up with either sign
             if parts and found.magnitudes:  # the page may bracket every charge: a refund is said, not read
@@ -858,6 +875,13 @@ def add_printed_measure(
             if found.negative and not negative and not (parts and found.signed_parts):
                 lone = [f for f, below in zip(figures, signs, strict=True)
                         if below and f.place != TREASURY]
+                if lone and found.charge:
+                    way = "--part=+" if parts else "--value=+"
+                    raise PrintedMeasureError(
+                        "printed_measure_negative",
+                        f"{lone[0].figure} is printed only with a minus or in parentheses: if it is a net "
+                        f"release, add --negative; if it is a charge that the page prints that way, say "
+                        f"{way}{lone[0].figure}")
                 if lone:
                     raise PrintedMeasureError("printed_measure_negative",
                                               f"{lone[0].figure} is printed only with a minus or in "

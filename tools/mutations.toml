@@ -48512,3 +48512,107 @@ old = 'if inside is False:'
 new = 'if False:'
 tests = ["tests/test_bank_records.py"]
 note = "no insurer, no note of IFRS 17"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/data/printed_measures.toml"
+old = """charge = true\n"""
+new = """charge = false\n"""
+tests = ["tests/test_bank_records.py"]
+note = "an impairment in parentheses may be a charge"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = 'parts = [p.removeprefix("+") for p in parts]'
+new = 'parts = list(parts)'
+tests = ["tests/test_bank_records.py"]
+note = "a part says it is a charge with a plus"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = 'if plus and negative:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "a charge and a release at once is refused"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = 'signs = [below and i not in plus for i, below in enumerate(signs)]'
+new = 'signs = list(signs)'
+tests = ["tests/test_bank_records.py"]
+note = "a plus settles a figure printed in parentheses"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = '"-" if negative and not below else None'
+new = 'None'
+tests = ["tests/test_bank_records.py"]
+note = "a release the page does not show is said as typed"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = '"+" if below and i in plus else'
+new = '"+" if i in plus else'
+tests = ["tests/test_bank_records.py"]
+note = "a plus the page does not need is not kept"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = 'if lone and found.charge:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "the refusal of an impairment offers the two ways"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/metrics/blocks.py"
+old = 'return against_tag(g, entry) if lacking is None else'
+new = 'return None if lacking is None else'
+tests = ["tests/test_bank_records.py"]
+note = "a record against its tag is not read"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/metrics/blocks.py"
+old = 'all(tag * signed(entry) < 0 for tag in tags)'
+new = 'any(tag * signed(entry) < 0 for tag in tags)'
+tests = ["tests/test_bank_records.py"]
+note = "one tag of the same sign is no conflict"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/metrics/blocks.py"
+old = 'if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]'
+new = 'if (value := figures.get(concept)) is not None]'
+tests = ["tests/test_bank_records.py"]
+note = "a tag in conflict is no figure"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/report.py"
+old = '.startswith((UNQUALIFIED, AGAINST_TAG))'
+new = '.startswith(UNQUALIFIED)'
+tests = ["tests/test_bank_records.py"]
+note = "the table says why the conflict is not used"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/metrics/equity.py"
+old = 'for key in ("real_estate", "intangibles_total", "bank"):'
+new = 'for key in ("real_estate", "intangibles_total"):'
+tests = ["tests/test_bank_records.py"]
+note = "the tags of a bank reach the grid"
+
+[[mutation]]
+task = "bank-3c"
+file = "src/valor/printed.py"
+old = 'found.append(opposite)'
+new = 'pass'
+tests = ["tests/test_bank_records.py"]
+note = "the command says the conflict when it records"

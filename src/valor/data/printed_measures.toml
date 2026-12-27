@@ -479,8 +479,10 @@ group = "result"
 groups = { bank = "check_result" }
 needs_definition = false
 effect = false
+negative = true
+charge = true
 read_by = "the bank block"
-scope = "the charge of the year, as a positive figure; only when the tag is missing or wrong"
+scope = "the charge of the year; a net release with --negative; only when the tag is missing or wrong"
 
 [[measure]]
 id = "operating_costs"
