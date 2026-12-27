@@ -46626,8 +46626,8 @@ note = "an insurer is never imported from a PDF (A)"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "        raise _financial_refusal(company)\n    stored"
-new = "        pass\n    stored"
+old = "        raise _financial_refusal(company)\n    if realestate"
+new = "        pass\n    if realestate"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "a stored financial company is refused before anything is kept (A)"
 
@@ -46649,17 +46649,17 @@ note = "a fetch that leaves a candidate takes its PDF figures out"
 
 [[mutation]]
 task = "ins-4"
-file = "src/valor/pdf/importer.py"
-old = "else stored.set_by_hand is not None and not stored.candidate)"
-new = "else False)"
+file = "src/valor/realestate.py"
+old = "return stored.set_by_hand is not None and not stored.candidate"
+new = "return False"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "the answer is kept for later reports"
 
 [[mutation]]
 task = "ins-4"
-file = "src/valor/pdf/importer.py"
-old = "said = (choice.kind == realestate.GENERAL if choice is not None"
-new = "said = (False if choice is not None"
+file = "src/valor/realestate.py"
+old = "return choice.kind == GENERAL"
+new = "return False"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "general with its reason lifts the refusal by labels"
 

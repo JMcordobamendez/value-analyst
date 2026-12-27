@@ -304,10 +304,7 @@ def _refuse_financial_by_pdf(company: Company, header: ReportHeader, source: Pat
     that second refusal."""
     if _financial(company):
         raise _financial_refusal(company)
-    stored = realestate.kind_in(company)
-    said = (choice.kind == realestate.GENERAL if choice is not None
-            else stored.set_by_hand is not None and not stored.candidate)
-    if said:
+    if realestate.said_no_insurer(choice, realestate.kind_in(company)):
         return
     pages = _text_layer(source)[0].split("\f")
     for number in _statement_pages(header, len(pages)):

@@ -198,7 +198,7 @@ PDF_IMPORT_ERROR_CODES = ("candidates_format", "candidates_shape", "candidates_d
                           "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs",
                           "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company",
                           "pdf_unreadable",
-                          "page_out_of_range", "not_fetched", "ambiguous")
+                          "page_out_of_range", "not_fetched", "ambiguous", "financial_company_not_by_pdf")
 
 
 def error_code(exc: BaseException) -> str:
