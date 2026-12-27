@@ -116,7 +116,9 @@ def test_the_latest_close_of_the_year_is_the_one_read():
 @pytest.mark.parametrize("result, proof, expected", [
     (100, -20, (80, True)),      # revenue - expenses: before reinsurance, the loss of it is added
     (100, None, (None, True)),   # no identity has the reinsurance in it: nothing says its sign
-    (100, 20, (None, True)),     # another figure says the opposite sign
+    (100, 20, (120, True)),      # the record says the opposite sign to the tag: the record wins
+    (100, -30, (70, True)),      # or another size
+    (80, 20, None),              # by the record no identity holds, whatever the tag says
     (80, None, (80, False)),     # revenue - expenses + reinsurance: it is in already, and its sign proved
     (103, -20, (83, True)),      # within one unit of rounding per term
     (90, -20, None)])
@@ -129,12 +131,25 @@ def test_the_identity_says_whether_the_result_is_before_reinsurance(result, proo
         assert found == (None if expected[0] is None else D(expected[0]) * M, expected[1])
 
 
+def test_a_record_of_no_reinsurance_wins_over_the_tag():
+    assert filed.underwriting(D(1000) * M, D(900) * M, D(100) * M, D(-20) * M, D(0)) == (D(100) * M, True)
+
+
 def test_with_no_reinsurance_there_is_no_sign_to_prove():
     assert filed.underwriting(D(1000), D(900), D(100), D(0)) == (100, True)
 
 
 def test_negative_premiums_ceded_give_no_net_ratio():
     assert set(filed.combined_formulas(D(1), D(10), D(-2), D(-1))) == {filed.COSTS, filed.GROSS}
+
+
+def test_premiums_ceded_recorded_from_the_page_are_their_own_proof():
+    """The record wins over the other figure, negative or not."""
+    formulas = filed.combined_formulas(D(1), D(10), D(2), D(-1), expense_proof=D(-2))
+    assert formulas[filed.NET] == 1 - D(1) / D(12)
+    assert filed.combined_formulas(D(1), D(10), D(-2), None, expense_proof=D(2))[filed.NET] == 1 - D(1) / D(8)
+    assert filed.NET not in filed.combined_formulas(D(1), D(10), D(2), None, expense_proof=D(10))
+    assert filed.NET in filed.combined_formulas(D(1), D(10), None, None, expense_proof=D(2))
 
 
 @pytest.mark.parametrize("liabilities, kept", [(4_469, False), (22_000, True), (21_000, True)])
