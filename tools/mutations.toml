@@ -48078,3 +48078,27 @@ old = '''raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")'''
 new = 'pass'
 tests = ["tests/test_breaks.py"]
 note = "a mistyped line reads as no cut"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'if exc.code == "stale_data":  # that comes first'
+new = 'if False:  # that comes first'
+tests = ["tests/test_parts_financial.py"]
+note = "--from a bank with old data says nothing of fetching it again"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'at its book value. {_how_to_undo_kind(stored)}"))'
+new = 'at its book value"))'
+tests = ["tests/test_parts_financial.py"]
+note = "--from a bank does not say how to take the name back"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'f"again. {_how_to_undo_kind(found)}"))'
+new = '"again"))'
+tests = ["tests/test_kind_delivery.py"]
+note = "a refused run does not say how to take the name back"

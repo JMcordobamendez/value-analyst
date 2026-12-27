@@ -1314,6 +1314,12 @@ def _financial(company: Company) -> str | None:
     return kinds.financial(kind.kind, kind.candidate)
 
 
+def _how_to_undo_kind(company: Company) -> str:
+    """The way out of a refusal for being a bank or an insurer. Only an ESEF company is named one: by LEI."""
+    return (f"If it is neither, say so with `valor fetch {company.lei or company.company_id} --kind general "
+            '--kind-reason "why"`')
+
+
 def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
     """The stored subsidiary of a consolidated part: its name, its currency and the close of its accounts
     of the year."""
@@ -1325,12 +1331,14 @@ def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
             try:
                 _figures(ctx, ref)
             except CliError as exc:
+                if exc.code == "stale_data":  # that comes first, and says itself what to do
+                    raise
                 code = exc.code  # a candidate with something missing
             raise CliError(code, (
                 f"{stored.name} is a bank or an insurer: its accounts give no figure to its parent, so "
                 "--from does not read them. Record the part by hand, without --from, with its market value, "
                 "appraisal or book value; a subsidiary the group consolidates has no such form yet: record "
-                "nothing and it stays in the rest, at its book value"))
+                f"nothing and it stays in the rest, at its book value. {_how_to_undo_kind(stored)}"))
         found = _analysable(ctx, ref)
     except CliError as exc:
         if exc.code != "not_fetched":
@@ -2174,7 +2182,7 @@ def _named_since(db_path: Path, run: Mapping[str, Any]) -> None:
                 raise CliError(kinds.spec(kind).pending_code, (
                     f"this run was made before {found.name} was named a bank or an insurer: its figures "
                     "were computed as an ordinary company's and are not delivered. Run valor report-tables "
-                    "again"))
+                    f"again. {_how_to_undo_kind(found)}"))
     finally:
         store.close()
 
