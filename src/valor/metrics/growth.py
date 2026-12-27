@@ -38,10 +38,10 @@ eps_diluted.lines, shares_diluted.lines = ("eps_diluted",), ("shares_diluted",)
 
 
 def _across(out: Val, *ends: Val) -> Val:
-    """``out`` says it compares rents with the revenue of another year, where a company changes of tag."""
+    """A gap where ``out`` would compare the rents of a year with the revenue of another: not one figure."""
     if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:
         return out
-    return replace(out, notes=(*out.notes, ACROSS_RENTS))
+    return missing(out.name, ACROSS_RENTS)
 
 
 def yoy(g: Grid, y: int, series: Series, name: str) -> Val:

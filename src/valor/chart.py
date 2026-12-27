@@ -240,7 +240,7 @@ def with_rents(mapping: Mapping) -> Mapping:
     found = mapping.options["rents_as_revenue"]
     ranked = mapping.for_line(found["line"])
     rents = Candidate(f"{mapping.taxonomy}:{found['concept']}", judgement=True,
-                      unless_tagged=(f"{mapping.taxonomy}:{found['unless_tagged']}",),
+                      unless_tagged=tuple(f"{mapping.taxonomy}:{c}" for c in found["unless_tagged"]),
                       rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)
     return replace(mapping, candidates={**mapping.candidates, found["line"]: (*ranked, rents)})
 

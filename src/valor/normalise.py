@@ -437,6 +437,27 @@ def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate,
             for f in index.get((cand.concept, end), []) if _matches(f, line, unit)]
 
 
+def _rents_apart(per_candidate: list[tuple[Candidate, list[Obs]]],
+                 index: dict[tuple[str, date], list[RawFact]], end: date, line: ChartLine, unit: str,
+                 ) -> tuple[list[tuple[Candidate, list[Obs]]], list[dict[str, str]]]:
+    """Takes the rents out where ANY report of the period tags other sales, not the newest one alone: a later
+    report whose comparative repeats only the rents has not undone them. Returns the candidates and the trace
+    of the rents left out; no trace where the rents are 0 or not tagged."""
+    out, left_out = [], []
+    for cand, obs in per_candidate:
+        if cand.note == RENTS_NOTE:
+            other = next((g for g in cand.unless_tagged for o in _observations(
+                index, Candidate(g), end, line, unit) if o.value != 0), None)
+            if other is not None:
+                if latest := max(obs, key=lambda o: (o.filed, o.accession), default=None):
+                    if latest.value != 0:
+                        left_out.append({"concept": latest.concept, "value": str(latest.value),
+                                         "document": latest.accession, "why": f"gate:{other}"})
+                obs = []
+        out.append((cand, obs))
+    return out, left_out
+
+
 # The lines no sum reads, there so that the report can say what is left out: a concept an override moves to
 # another line leaves them (an override only replaces the concept on its own line), or it would be told twice.
 MEMO_LINES = frozenset({"other_current_financial_assets"})
@@ -490,8 +511,9 @@ def _figure(
     flipped: list[dict[str, str]] = []
     if payment:
         observed, flipped = _without_sign_flips(observed)
+    observed, apart = _rents_apart(observed, index, end, line, unit)
     usable, left_out = split_gated(observed, _tagged_in(index, end, instant_gates))
-    left_out += flipped
+    left_out += [*flipped, *apart]
     selection = select_value(usable)
 
     base: dict[str, Any] = dict(
@@ -500,9 +522,7 @@ def _figure(
     )
     own = end in labels.own
     if selection is None:
-        rents = {c.concept for c in candidates if c.note == RENTS_NOTE}
-        if any(e["concept"] in rents and e["why"].startswith("gate:") and Decimal(e["value"]) != 0
-               for e in left_out):  # rents and sales tagged apart: their sum is in no tag
+        if apart:  # rents and other sales tagged apart: their sum is in no tag
             return Fact(**base, status=Status.MISSING, reason=RENTS_AND_SALES_APART,
                         detail={"shadowed": left_out})
         for o in removed:  # the concept is reported but nothing maps it any more

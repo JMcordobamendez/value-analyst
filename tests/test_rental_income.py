@@ -3,17 +3,24 @@ resort, only for the property kinds and only where no sales of goods stand besid
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from esef_support import LEI, fact, statements, year
+from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
 from test_kind_cli import run
 from test_realestate import END, IP, fetch, register
 
 from valor import latest, reasons
-from valor.calc import Grid
+from valor.calc import Grid, Val
 from valor.chart import load_ifrs, with_rents
-from valor.metrics import growth
+from valor.esef.client import BASE as REGISTER
+from valor.esef.client import URL_FILINGS
+from valor.http import CachedFetcher, seed_cache
+from valor.metrics import growth, returns
 from valor.model import Flag, Source, Status
 
 RENTS = "ifrs-full:RentalIncome"
@@ -24,13 +31,14 @@ APART = "rents_and_sales_apart"
 ACROSS = "rents_beside_revenue"
 
 
-def company(tmp_path, *, rents=(), sales=(), revenue=(), owned=60, inventories=0, name="cache", **kw):
+def company(tmp_path, *, rents=(), sales=(), revenue=(), owned=60, inventories=0, name="cache",
+            more=(), **kw):
     """Years 2024 and 2025 of 1000 million of assets. ``rents``, ``sales`` and ``revenue``: {year: millions};
     a year of ``revenue`` keeps the usual tag, any other has none."""
     rents, sales, revenue = dict(rents), dict(sales), dict(revenue)
     facts = statements(2025, revenue=100, assets=1000, comparative={"revenue": 90, "assets": 900})
     facts = [f for f in facts if f["dimensions"]["concept"] != REVENUE]
-    for concept, by_year in ((RENTS, rents), (SALES, sales), (REVENUE, revenue)):
+    for concept, by_year in ((RENTS, rents), (SALES, sales), (REVENUE, revenue), *dict(more).items()):
         facts += [fact(concept, value * 10**6, year(y)[1], start=year(y)[0]) for y, value in by_year.items()]
     facts += [fact(IP, owned * 10**7, END)]
     if inventories:
@@ -114,20 +122,23 @@ def test_the_mapping_of_a_company_with_rents_adds_one_last_candidate():
     chart, mapping = load_ifrs()
     found = with_rents(mapping).for_line("revenue")
     assert found[:-1] == mapping.for_line("revenue") and found[-1].concept == RENTS
-    assert found[-1].rank > found[-2].rank and found[-1].unless_tagged == (SALES,)
+    assert found[-1].rank > found[-2].rank
+    assert found[-1].unless_tagged[0] == SALES and len(found[-1].unless_tagged) == 3
     assert with_rents(mapping).for_line("ebit") == mapping.for_line("ebit")
 
 
-def test_a_growth_between_rents_and_revenue_says_it(tmp_path):
-    mixed = grid(company(tmp_path / "a", rents={2025: 100}, revenue={2024: 130}))
+def test_a_growth_between_rents_and_revenue_is_a_gap(tmp_path):
+    mixed = grid(company(tmp_path / "a", rents={2025: 100}, revenue={2024: 400}))
     for found in (growth.yoy(mixed, 2025, growth.revenue, "revenue"),
                   growth.cagr(mixed, 2025, 1, growth.revenue, "revenue"),
                   growth.falling_years(mixed, [2025], growth.revenue, "falling")):
-        assert found.value is not None and ACROSS in found.notes, found.name
+        assert (found.value, found.reason) == (None, ACROSS), found.name
+    averaged = growth.stability("g", [(y, growth.yoy(mixed, y, growth.revenue, "revenue")) for y in (2025,)])
+    assert all(val.value is None for val in averaged.values())
+    assert "alquileres" in reasons.cell_sentence(ACROSS)
     same = grid(company(tmp_path / "b", rents={2024: 90, 2025: 100}))
     found = growth.yoy(same, 2025, growth.revenue, "revenue")
-    assert NOTE in found.notes and ACROSS not in found.notes
-    assert "alquileres" in next(text for prefix, text in reasons.JUDGEMENT_TEXT if prefix == ACROSS)
+    assert found.value is not None and NOTE in found.notes
 
 
 def test_twelve_months_are_not_built_of_rents_and_half_years_of_another_line(tmp_path):
@@ -147,3 +158,100 @@ def test_the_report_says_it(capsys, tmp_path, sales, said):
     code, out = run(capsys, tmp_path, "report-tables", LEI)
     assert code == 0, out
     assert said in "".join(text for text in out.get("tables", out).values() if isinstance(text, str))
+
+
+# ---------------------------------------------------------------- no gross profit nor margin over rents
+
+COST, GROSS = "ifrs-full:CostOfSales", "ifrs-full:GrossProfit"
+NO_GROSS = "gross_over_rents"
+
+
+def test_a_tagged_gross_profit_is_not_checked_against_the_rents(tmp_path):
+    store = company(tmp_path, rents={2025: 100}, more={COST: {2025: 30}, GROSS: {2025: 90}})
+    found = {f.line_item: f for f in store.facts(f"lei:{LEI}") if f.fiscal_year == 2025}
+    assert {found[line].status for line in ("revenue", "cost_of_sales", "gross_profit")} == {Status.OFFICIAL}
+    assert found["gross_profit"].value == 90_000_000
+    margin = returns.gross_margin(grid(store), 2025)
+    assert (margin.value, margin.reason) == (None, NO_GROSS)
+
+
+def test_no_gross_profit_is_derived_from_the_rents(tmp_path):
+    store = company(tmp_path, rents={2025: 20}, more={COST: {2025: 60}})
+    found = {f.line_item: f for f in store.facts(f"lei:{LEI}") if f.fiscal_year == 2025}
+    assert (found["gross_profit"].value, found["gross_profit"].reason) == (None, NO_GROSS)
+    margin = returns.gross_margin(grid(store), 2025)
+    assert (margin.value, margin.reason) == (None, NO_GROSS)
+    assert "alquiler" in reasons.cell_sentence(NO_GROSS)
+
+
+def test_the_gross_margin_of_twelve_months_of_rents_is_a_gap():
+    rents = Val("revenue", Decimal(100), Status.OFFICIAL, notes=(NOTE,))
+    gross = Val("gross_profit", Decimal(60), Status.OFFICIAL)
+    shown = {"revenue": rents, "gross_profit": gross, "ebit": gross, "net_profit_attrib": gross}
+    found = latest.margins(SimpleNamespace(kind="ltm", side="current"), shown)
+    assert (found["gross_profit_margin"].value, found["gross_profit_margin"].reason) == (None, NO_GROSS)
+    assert found["ebit_margin"].value is not None  # ruled out by the kind, not here
+
+
+# ---------------------------------------------------------------- other sales, in this report or another
+
+@pytest.mark.parametrize("concept", ["ifrs-full:RevenueFromRenderingOfServices",
+                                     "ifrs-full:RevenueFromConstructionContracts"])
+def test_services_and_works_beside_the_rents_leave_a_gap(tmp_path, concept):
+    found = revenue_of(company(tmp_path, rents={2025: 20}, more={concept: {2025: 80}}))
+    assert (found[2025].value, found[2025].reason) == (None, APART)
+
+
+def test_sales_of_an_earlier_report_are_not_lost_by_a_comparative_of_rents_alone(tmp_path):
+    cache = tmp_path / "cache"
+    reports = []
+    for fy, sold in ((2024, 300), (2025, None)):
+        facts = [f for f in statements(fy, revenue=100, assets=1000,
+                                       comparative={"revenue": 90, "assets": 900})
+                 if f["dimensions"]["concept"] != REVENUE]
+        start, end = year(2024)
+        facts += [fact(RENTS, 90 * 10**6, end, start=start), fact(IP, 600 * 10**6, year(fy)[1])]
+        if sold:
+            facts.append(fact(SALES, sold * 10**6, end, start=start))
+        item = filing_item(year(fy)[1])
+        reports.append(item)
+        seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(facts), "2026-10-31")
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page(reports), "2026-10-31")
+    store, _ = fetch(CachedFetcher(cache, offline=True), tmp_path)
+    found = revenue_of(store)[2024]
+    assert (found.value, found.reason) == (None, APART)
+
+
+def test_the_note_says_that_the_engine_reads_no_other_revenue_tag():
+    said = reasons.cell_sentence(NOTE)
+    assert "ninguna otra etiqueta de ingresos que el motor lea" in said
+
+
+# ---------------------------------------------------------------- beside every figure that prints it
+
+def test_every_table_that_prints_the_rents_says_so_beside_the_figure(capsys, tmp_path):
+    company(tmp_path, rents={2024: 90, 2025: 100}, name="cache")
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    code, out = run(capsys, tmp_path, "report-tables", LEI)
+    assert code == 0, out
+    seen = []
+    for name, text in out.get("tables", out).items():
+        if not isinstance(text, str):
+            continue
+        calls = {line.split("]")[0].split("[")[1] for line in text.splitlines()
+                 if line.startswith("- [") and "ingresos por alquiler" in line}
+        for row in text.splitlines():
+            cells = [c.strip() for c in row.split("|")[1:-1]]
+            if not cells or cells[0] not in ("Ingresos", "Ventas"):
+                continue
+            seen.append(name)
+            for cell in cells[1:]:
+                if not cell.startswith("—"):
+                    assert calls & set(re.findall(r"\[(\d+)\]", cell)), (name, row, text)
+    assert seen
+
+
+def test_the_reference_of_a_property_owner_says_it():
+    references = Path(__file__).parents[1] / "plugin/skills/value-analyst/references"
+    text = (references / "property-owner.md").read_text()
+    assert "RentalIncome" in text

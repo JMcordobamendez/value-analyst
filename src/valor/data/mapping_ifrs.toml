@@ -32,12 +32,14 @@ note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "in
 # revenue) is the fallback: a judgement (J), a part standing for the whole.
 candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]
 # The revenue of last resort of a property company (``chart.with_rents``, ``KindSpec.rents_are_revenue``): the
-# rents, for an owner that tags them and no revenue. Never where it tags sales of goods too (their sum is in no
-# tag), and for no other company: hence a table of its own and not a candidate above, and no new version.
+# rents, for an owner that tags them and no revenue. Never where any report of the period tags other sales too
+# (their sum is in no tag), and for no other company: hence a table of its own and not a candidate above, and no
+# new version.
 [rents_as_revenue]
 line = "revenue"
 concept = "RentalIncome"
-unless_tagged = "RevenueFromSaleOfGoods"
+unless_tagged = ["RevenueFromSaleOfGoods", "RevenueFromRenderingOfServices",
+                 "RevenueFromConstructionContracts"]
 
 [line.cost_of_sales]
 candidates = [{ concept = "CostOfSales" }]
