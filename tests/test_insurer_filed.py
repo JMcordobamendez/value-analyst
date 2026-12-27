@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
@@ -64,7 +65,8 @@ def test_two_different_values_are_a_conflict_and_the_newest_filing_wins():
              fact(filed.LIABILITIES, 8, accession="b", filed_on=date(2026, 4, 1)),
              fact(filed.ASSETS, 1, start=date(2025, 1, 1)),  # a duration is not a balance
              fact(filed.REVENUE, 9)]  # a balance is not a flow
-    assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: "8"}}
+    # the newest balance, and the account of the only report that gives one, in conflict within it
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "8"}}
     assert filed.tagged(facts[:3], "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "7"}}
 
 
@@ -201,3 +203,53 @@ def test_tryg_the_reading_trap():
     assert filed.reproduces(printed, "80.3", with_base) == [filed.COSTS]
     without = filed.combined_formulas(underwriting, revenue, ceded, reinsurance)
     assert filed.reproduces(printed, "80.3", without) == [filed.NET]
+
+
+def test_flows_and_balances_of_a_year_are_each_read_from_the_newest_report_that_brings_their_main_line():
+    """The report of 2025 gives 2023 a balance alone: the account of 2023 is still read."""
+    old = {"accession": "a", "filed_on": date(2024, 3, 1)}
+    new = {"accession": "b", "filed_on": date(2026, 3, 1)}
+    facts = [flow(filed.REVENUE, 60, 2023, **old), flow(filed.RESULT, 6, 2023, **old),
+             fact(filed.LIABILITIES, 800, date(2023, 12, 31), **old),
+             fact(filed.LIABILITIES, 810, date(2023, 12, 31), **new)]
+    assert filed.tagged(facts, "EUR") == {
+        "2023": {filed.REVENUE: "60", filed.RESULT: "6", filed.LIABILITIES: "810"}}
+
+
+def test_a_report_without_the_main_line_does_not_take_a_year_from_one_with_it():
+    old = {"accession": "a", "filed_on": date(2024, 3, 1)}
+    new = {"accession": "b", "filed_on": date(2026, 3, 1)}
+    close = date(2023, 12, 31)
+    facts = [flow(filed.REVENUE, 60, 2023, **old), fact(filed.ISSUED_LIABILITIES, 800, close, **old),
+             flow(filed.REINSURANCE, -5, 2023, **new), fact(filed.ASSETS, 3, close, **new)]
+    assert filed.tagged(facts, "EUR") == {
+        "2023": {filed.REVENUE: "60", filed.ISSUED_LIABILITIES: "800"}}
+    # where no report brings the main line, what there is is still read
+    assert filed.tagged(facts[2:], "EUR") == {"2023": {filed.REINSURANCE: "-5", filed.ASSETS: "3"}}
+
+
+def test_one_stray_start_does_not_make_an_ifrs17_year_an_old_one():
+    """One annual figure from 31 December 2022 beside the figures of the calendar year 2023."""
+    close = date(2023, 12, 31)
+    new = report(2023, flow(filed.REVENUE, 4, 2023), flow(filed.EXPENSES, 3, 2023),
+                 fact("ifrs-full:DividendsPaid", 2, close, start=date(2022, 12, 31)))
+    assert sorted(f.value for f in filed.clean([new])) == [2, 3, 4]
+
+
+def test_between_two_starts_as_frequent_the_later_one_says_when_the_year_began():
+    close = date(2023, 12, 31)
+    new = report(2023, flow(filed.REVENUE, 4, 2023),
+                 fact("ifrs-full:DividendsPaid", 2, close, start=date(2022, 12, 31)))
+    assert sorted(f.value for f in filed.clean([new])) == [2, 4]
+
+
+def test_a_report_that_loses_its_own_year_is_labelled_by_the_year_it_keeps():
+    """The report of 2022 in IFRS 4 keeps 2021 alone: left as «2022», it would take the column of the
+    2022 that IFRS 17 gives."""
+    def of_2022(concept, value, y):  # a raw fact carries the year of its filing
+        return replace(flow(concept, value, y), fy=2022)
+
+    old = report(2022, of_2022(filed.OLD_PREMIUMS, 3, 2021), of_2022(filed.OLD_PREMIUMS, 4, 2022))
+    assert [(f.value, f.fy) for f in filed.clean([old])] == [(3, 2021)]
+    kept = report(2022, of_2022(filed.OLD_PREMIUMS, 3, 2021), of_2022("ifrs-full:DividendsPaid", 2, 2022))
+    assert [f.fy for f in filed.clean([kept])] == [2022, 2022]  # its own year is still there

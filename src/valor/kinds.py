@@ -127,6 +127,11 @@ def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
     return pending(candidate) or kind
 
 
+def is_open(kind: str) -> bool:
+    """Whether some command answers this kind yet (``NOT_READY``)."""
+    return kind not in NOT_READY
+
+
 def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:
     """A property company, or a candidate of a property business: the fetch keeps its property figures."""
     return spec(kind).property_signs or (

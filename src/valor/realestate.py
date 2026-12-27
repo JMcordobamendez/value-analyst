@@ -207,6 +207,14 @@ def said_no_insurer(choice: Choice | None, stored: Kind) -> bool:
     return stored.set_by_hand is not None and not stored.candidate
 
 
+def said_general(choice: Choice | None, stored: Kind | None) -> bool:
+    """Has a person said the company is ``general``: in this answer or, with no answer now, in one kept?"""
+    if choice is not None:
+        return choice.kind == GENERAL
+    return (stored is not None and stored.set_by_hand is not None and not stored.candidate
+            and stored.kind == GENERAL)
+
+
 def raw_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of the closed list, zeros left out: the property at the close of the
     year and the flows of the whole year, in the currency of the report. The latest close of the year wins,
