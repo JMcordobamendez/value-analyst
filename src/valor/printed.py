@@ -13,12 +13,14 @@ import json
 import re
 import sqlite3
 import tomllib
+from bisect import bisect_right
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from functools import lru_cache
+from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ from valor import banktags, docmarks
 from valor.breaks import crossed_by
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
+from valor.citations import _whole_words
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.kinds import spec as kind_spec
@@ -35,6 +38,7 @@ from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
     OTHER_MINUSES,
+    RUN,
     PageQuoteError,
     check_on_page,
     check_quoted,
@@ -42,6 +46,7 @@ from valor.pagequote import (
     check_typed,
     figure_runs,
     fold,
+    grouped_row,
     printed_values,
 )
 from valor.pdf import text as pdf_text
@@ -593,6 +598,78 @@ def _check_definition(definition: str, quotes: Sequence[str], figures: Sequence[
                                   "--quote of the figure")
 
 
+# 31.12.2025 is a date, not the figure of a column
+DOTTED_DATE = re.compile(r"\d{1,2}\.\d{1,2}\.(?:\d{2}|\d{4})")
+
+
+def _columns(tokens: Sequence[str]) -> Iterator[set[Decimal] | None]:
+    """Each token of a text as a table reads it: the values of a figure of a column (marked, or of three
+    digits or more, and no year), ``None`` for a word. A lone sign or a short note number is nothing."""
+    for token in tokens:
+        core = token.strip("()[]%€$£+-*")
+        if not core:
+            continue
+        if not RUN.fullmatch(core) or DOTTED_DATE.fullmatch(core):
+            yield None
+        elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:
+            yield None
+        elif not core.isdigit() or len(core) >= 3:
+            yield printed_values(core, MARKS)
+
+
+def _recorded(figures: Sequence[Part]) -> set[Decimal]:
+    """The figures the row of the measure may print: those recorded and, by parts, their sum."""
+    values = [Decimal(p.figure.replace(",", "")) for p in figures if p.figure]
+    if len(values) > 1 and len({p.scale for p in figures}) == 1:
+        return {*values, sum(values)}
+    return set(values)
+
+
+MIN_SENTENCE_WORDS = 8  # a shorter line with a full stop may be a label that ends in an abbreviation
+# what a short definition has and such a label has not: a colon, or a verb that tells what is counted
+TELLS = re.compile(r":|(?<!\w)(?:es|son|incluyen?|excluyen?|recogen?|comprenden?|miden?|reflejan?|"
+                   r"representan?|corresponden?|consisten?|calculan?|definen?|deducen?|is|are|includes?|"
+                   r"excludes?|means|comprises?|represents|reflects|deducts|equals|consists)(?!\w)")
+DOT_LEADERS = re.compile(r"(?:\s*[.…]){2,}|…")  # the points that lead the eye from a label to its figures
+
+
+def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Part]) -> None:
+    """A row of a table defines nothing: not one typed so that it ends in two figures, nor the label of one
+    whose line goes on with figures, two or more, none of them the one recorded. A sentence the page ends
+    with its full stop is no label (``MIN_SENTENCE_WORDS`` long, or with what ``TELLS``): the figures beside
+    it are those of another column of the page."""
+    said = normalise_for_match(definition)
+    found = list(_columns(said.rstrip(".").split()))
+    row = len(found) > 1 and found[-1] is not None and found[-2] is not None
+    if not row:
+        # each line as it is sought in, and with the words of a figure of spaced thousands held together
+        # by an apostrophe, which is as long as the space: 4 500 is one column, not a 4 and a 500
+        words = [[fold for word in DOT_LEADERS.sub(" ", grouped_row(line)).split(" ")
+                  if (fold := normalise_for_match(word))] for line in pdf_text.rows(pdf, page)]
+        lines = [" ".join(line) for line in words if line]
+        text = " ".join(lines)
+        marked = " ".join(word.replace(" ", "'") for line in words for word in line)
+        ends = list(accumulate(len(line) + 1 for line in lines))  # past the space that follows each line
+        beside = []
+        for match in _whole_words(said).finditer(text):
+            stop = ends[bisect_right(ends, match.end())] - 1
+            columns: list[set[Decimal]] = []
+            sentence = ((said.endswith(".") or text.startswith(".", match.end()))
+                        and (len(said.split()) >= MIN_SENTENCE_WORDS or TELLS.search(said) is not None))
+            for values in _columns([] if sentence else marked[match.end():stop].split()):
+                if values is None:
+                    break
+                columns.append(values)
+            beside.append(columns)
+        wanted = _recorded(figures)
+        row = bool(beside) and all(len(c) >= 2 and not wanted & set().union(*c) for c in beside)
+    if row:
+        raise PrintedMeasureError("printed_measure_definition_not_text",
+                                  "--definition is a row of a table, not the text that tells what is counted "
+                                  "and what is not: quote the sentence or the note that defines the measure, "
+                                  "with its full stop")
+
+
 def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:
     """The quotations each page holds. Every quotation is on one of the pages of the figures."""
     held: dict[int, list[str]] = {page: [] for page in pages}
@@ -1034,6 +1111,7 @@ def add_printed_measure(
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])
             check_on_page(pdf, definition_page, [definition], BACKS)
+            _check_not_a_row(pdf, definition, definition_page, figures)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise PrintedMeasureError("printed_measure_unknown_company", f"no company {company_id!r}")

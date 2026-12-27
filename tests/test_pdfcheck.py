@@ -575,3 +575,19 @@ def test_a_document_hash_in_the_sources_table_breaks_instead_of_leaving_the_marg
     tables = sources_tables(documents, [])
     codes, result = verdict(note(tables["sources"]))
     assert codes == [] and result.ok
+
+
+def test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail():
+    def with_lines(count):
+        return note("Informe.", summary="\n\n".join(f"Línea {i} del resumen." for i in range(count)))
+    low, high = 5, 300  # the most lines that end on page 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if verdict(with_lines(middle))[1].summary_pages[1] == 1 else (low, middle)
+    codes, result = verdict(with_lines(low + 3))
+    assert codes == [] and result.ok and result.summary_pages == [1, 2]
+    (warning,) = result.as_json()["warnings"]
+    assert (warning["code"], warning["page"]) == ("summary_page_two_sparse", 2)
+    assert verdict(with_lines(low))[1].as_json()["warnings"] == []
+    assert verdict(GOOD)[1].warnings == []  # a short summary on page 1
+    assert verdict(with_lines(longest_summary_that_fits()))[1].as_json()["warnings"] == []

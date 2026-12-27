@@ -49,7 +49,9 @@ and marks them as printed.
   is still within them, there is nothing to say). Look in the note of subsequent events and in that of the
   debt. Its figure has to be in a `--quote` and the new year in `--later-quote`.
 - `--url` (the address the PDF was downloaded from) with `--published`: always, in every record of a PDF that
-  came from the web. It is what stores the text of the report: if no record of that PDF carries it, the note
+  came from the web. If the PDF states no date of publication, give `--url` without `--published`, never a
+  guessed date: the text is stored all the same, and the sources table shows the report without a date. The
+  address is what stores the text of the report: if no record of that PDF carries it, the note
   cannot quote its pages (`valor check-note` gives `citation_text_missing`). The note cites them as
   `«…» [cita: <pdf_sha256>, p. <N>]`, with the sha256 as the sources table shows it and N the page of the PDF.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
@@ -266,6 +268,8 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
 
 - The note names it as the company's: «valor neto de los activos según la empresa», with its definition at the first mention.
 - `{{valor:printed.<id>:<year>}}` writes the figure. The table `printed_measures` shows them all.
+- `<id>` is the one given to `--measure`, and `printed.<id>` exists only for the years recorded: in a note and
+  in the evidence of an answer alike.
 - The answer of `valor printed-measure` may carry `checks`, which block nothing. `tag_sign_differs` and
   `tag_amount_differs`: the tagged accounts and the page disagree. `total_debt_below_tags`: the total you recorded is below the tagged
   debt, so a line may be missing. `total_leases_differ_from_tags`: the leases you recorded and the tagged lease

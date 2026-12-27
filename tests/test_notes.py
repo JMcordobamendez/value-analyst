@@ -5,6 +5,7 @@ from test_references import stubs
 
 from valor.notes import ANCHOR, RenderError, render_note
 from valor.references import build_references
+from valor.report import sources_tables
 
 TABLE = "<!-- valor-table:summary_figures -->\n**Cifras**\n\n| a | b |\n<!-- /valor-table:summary_figures -->"
 
@@ -222,3 +223,36 @@ def test_the_line_of_a_near_miss_is_counted_in_the_note_as_it_was_written_after_
     note = ("{{valor:line.revenue:2022}}\n{{valor:line.revenue:2023}}\n"
             "<!--valor:line.revenue@2022-->1<!--/valor-->\n{valor:line.revenue:2023}\n")
     assert issues_of(note) == [(4, "malformed_reference")]
+
+
+# ---- the table of sources changes as sources are stored ------------------------------------------------
+
+
+def cited(count):
+    """The run with ``count`` snapshots, and its table of sources (in parts when it is long)."""
+    snapshots = [{"id": f"web-{n:012x}", "tier": "C", "kind": "html", "url": f"https://example.com/{n}",
+                  "published": "2026-01-01", "fetched_on": "2026-10-22"} for n in range(count)]
+    made = run()
+    parts = sources_tables([], snapshots)
+    made["tables"] |= parts
+    made["order"] += list(parts)
+    return made, "\n\n".join(parts.values())
+
+
+@pytest.mark.parametrize("before, after", [(1, 2), (1, 90), (90, 1)])
+def test_a_pasted_table_of_sources_is_written_again_from_the_run(before, after):
+    _, old = cited(before)
+    made, new = cited(after)
+    out = render_note(f"Antes\n\n{old}\n\n{TABLE}\n\nDespués {{{{valor:market.per}}}}\n", made)
+    assert out.text == f"Antes\n\n{new}\n\n{TABLE}\n\nDespués <!--valor:market.per-->30,0x Q<!--/valor-->\n"
+    assert out.tables == [n for n in made["order"] if n.startswith("sources")]
+    again = render_note(out.text, made)
+    assert again.text == out.text and again.tables == []
+
+
+def test_parts_of_the_sources_with_text_between_them_are_left_for_check_note():
+    _, old = cited(90)
+    made, _ = cited(91)
+    apart = old.replace("-->\n\n<!--", "-->\n\nUna frase.\n\n<!--", 1)
+    assert apart != old
+    assert render_note(apart, made).text == apart

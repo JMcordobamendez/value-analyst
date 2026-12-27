@@ -81,7 +81,48 @@ With `no_lo_se` the `; fuentes:` of a marker may be left empty (`[juicio: foso=n
 `«texto literal» [cita: <id>, <lugar>]`, five words at least, copied from the stored text, never
 paraphrased inside the guillemets. An ellipsis joins pieces of one passage (three words each at
 least). A quotation cut so that it says something the passage does not is the worst error a note can
-have: quote the whole clause, negations included.
+have: quote the whole clause, negations included. The one quotation that needs no five words is a whole row
+of a table, its label and figure as the page prints them, cited with `p. N`: it opens its line, after the
+figures of the row above, so a part of a label, the figure of another row or the first row under a heading
+in words is refused as too short. Nor is one that ends in a piece of a figure or in the number of a note,
+or whose line opens with a small letter. If the line above is no row or heading of the table, or the line
+below opens with a small letter or as a footnote (`*`, `¹`), is all in brackets, or opens with a bracket, a
+dash, a bullet or a quotation mark and is no row, the row is accepted only when the quotation takes that
+line in too, and the refusal shows the line. A figure such as `4.1` with other figures after it is taken as
+a figure only if years head its columns, no fewer than its cells, and the page speaks of no note; and two
+cells that read as one figure («5», «950») are refused.
+
+**A short quotation of a row is taken only where nothing is in doubt.** It is refused too when the row has
+fewer figures than most rows of its table, or than the years in the heading (a cell is empty); when the page
+has a column or a mention of notes and the figure quoted is a whole number of one to three digits with other
+cells after it («101», and also «396 377»); when the line below holds a word of exclusion (se excluye,
+excluding, sin incluir, no incluye, net of, except, salvo…) or is the footnote of a mark the row carries; and
+when the line above ends in a figure and is a sentence or has no label. The refusal says which: quote a
+longer passage, or look at the page.
+
+What that check does not see, so read the lines around before quoting a row: a sentence below that opens with
+a capital or a number and uses no such word, or a sentence above that is short and uses none («… por un total
+de 1.200»). And it may refuse a good row: the first under a heading or a unit, one of a table of one column
+under «€m 2025», one followed by «(1) Restated.» with its mark, «of which…», «n.a.» or «(Increase)/decrease…
+5», one whose figure has two digits, one below a line of a single small figure, on one line «4 700 950», and,
+on a page with a column of notes, any figure of one to three digits. Then quote the whole line, or the
+sentence.
+
+**Look at the page before quoting a row that has fewer cells than the heading has years.** The text of a
+PDF keeps no gap for an empty cell: the figure of the year before then stands first. The check refuses the
+short quotations of the rows it can count as short: a table with no heading of years whose rows are all
+short passes it, and so does a longer quotation, of five words or more, which it does not check for this.
+
+The definition of `printed-measure` is no row of a table either. Beside the figures of another column of the
+page it is read as a sentence only if it ends with its full stop and has eight words or more, a colon or a
+verb that says what is counted: a sentence with no full stop, or a shorter one with neither («Deuda bruta
+menos la caja.»), is refused. A definition of two lines with a table at its right is not found on the page
+(`printed_measure_quote_not_on_page`): the lines of both read as one. And a label with a colon, or with an abbreviation
+in its middle («excl. IFRS16»), may pass, so quote the sentence that defines the measure.
+
+The stored text of a PDF separates its pages with form
+feeds, which do not show: `awk 'BEGIN{RS="\f"} /words of one line/{print NR}' "<text>"` gives the page of a
+passage, and a quotation cited on another page is refused with the page that holds it.
 
 A quotation is for what matters word by word. A raw row of a statement inside «…» is a fault: the reader
 gets a line of numbers in another language where the note owed them a sentence. `valor check-note` says
