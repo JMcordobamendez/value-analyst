@@ -70,8 +70,12 @@ def merlin_analysis(entries=MERLIN_PRINTED, without=(), lines=None, raw=MERLIN_R
     return analyse(merlin_company(kept, raw=raw), facts, price, FxBook({}), today=TODAY)
 
 
-# Merlin with every term of the FFO of 2025 (the annex of the spec of 2026-12-27)
-FFO_LINES = {**MERLIN_LINES, "net_profit_attrib": {2024: 283_759_000, 2025: 786_129_000}}
+# Merlin with every term of the FFO of 2025 (the annex of the spec of 2026-12-27). Its balance shows
+# minorities of 1 % and no buildings in inventories: what the FFO does not ask for has to be seen in them.
+FFO_LINES = {**MERLIN_LINES, "net_profit_attrib": {2024: 283_759_000, 2025: 786_129_000},
+             "total_equity": {2024: 8_000_000_000, 2025: 8_000_000_000},
+             "equity_attrib": {2024: 7_920_000_000, 2025: 7_920_000_000},
+             "inventories": {2024: 0, 2025: 0}}
 FFO_PRINTED = [
     *(e for e in MERLIN_PRINTED if e["measure"] != "disposal_and_bargain_gains"),
     entry("disposal_and_bargain_gains", 2025, 9_313, effect="raises"),

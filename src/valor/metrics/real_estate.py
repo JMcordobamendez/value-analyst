@@ -300,6 +300,16 @@ def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
     return others, total
 
 
+def no_minorities(g: Grid, y: int) -> bool:
+    """Whether the accounts show that nobody but the parent has a share: a balance with none, or, where its
+    lines do not say, a consolidated profit tagged equal to the attributable one."""
+    held = _minorities(g, y)
+    if held is not None:
+        return not held[0]
+    whole, own = g.v("net_profit", y).value, g.v("net_profit_attrib", y).value
+    return whole is not None and whole == own
+
+
 def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
     """Too large to leave their property inside that of the shares: over ``MINORITY_LIMIT`` of the total
     equity, or with no total equity to set them against."""

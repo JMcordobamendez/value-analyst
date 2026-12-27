@@ -876,7 +876,7 @@ def _ffo_term(label: str, cells: Sequence[dict[str, Any]], records: Sequence[dic
         texts = []
         for cell, record in zip(cells, records, strict=True):
             codes = cell.get("notes", ())
-            if why := next((code for code in codes if code in FFO_NOT_ASKED), None):
+            if why := next((code for code in codes if code.split(":")[0] in FFO_NOT_ASKED), None):
                 texts.append(f"no se pide [{notes.reason(why)}]")
             elif not has_value(cell):
                 texts.append(figure(cell, "millions", notes))

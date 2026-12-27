@@ -378,12 +378,13 @@ FAMILIES: tuple[Family, ...] = (
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
     _note("printed_measure", "cifra copiada del informe anual"),
-    _note("ffo_minorities_in_parent", "los socios minoritarios no pasan del 5 % del patrimonio (o no consta "
-          "cuánto tienen): todo el ajuste se carga a la matriz"),
-    _note("ffo_no_associates", "las cuentas no etiquetan participadas: no se pide el ajuste de los negocios "
-          "conjuntos", shown=False),
-    _note("ffo_no_trading", "sin existencias al cierre del año ni del anterior: no se pide el margen de "
-          "edificios vendidos", shown=False),
+    _note("ffo_minorities_in_parent", "los socios minoritarios no pasan del 5 % del patrimonio: todo el "
+          "ajuste se carga a la matriz"),
+    _note("ffo_no_associates", "las participadas están a cero al cierre y las cuentas no etiquetan ningún "
+          "resultado suyo distinto de cero en el año: no se pide el ajuste de los negocios conjuntos",
+          shown=False),
+    _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
+          "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -703,6 +704,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if found := _NON_CONTIGUOUS.match(code):
         holes = found[1].replace(" ", "").replace(",", ", ")
         return f"faltan años en mitad de la ventana: {holes}", ()
+    if code.startswith("ffo_minorities_in_parent:"):
+        share = _percent(code.split(":", 1)[1])
+        return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
+                "se carga a la matriz"), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"

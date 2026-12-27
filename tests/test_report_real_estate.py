@@ -475,9 +475,9 @@ def footnotes_of(block, label, column=-1):
 def test_the_table_says_why_a_term_is_not_asked_and_the_multiples_are_of_the_last_year():
     found = block(ffo_tables(ffo_analysis()), "ffo")
     said, = footnotes_of(found, "Parte de los socios minoritarios en esas partidas")
-    assert said.startswith("los socios minoritarios no pasan del 5 %")
+    assert said.startswith("los socios minoritarios tienen el 1,0 % del patrimonio, no más del 5 %")
     said, = footnotes_of(found, "Margen de los edificios vendidos desde existencias")
-    assert said.startswith("sin existencias")
+    assert said.startswith("existencias a cero al cierre del año anterior")
     assert grid_rows(found)["Precio / FFO, calculado"][0].startswith("— [")
     assert footnotes_of(found, "Precio / FFO, calculado", 0) == [
         "solo del último ejercicio, con la cotización de hoy"]

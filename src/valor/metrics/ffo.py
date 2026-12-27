@@ -17,7 +17,7 @@ from typing import Any
 from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import market as mk
 from valor.metrics import real_estate as owners
-from valor.model import Status
+from valor.model import NOT_TAGGED, Status
 
 # The recorded figures the profit is taken through, in the order of the table: each says by its effect
 # whether the profit stands higher (taken off) or lower (put back) because of it.
@@ -66,26 +66,41 @@ def _value_change(g: Grid, y: int) -> Val:
     return _term(g, "fair_value_change", y)
 
 
+def _zero_or_untagged(found: Val) -> bool:
+    """A tagged 0, or a line the filer does not tag: never a conflict or a year with no report."""
+    return found.value == 0 or (found.value is None and found.reason == NOT_TAGGED)
+
+
+def _no_ventures(g: Grid, y: int) -> bool:
+    """The accounts show no joint ventures: their balance is tagged 0 and no result of them in the year says
+    otherwise."""
+    return g.v("associates_investments", y).value == 0 and _zero_or_untagged(g.v("associates_share", y))
+
+
 def _ventures(g: Grid, y: int) -> Val:
-    tagged = any(g.v(line, y).value for line in ("associates_investments", "associates_share"))
-    if not tagged and g.recorded("jv_adjustments", y) is None:
+    if g.recorded("jv_adjustments", y) is None and _no_ventures(g, y):
         return Val(f"jv_adjustments@{y}", Decimal(0), Status.OFFICIAL, notes=(NO_ASSOCIATES,))
     return _term(g, "jv_adjustments", y)
 
 
 def _minority(g: Grid, y: int) -> Val:
-    """Asked over ``real_estate.MINORITY_LIMIT`` of the total equity; at or under it the whole adjustment is
-    the parent's, and that is said unless the balance shows there are no minorities."""
-    held = owners._minorities(g, y)
-    if g.recorded("minority_adjustments", y) is None and not owners._large(held):
-        notes = () if held is not None and not held[0] else (MINORITIES_IN_PARENT,)
-        return Val(f"minority_adjustments@{y}", Decimal(0), Status.OFFICIAL, notes=notes)
+    """Asked over ``real_estate.MINORITY_LIMIT`` of the total equity, and where the accounts do not say
+    whether there are minorities; at or under the limit the whole adjustment is the parent's, and that is
+    said with the part of the equity they hold."""
+    if g.recorded("minority_adjustments", y) is None:
+        held, name = owners._minorities(g, y), f"minority_adjustments@{y}"
+        if owners.no_minorities(g, y):
+            return Val(name, Decimal(0), Status.OFFICIAL)
+        if held is not None and not owners._large(held):
+            share = (abs(held[0]) / held[1]).quantize(Decimal("0.000001"))
+            return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{MINORITIES_IN_PARENT}:{share}",))
     return _term(g, "minority_adjustments", y)
 
 
-def _holds_buildings(g: Grid, y: int) -> bool:
-    """Inventories at the close of the year or of the one before; with no earlier year, it is not known."""
-    return y - 1 not in g.years or any((g.v("inventories", t).value or 0) > 0 for t in (y, y - 1))
+def _no_buildings(g: Grid, y: int) -> bool:
+    """The accounts show no buildings in inventories: a tagged 0 at the close before, and a tagged 0 or no
+    figure at the close of the year."""
+    return g.v("inventories", y - 1).value == 0 and _zero_or_untagged(g.v("inventories", y))
 
 
 def _margin(g: Grid, y: int) -> Val:
@@ -98,7 +113,7 @@ def _margin(g: Grid, y: int) -> Val:
         return missing(name, "trading_margin_twice")
     if pair:
         return calc(name, lambda sales, cost: cost - sales, *(owners._item(g, m, y) for m in PAIR))
-    if not whole and not _holds_buildings(g, y):
+    if not whole and _no_buildings(g, y):
         return Val(name, Decimal(0), Status.OFFICIAL, notes=(NO_TRADING,))
     return _term(g, MARGIN, y)
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from metric_support import facts_of
+from metric_support import C, facts_of
 from realestate_support import MIXED, MIXED_SWAPPED, OWNER, entry, printed
 
 from valor import reasons
@@ -71,11 +71,13 @@ CASTELLUM = {
     2025: {"fair_value_change": ("lowers", 2_450_000), "disposal_and_bargain_gains": ("absent", None),
            "impairments": ("lowers", 145_000), "financial_value_change": ("lowers", 945_000),
            "tax_on_adjustments": ("lowers", 139_000), "jv_adjustments": ("raises", 268_000),
-           "hybrid_coupon": ("raises", 349_000), "epra_earnings": (None, 4_408_000)},
+           "hybrid_coupon": ("raises", 349_000), "trading_margin": ("absent", None),
+           "epra_earnings": (None, 4_408_000)},
     2024: {"fair_value_change": ("lowers", 1_627_000), "disposal_and_bargain_gains": ("absent", None),
            "impairments": ("lowers", 193_000), "financial_value_change": ("raises", 451_000),
            "tax_on_adjustments": ("lowers", 232_000), "jv_adjustments": ("lowers", 689_000),
-           "hybrid_coupon": ("raises", 351_000), "epra_earnings": (None, 4_590_000)}}
+           "hybrid_coupon": ("raises", 351_000), "trading_margin": ("absent", None),
+           "epra_earnings": (None, 4_590_000)}}
 CASTELLUM_SHARES = {2025: 492_229_000, 2024: 492_515_000}
 CASTELLUM_LINES = {  # 2023 is stored, so that the year before 2024 is known to hold no buildings
     "net_profit_attrib": {2023: 1, 2024: 2_357_000_000, 2025: 938_000_000},
@@ -226,7 +228,7 @@ def test_a_recurring_profit_of_100_with_a_revaluation_its_tax_and_minorities_giv
             "tax_on_adjustments": ("lowers", "12.5"), "minority_adjustments": ("lowers", "7.5"),
             "hybrid_coupon": ("absent", None), "trading_margin": ("absent", None)}
     g = Grid(facts_of({"net_profit_attrib": {2025: 130_000}, "total_equity": {2025: 1_000_000},
-                       "minorities_bs": {2025: 100_000}}),
+                       "minorities_bs": {2025: 100_000}, "associates_investments": {2025: 0}}),
              kind=OWNER, printed=printed(*(entry(m, 2025, f, effect=e) for m, (e, f) in rows.items())))
     assert value(ffo.block(g, [2025], market()), "ffo") == 100_000
 
@@ -305,18 +307,60 @@ def test_the_profit_is_the_consolidated_one_only_where_the_accounts_show_no_mino
 
 # ---------------------------------------------------------------- the terms that are not always asked
 
+CONFLICT = C(None, Status.CONFLICT, reason="conflict:twins")
+
+
 def minorities(part):
     return {"total_equity": {2024: 1_000_000, 2025: 1_000_000}, "equity_attrib": None,
             "minorities_bs": {2024: part, 2025: part}}
 
 
-@pytest.mark.parametrize("lines, note", [
-    (minorities(50_000), True), (minorities(1), True), (minorities(0), False),
-    ({"total_equity": None, "equity_attrib": None}, True)])
-def test_minorities_up_to_five_percent_are_charged_to_the_parent(lines, note):
-    found = of("merlin", lines=lines)
+def in_parent(found, year=2025):
+    return [n for n in cell(found, "minority_adjustments", year).get("notes", [])
+            if n.startswith("ffo_minorities_in_parent")]
+
+
+@pytest.mark.parametrize("part, share", [(50_000, "5,0 %"), (13_449, "1,3 %"), (-40_000, "4,0 %")])
+def test_minorities_up_to_five_percent_are_charged_to_the_parent(part, share):
+    found = of("merlin", lines=minorities(part))
     assert value(found, "ffo") == 297_893_000 and value(found, "minority_adjustments") == 0
-    assert ("ffo_minorities_in_parent" in cell(found, "ffo").get("notes", [])) is note
+    note, = in_parent(found)
+    assert note in cell(found, "ffo")["notes"]
+    assert cell_text(note)[0] == (f"los socios minoritarios tienen el {share} del patrimonio, no más del "
+                                  "5 %: todo el ajuste se carga a la matriz")
+    assert explain(note) is not None and reasons._family(note).note
+
+
+def test_a_balance_with_no_minorities_says_nothing_of_them():
+    found = of("merlin", lines=minorities(0))
+    assert value(found, "ffo") == 297_893_000 and in_parent(found) == []
+
+
+@pytest.mark.parametrize("lines", [
+    {"total_equity": None, "equity_attrib": None},
+    {"equity_attrib": None},  # the total alone says nothing of who holds it
+    {"equity_attrib": None, "minorities_bs": {2024: CONFLICT, 2025: CONFLICT}}])
+def test_minorities_the_accounts_do_not_show_are_a_gap(lines):
+    found = of("merlin", lines=lines)
+    assert "item_not_recorded:minority_adjustments" in reason(found, "ffo")
+    recorded = of("merlin", lines=lines, add=[entry("minority_adjustments", 2025, effect="absent")])
+    assert value(recorded, "ffo") == 297_893_000
+
+
+def test_colonial_without_the_minorities_tag_and_without_their_part_is_a_gap():
+    found = of("colonial", lines={"minorities_bs": None}, without={("minority_adjustments", 2024)})
+    assert "item_not_recorded:minority_adjustments" in reason(found, "ffo", 2024)
+
+
+def test_a_consolidated_profit_equal_to_the_attributable_one_shows_no_minorities():
+    unknown = {"equity_attrib": None}
+    profit = {2024: 283_759_000, 2025: 786_129_000}
+    found = of("merlin", lines={**unknown, "net_profit": profit})
+    assert value(found, "ffo") == 297_893_000 and value(found, "minority_adjustments") == 0
+    assert in_parent(found) == []
+    for other in ({2024: 283_759_000, 2025: 786_129_001}, {2024: 283_759_000, 2025: CONFLICT}):
+        found = of("merlin", lines={**unknown, "net_profit": other})
+        assert "item_not_recorded:minority_adjustments" in reason(found, "ffo"), other
 
 
 def test_minorities_over_five_percent_need_their_part():
@@ -328,15 +372,34 @@ def test_minorities_over_five_percent_need_their_part():
     assert "ffo_minorities_in_parent" not in cell(recorded, "ffo")["notes"]
 
 
-def test_the_joint_ventures_are_asked_only_where_the_accounts_tag_associates():
-    lines = {"associates_investments": None}
-    found = of("merlin", lines=lines, without={("jv_adjustments", 2025)})
+NO_JV_RECORD = {("jv_adjustments", 2025)}
+
+
+@pytest.mark.parametrize("balance, share", [
+    (None, None), (CONFLICT, None), (500_000_000, None), (500_000_000, 0),
+    (0, 1), (0, -1), (0, CONFLICT), (CONFLICT, 0), (None, 0)])
+def test_the_joint_ventures_are_asked_unless_the_accounts_show_none(balance, share):
+    lines = {"associates_investments": {2025: balance}, "associates_share": {2025: share}}
+    found = of("merlin", lines=lines, without=NO_JV_RECORD,
+               add=[entry("jv_result_in_operating_result", 2025, effect="absent")])
+    assert "item_not_recorded:jv_adjustments" in reason(found, "ffo")
+    assert value(of("merlin", lines=lines), "ffo") == 297_893_000  # recorded, it is taken
+
+
+@pytest.mark.parametrize("share", [None, 0])
+def test_no_joint_ventures_where_their_balance_is_tagged_zero(share):
+    lines = {"associates_investments": {2025: 0}, "associates_share": {2025: share}}
+    found = of("merlin", lines=lines, without=NO_JV_RECORD)
     assert value(found, "ffo") == 310_040_000 and value(found, "jv_adjustments") == 0
     assert "ffo_no_associates" in cell(found, "jv_adjustments")["notes"]
     assert value(of("merlin", lines=lines), "ffo") == 297_893_000  # recorded, it is taken
-    share = {**lines, "associates_share": {2025: 1}}
-    assert "item_not_recorded:jv_adjustments" in reason(
-        of("merlin", lines=share, without={("jv_adjustments", 2025)}), "ffo")
+
+
+def test_the_associates_looked_at_are_those_of_the_year_of_the_column():
+    lines = {"associates_investments": {2024: 0, 2025: 500_000_000}}
+    found = of("merlin", lines=lines, without={("jv_adjustments", 2024), ("jv_adjustments", 2025)})
+    assert value(found, "jv_adjustments", 2024) == 0
+    assert "item_not_recorded:jv_adjustments" in reason(found, "jv_adjustments", 2025)
 
 
 def test_the_margin_is_asked_with_inventories_at_either_close():
@@ -350,11 +413,37 @@ def test_the_margin_is_asked_with_inventories_at_either_close():
     assert value(gone, "ffo", 2024) == 201_276_000
 
 
+NO_TRADING_RECORD = {("trading_sales", 2024), ("trading_cost", 2024)}
+
+
+@pytest.mark.parametrize("inventories", [
+    None,  # no line at all
+    {2023: None, 2024: 0},  # the close before is not tagged
+    {2023: CONFLICT, 2024: 0},
+    {2023: 0, 2024: CONFLICT},
+    {2023: 0, 2024: 1},
+    {2023: 0, 2024: -1}])
+def test_the_margin_is_asked_unless_the_closes_show_no_buildings(inventories):
+    found = of("colonial", lines={"inventories": inventories}, without=NO_TRADING_RECORD)
+    assert "item_not_recorded:trading_margin" in reason(found, "ffo", 2024)
+
+
+@pytest.mark.parametrize("inventories", [{2023: 0, 2024: 0}, {2023: 0, 2024: None}])
+def test_no_margin_is_asked_after_a_close_tagged_zero(inventories):
+    found = of("colonial", lines={"inventories": inventories}, without=NO_TRADING_RECORD)
+    assert value(found, "ffo", 2024) == 201_276_000
+    assert "ffo_no_trading" in cell(found, "trading_margin", 2024)["notes"]
+    # the note claims no more than what was seen: a zero of the close itself may not be there
+    assert explain("ffo_no_trading") == (
+        "existencias a cero al cierre del año anterior y ninguna distinta de cero etiquetada al cierre de "
+        "este: no se pide el margen de edificios vendidos")
+
+
 def test_the_margin_is_asked_when_no_earlier_year_is_stored():
-    found = of("merlin", lines={"inventories": None}, without={("trading_margin", 2024),
-                                                               ("trading_margin", 2025)})
+    found = of("merlin", lines={"inventories": {2024: 0, 2025: 0}},
+               without={("trading_margin", 2024), ("trading_margin", 2025)})
     assert "item_not_recorded:trading_margin" in reason(found, "ffo", 2024)  # the first stored year
-    assert value(found, "ffo", 2025) == 297_893_000  # no inventories in 2025 nor in 2024
+    assert value(found, "ffo", 2025) == 297_893_000
 
 
 @pytest.mark.parametrize("kind", [MIXED, MIXED_SWAPPED])
@@ -417,7 +506,10 @@ def years_grid(complete, stored=range(2018, 2026)):
     rows = ("fair_value_change", "disposal_and_bargain_gains", "impairments", "financial_value_change",
             "tax_on_adjustments", "hybrid_coupon", "trading_margin")
     held = [entry(m, y, 1, effect="raises") for y in complete for m in rows]
-    lines = {"net_profit_attrib": {y: 100_000 for y in stored}}
+    # no minorities and no joint ventures, as the balance shows them
+    lines = {line: {y: value for y in stored} for line, value in (
+        ("net_profit_attrib", 100_000), ("associates_investments", 0), ("total_equity", 1_000_000),
+        ("equity_attrib", 1_000_000))}
     g = Grid(facts_of(lines), kind=OWNER, printed=printed(*held))
     return ffo.block(g, list(stored), market())
 
