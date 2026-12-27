@@ -46,6 +46,7 @@ from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
+from valor.imagereturn import save_return
 from valor.imagetable import ImageError, page_pictures, scratch
 from valor.interrogation import (
     RecordError,
@@ -1200,6 +1201,14 @@ def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
             return
         _emit(scratch(Path(args.pdf), args.page, args.image, Path(args.out)))
     except (ImageError, TextError) as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_image_return(ctx: Context, args: argparse.Namespace) -> None:
+    """A blind reader's answer (stdin), saved as it came in its own folder."""
+    try:
+        _emit(save_return(Path(args.copy), sys.stdin.buffer.read(), args.model))
+    except ImageError as exc:
         raise CliError(exc.code, str(exc)) from exc
 
 
@@ -2709,6 +2718,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--image", type=int, help="the number of the picture on the page")
     s.add_argument("--out", help="a new or empty folder: it will hold table.png alone")
     s.set_defaults(func=cmd_image_table, on_files=True, no_config=True)
+    s = sub.add_parser("image-return", help="a blind reader saves its JSON object (stdin) in its folder")
+    s.add_argument("--copy", required=True, help="the folder the reader was given")
+    s.add_argument("--model", required=True, help="the model that read: sonnet or opus")
+    s.set_defaults(func=cmd_image_return, on_files=True, no_config=True)
     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")

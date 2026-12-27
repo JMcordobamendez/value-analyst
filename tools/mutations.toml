@@ -46827,3 +46827,91 @@ old = "if doc.needs_pass:"
 new = "if False:"
 tests = ["tests/test_image_table.py"]
 note = "a PDF that asks for a password ends in an internal error"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if len(cells) != len(columns):"
+new = "if False:"
+tests = ["tests/test_image_read.py"]
+note = "a return with a cell missing is taken"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if one != two or _doubted(a, row, column) or _doubted(b, row, column):"
+new = "if _doubted(a, row, column) or _doubted(b, row, column):"
+tests = ["tests/test_image_read.py"]
+note = "two readers who say other things agree"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if one != two or _doubted(a, row, column) or _doubted(b, row, column):"
+new = "if one != two:"
+tests = ["tests/test_image_read.py"]
+note = "two readers who both write ? agree"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "LAYOUT_BLANK.sub(\"\", said).casefold(), mark)"
+new = "said.replace(\" \", \"\").casefold(), mark)"
+tests = ["tests/test_image_read.py"]
+note = "«1 2» and «12» are one cell"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "LAYOUT_BLANK.sub(\"\", said).casefold(), mark)"
+new = "LAYOUT_BLANK.sub(\"\", said).casefold())"
+tests = ["tests/test_image_read.py"]
+note = "a note mark on one reading only goes unseen"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "or unicodedata.category(c)[0] == \"S\""
+new = "or False"
+tests = ["tests/test_image_read.py"]
+note = "«<1 year» and «>1 year» are one row"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "|(\\*{1,3}|[†‡]))$\")\n# in a cell"
+new = ")$\")\n# in a cell"
+tests = ["tests/test_image_read.py"]
+note = "an asterisk on a name is lost"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if len(found) > 1:"
+new = "if len(found) > 2:"
+tests = ["tests/test_image_read.py"]
+note = "one of two rows of the same name is taken"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "handle = path.open(\"x\", encoding=\"utf-8\", newline=\"\")"
+new = "handle = path.open(\"w\", encoding=\"utf-8\", newline=\"\")"
+tests = ["tests/test_image_return.py"]
+note = "a reader answers twice"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "if len(out) != len(pairs):"
+new = "if False:"
+tests = ["tests/test_image_return.py"]
+note = "the second of two answers for one key wins"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "if model not in MODELS:"
+new = "if False:"
+tests = ["tests/test_image_return.py"]
+note = "any model is a reader"

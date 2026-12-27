@@ -76,6 +76,11 @@ errors = ["usage", "image_not_found", "image_has_text", "image_size_out_of_range
           "image_folder_not_empty", "image_folder_unusable", "pdf_unreadable", "page_out_of_range"]
 modules = ["imagetable.py", "pdf/text.py"]
 
+[commands.image-return]
+reads = ["folder", "rows", "columns"]
+errors = ["usage", "image_return_not_a_folder", "image_already_returned", "image_reading_invalid"]
+modules = ["imagereturn.py"]
+
 [commands.group-part]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
