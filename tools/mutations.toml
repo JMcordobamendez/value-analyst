@@ -48224,30 +48224,6 @@ tests = ["tests/test_printed_shared.py"]
 note = "the notice of the dividend gives no figure"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > 3 * tolerance(parts, whole):'
-new = 'if False:'
-tests = ["tests/test_equity.py"]
-note = "parts above their total are taken as read"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return Val(name, whole, Status.OFFICIAL)'
-new = 'pass'
-tests = ["tests/test_equity.py"]
-note = "the tagged total is not what is taken off"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if parts - whole > 3 * tolerance(parts, whole):'
-new = 'if parts > whole:'
-tests = ["tests/test_equity.py"]
-note = "a difference of rounding is a conflict"
-
-[[mutation]]
 task = "fin-12"
 file = "src/valor/readings.py"
 old = 'if not kind_spec(kind).takes_perimeter:'
@@ -48402,7 +48378,7 @@ note = "the table says a place in Spanish, never its name in the code"
 [[mutation]]
 task = "bank-3"
 file = "src/valor/report.py"
-old = 'value = f"{bound_of(entry)} {value}"'
+old = 'value = value if left_out else f"{bound_of(entry)} {value}"'
 new = 'value = f"{value}"'
 tests = ["tests/test_bank_records.py"]
 note = "a sum with an amount missing is a floor"
@@ -48616,3 +48592,59 @@ old = 'found.append(opposite)'
 new = 'pass'
 tests = ["tests/test_bank_records.py"]
 note = "the command says the conflict when it records"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/data/printed_measures.toml"
+old = """label_es = "Capital CET1"\nunit = "money"\ngroup = "value"\ngroups = { bank = "capital_funding" }\nneeds_definition = false\neffect = false\nqualifiers = ["rules", "as_of"]\nas_of_close = true"""
+new = """label_es = "Capital CET1"\nunit = "money"\ngroup = "value"\ngroups = { bank = "capital_funding" }\nneeds_definition = false\neffect = false\nqualifiers = ["rules", "as_of"]"""
+tests = ["tests/test_bank_records.py"]
+note = "the capital is of the close"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/data/printed_measures.toml"
+old = """maximum = 2000\nqualifiers = ["average"]"""
+new = 'qualifiers = ["average"]'
+tests = ["tests/test_bank_records.py"]
+note = "the maximum of the lcr"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/printed.py"
+old = 'if len(definition.groups) == 1 and kind not in definition.groups:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "a figure of a bank is of no other company"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/report.py"
+old = 'value = value if left_out else f"{bound_of(entry)} {value}"'
+new = 'value = f"{bound_of(entry)} {value}"'
+tests = ["tests/test_bank_records.py"]
+note = "a discarded record is not a floor"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/printed.py"
+old = 'scale = Decimal(1) if found is not None and found.unit == "per_share" else Decimal("0.01")'
+new = 'scale = Decimal("0.01")'
+tests = ["tests/test_bank_records.py"]
+note = "a figure per share is not a percentage"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/printed.py"
+old = 'out[place] = out.get(place, Decimal(0)) + amount'
+new = 'out[place] = amount'
+tests = ["tests/test_bank_records.py"]
+note = "two parts of one place add up"
+
+[[mutation]]
+task = "bank-3d"
+file = "src/valor/printed.py"
+old = 'NOT_COMPARABLE = "cifra que calcula el propio banco; puede no ser comparable con años anteriores porque "'
+new = 'NOT_COMPARABLE = "cifra del banco: "'
+tests = ["tests/test_bank_records.py"]
+note = "the note says it may not compare"

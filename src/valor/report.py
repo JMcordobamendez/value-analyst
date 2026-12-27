@@ -641,7 +641,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     typed = typed or NO_VALUE
     if blank:  # something is not in the sum: the value is a floor
         typed += f"; {BLANK_PLACE}: {', '.join(dict.fromkeys(blank))}"
-        value = f"{bound_of(entry)} {value}"
+        value = value if left_out else f"{bound_of(entry)} {value}"
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE

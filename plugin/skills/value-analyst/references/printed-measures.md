@@ -218,12 +218,12 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 
 ## A bank's figures
 
-Every one of them takes `--perimeter group`:
+Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
   when the tag is missing or wrong), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
-- Credit: `bad_loans`, `bad_loan_base` and `bad_loan_ratio` (each with `--base`), `credit_provisions`, `coverage_printed`,
-  `refinanced_loans`, `foreclosed_net`.
+- Credit: `bad_loans`, `bad_loan_base`, `bad_loan_ratio`, `credit_provisions` and `coverage_printed` (each of those five with
+  `--base`), `refinanced_loans`, `foreclosed_net`.
 - Capital and funding: `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed` (each with `--rules` and `--as-of`),
   `cet1_requirement`, `lcr` (`--average`), `nsfr` (`--as-of`), `insured_deposits`, `bonds_book`, `bonds_fair_value`,
   `bond_hedges`.

@@ -4,14 +4,14 @@ they are printed with, a place with no amount of its own is named, and the table
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import MISSING, fields, replace
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from pdf_support import Page, make_pdf
 
-from valor import banktags, printed, report
+from valor import banktags, cli, kinds, printed, report
 from valor.calc import Grid
 from valor.metrics import blocks, equity, real_estate
 from valor.model import Fact, Source, Status
@@ -344,18 +344,21 @@ def test_ifrs18_moves_the_lines_of_the_efficiency_and_not_of_rote():
 # ---- the command ---------------------------------------------------------------------------------
 
 
-def test_the_command_takes_unquantified_and_keeps_it(tmp_path, capsys):
+def test_the_command_takes_unquantified_and_keeps_it(tmp_path, capsys, monkeypatch):
     from esef_support import LEI as COMPANY
+    from test_bank_gate import DEPOSITS
     from test_kind_cli import run as kind_run
     from test_realestate import property_company
 
-    property_company(tmp_path)
-    assert kind_run(capsys, tmp_path, "fetch", COMPANY)[0] == 0
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    monkeypatch.setattr(cli, "KIND_CHECKS", {})
+    property_company(tmp_path, owned=5, inventories=0, extra=[DEPOSITS])
+    assert kind_run(capsys, tmp_path, "fetch", COMPANY, "--kind", "bank", "--kind-reason", "p. 1")[0] == 0
     pdf = make_pdf(tmp_path / "annual.pdf", PAGES)
     command = ["printed-measure", COMPANY, "--measure", "regulatory_charges", "--fiscal-year", "2025",
                "--pdf", str(pdf), "--part", "4335@1:thousands/in_income", "--unquantified", "unknown@1",
                "--quote", FUND, "--quote", NAMED, "--definition", COUNTED, "--definition-page", "1",
-               "--reason", "printed in the note"]
+               "--reason", "printed in the note", "--perimeter", "group"]
     code, out = kind_run(capsys, tmp_path, *command)
     assert code == 0, out
     assert out["printed"][-1]["place"] == "unknown" and out["printed"][-1]["figure"] is None
@@ -473,3 +476,118 @@ def test_the_conflict_is_a_gap_in_the_table_and_in_the_reference():
 
 def test_the_tags_of_a_bank_reach_the_grid_of_a_run():
     assert equity.grid_raw({"bank": {"2025": {"GrossProfit": "1"}}}) == {"2025": {"GrossProfit": "1"}}
+
+
+# ---- the catalogue of a bank, figure by figure -------------------------------------------------------
+
+def of_bank(group, block="check_result", unit="money", insurer=None, **attributes):
+    groups = {"bank": block, **({"insurer": insurer} if insurer else {})}
+    return {"unit": unit, "group": group, "groups": groups, "needs_definition": False, "effect": False,
+            **attributes}
+
+
+CAPITAL_AS_OF = {"qualifiers": ("rules", "as_of"), "as_of_close": True}
+EXPECTED = {
+    "hybrid_coupon": of_bank("result", insurer="capital", effect=True, absent=True),
+    "insurance_liabilities": of_bank("value", insurer="underwriting", absent=True),
+    "hybrid_capital": of_bank("value", insurer="capital", absent=True),
+    "shares_outstanding": of_bank("value", insurer="capital", unit="shares", places=("treasury",)),
+    "dividends_paid": of_bank("result", insurer="capital", zero=True),
+    "share_repurchases": of_bank("result", insurer="capital", absent=True),
+    "customer_loans": of_bank("value"),
+    "net_interest_income": of_bank("result"),
+    "gross_income": of_bank("result"),
+    "loan_impairment": of_bank("result", negative=True, charge=True),
+    "operating_costs": of_bank("result", needs_definition=True),
+    "regulatory_charges": of_bank("result", needs_definition=True, place_required=True, absent=True,
+                                  magnitudes=True, unquantified=True, places=PLACES),
+    "rote_printed": of_bank("result", unit="fraction", needs_definition=True, negative=True),
+    "efficiency_printed": of_bank("result", unit="fraction", needs_definition=True, maximum=1000),
+    "bad_loans": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "bad_loan_base": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "bad_loan_ratio": of_bank("value", "credit", "fraction", needs_definition=True, qualifiers=("base",)),
+    "credit_provisions": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "coverage_printed": of_bank("value", "credit", "fraction", needs_definition=True, maximum=2000,
+                                qualifiers=("base",)),
+    "refinanced_loans": of_bank("value", "credit", absent=True),
+    "foreclosed_net": of_bank("value", "credit", absent=True),
+    "cet1_capital": of_bank("value", "capital_funding", **CAPITAL_AS_OF),
+    "risk_weighted_assets": of_bank("value", "capital_funding", **CAPITAL_AS_OF),
+    "cet1_ratio_printed": of_bank("value", "capital_funding", "fraction", **CAPITAL_AS_OF),
+    "cet1_requirement": of_bank("value", "capital_funding", "fraction"),
+    "lcr": of_bank("value", "capital_funding", "fraction", maximum=2000, qualifiers=("average",)),
+    "nsfr": of_bank("value", "capital_funding", "fraction", maximum=1000, qualifiers=("as_of",),
+                    as_of_close=True),
+    "insured_deposits": of_bank("value", "capital_funding", needs_definition=True),
+    "bonds_book": of_bank("value", "capital_funding"),
+    "bonds_fair_value": of_bank("value", "capital_funding"),
+    "bond_hedges": of_bank("value", "capital_funding", negative=True, signed_parts=True, absent=True),
+}
+TEXTS = ("id", "label_es", "read_by", "scope", "place_labels")
+
+
+def stated(measure):
+    """The attributes of a measure that are not the default of the class."""
+    out = {}
+    for f in fields(measure):
+        default = f.default_factory() if f.default_factory is not MISSING else f.default
+        if f.name not in TEXTS and getattr(measure, f.name) != default:
+            out[f.name] = getattr(measure, f.name)
+    return out
+
+
+def test_the_whole_catalogue_of_a_bank():
+    assert {m.id: stated(m) for m in printed.catalogue().values() if "bank" in m.groups} == EXPECTED
+
+
+# ---- what only a bank has --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["general", "property_owner", "insurer"])
+def test_a_figure_of_a_bank_is_of_no_other_company(store, tmp_path, kind):
+    said = refused(store, tmp_path, code="printed_measure_of_another_kind", measure="gross_income", kind=kind,
+                   parts=[], value="95001", scale="thousands", page=1, definition=None, definition_page=None,
+                   quotes=[LEVY], qualifiers={"perimeter": "group"} if kind == "insurer" else {})
+    assert "gross_income is a figure of a bank" in said
+    assert kinds.SPECS[kind].id.replace("_", " ") in said
+
+
+# ---- a record that is not used says nothing of a floor, and a figure per share rounds as typed --------
+
+
+def test_a_discarded_floor_is_not_at_least(store, tmp_path):
+    held = add(store, tmp_path, unquantified=["unknown@1"]).as_entry()
+    cell = {"entry": held, "value": None, "mark": "[n.d.]", "checks": [],
+            "reason": "record_without_qualifier:perimeter"}
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR",
+                "recorded": {"regulatory_charges": {"2025": cell}}, "latest_balance": {"fiscal_year": 2025},
+                "fiscal_years": [2025]}
+    said = "\n".join(report.printed_tables(analysis).values())
+    assert "no se usa" in said and "al menos" not in said
+
+
+@pytest.mark.parametrize(("measure", "figure", "half", "amount"), [
+    ("nav_per_share", "12.50", "0.005", "12.50"), ("lcr", "181.2", "0.0005", "1.812")])
+def test_half_a_unit_of_what_is_printed(measure, figure, half, amount):
+    entry = {"measure": measure, "effect": None,
+             "printed": [{"figure": figure, "page": 1, "scale": None}]}
+    assert printed.half_unit(entry) == Decimal(half)
+    assert printed.place_amounts(entry) == {None: Decimal(amount)}
+
+
+def test_half_a_unit_of_a_sum_and_two_parts_of_one_place():
+    parts = [{"figure": "4.3", "page": 1, "scale": "millions", "place": "in_income"},
+             {"figure": "1,200", "page": 1, "scale": "thousands", "place": "in_income"},
+             {"figure": "300", "page": 1, "scale": "thousands", "place": "in_income", "subtracted": True},
+             {"figure": "95", "page": 1, "scale": "millions", "place": "in_costs"},
+             {"figure": None, "page": 1, "scale": None, "place": "unknown"}]
+    entry = {"measure": "regulatory_charges", "effect": None, "printed": parts}
+    assert printed.place_amounts(entry) == {"in_income": Decimal(5_200_000),
+                                            "in_costs": Decimal(95_000_000)}
+    assert printed.half_unit(entry) == Decimal(50_000 + 500 + 500 + 500_000)
+
+
+def test_the_note_of_a_ratio_of_the_bank_says_why_it_may_not_compare():
+    for said in (printed.INSURER_INSIDE, printed.INSURER_UNKNOWN, printed.IFRS18_SAID):
+        assert said.startswith("cifra que calcula el propio banco; puede no ser comparable con años "
+                               "anteriores porque ")

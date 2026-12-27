@@ -172,7 +172,12 @@ def _is_date(text: str) -> bool:
 
 
 def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
-    """The qualifiers of a record, checked, in the order of the catalogue."""
+    """The qualifiers of a record, checked, in the order of the catalogue. A figure that only a bank has is
+    refused first in a company of another kind."""
+    if len(definition.groups) == 1 and kind not in definition.groups:  # only one kind has this figure
+        raise PrintedMeasureError("printed_measure_of_another_kind",
+                                  f"{definition.id} is a figure of a {next(iter(definition.groups))}: this "
+                                  f"company is recorded as {kind.replace('_', ' ')}")
     needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}
     if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
         raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
@@ -300,7 +305,11 @@ def _figure_amounts(entry: Mapping[str, Any]) -> list[tuple[str | None, Decimal,
         if part.get("figure") is None:
             continue
         typed = Decimal(part["figure"].replace(",", ""))
-        scale = SCALES[part["scale"]] if part.get("scale") else Decimal("0.01")  # no scale: a percentage
+        if part.get("scale"):
+            scale = SCALES[part["scale"]]
+        else:  # typed as printed: a percentage, or a figure per share
+            found = catalogue().get(entry.get("measure", ""))
+            scale = Decimal(1) if found is not None and found.unit == "per_share" else Decimal("0.01")
         half = Decimal(5).scaleb(typed.as_tuple().exponent - 1)
         amount = -typed * scale if part.get("subtracted") else typed * scale
         out.append((part.get("place"), amount, half * scale))
@@ -364,16 +373,14 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
     return found
 
 
-IFRS17_SAID = ("puede cruzar el cambio a la norma de contratos de seguro (NIIF 17, que rige desde 2022 y "
-               "aparece por primera vez en las cuentas de 2023)")
-INSURER_INSIDE = ("cifra calculada por el propio banco, que " + IFRS17_SAID + ": el banco tiene una "
-                  "aseguradora dentro, así que puede no ser comparable con la de años anteriores")
-INSURER_UNKNOWN = ("cifra calculada por el propio banco, que " + IFRS17_SAID + ": no se sabe si el banco "
-                   "tiene una aseguradora dentro; si la tiene, puede no ser comparable con la de años "
-                   "anteriores")
-IFRS18_SAID = ("cifra calculada por el propio banco, que puede cruzar el cambio a la norma de presentación "
-               "de las cuentas (NIIF 18, desde 2026): cambia las líneas con las que se calcula, así que "
-               "puede no ser comparable con la de años anteriores")
+NOT_COMPARABLE = "cifra que calcula el propio banco; puede no ser comparable con años anteriores porque "
+IFRS17_SAID = ("la norma de contratos de seguro cambió entre medias (NIIF 17, que rige desde 2022 y aparece "
+               "por primera vez en las cuentas de 2023)")
+INSURER_INSIDE = NOT_COMPARABLE + IFRS17_SAID + " y el banco tiene una aseguradora dentro"
+INSURER_UNKNOWN = (NOT_COMPARABLE + IFRS17_SAID + ": no se sabe si el banco tiene una aseguradora dentro, y "
+                   "solo en ese caso le afecta")
+IFRS18_SAID = (NOT_COMPARABLE + "la norma de presentación de las cuentas (NIIF 18, desde 2026) cambia las "
+               "líneas con las que se calcula")
 
 
 def _insurer_inside(recorded: Mapping[str, Any], years: Collection[int]) -> bool | None:
