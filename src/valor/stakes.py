@@ -58,6 +58,11 @@ def financial_line(signs: Mapping[str, str]) -> Decimal | None:
     return at_fair_value if held else None
 
 
+# Goodwill and the other intangibles together, as some banks and insurers tag them: what a tangible equity
+# takes off (``metrics/equity.py``). A sign of the balance sheet, not a line of the chart.
+INTANGIBLES_TOTAL = "ifrs-full:IntangibleAssetsAndGoodwill"
+
+
 def financial_ceiling(signs: Mapping[str, str]) -> Decimal | None:
     """The most the tagged financial assets leave room for; ``None`` when no tag says. A part is refused
     only when it surely does not fit, so unlike ``financial_line`` it is generous: the larger of the two
@@ -105,16 +110,18 @@ def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:
     return {"fiscal_year": latest, "stakes": str(held.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))}
 
 
-def balance_signs(facts: Iterable[RawFact], currency: str,
-                  closes: Collection[date]) -> dict[str, dict[str, str]]:
-    """Fiscal year -> {concept: value} of ``BALANCE_SIGNS`` at ``closes``, the closing days of the reports
-    read, zeros left out; the latest close of the year wins, and at the same date the newest report."""
+def balance_signs(facts: Iterable[RawFact], currency: str, closes: Collection[date],
+                  concepts: Collection[str] = BALANCE_SIGNS, *, zeros: bool = False
+                  ) -> dict[str, dict[str, str]]:
+    """Fiscal year -> {concept: value} of ``concepts`` at ``closes``, the closing days of the reports read,
+    zeros left out unless asked for; the latest close of the year wins, and at the same date the newest
+    report."""
     figures: dict[tuple[str, str], Decimal] = {}
     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
-        if f.concept in BALANCE_SIGNS and f.unit == currency and f.start is None and f.end in closes:
+        if f.concept in concepts and f.unit == currency and f.start is None and f.end in closes:
             figures[str(fiscal_year_label(f.end)), f.concept] = f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):
-        if value != 0:
+        if value != 0 or zeros:
             out.setdefault(year, {})[concept] = str(value)
     return out
