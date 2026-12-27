@@ -47590,3 +47590,26 @@ old = '''raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")'''
 new = 'pass'
 tests = ["tests/test_breaks.py"]
 note = "a mistyped line reads as no cut"
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'return group if group in own else own[-1]'
+new = 'return definition.group'
+tests = ["tests/test_printed_shared.py"]
+note = "a bank is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:'
+new = 'if False:'
+tests = ["tests/test_printed_shared.py"]
+note = "dividends that differ from the tag are not said"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = '"group": group_of(definition, kind), "label_es"'
+new = '"group": definition.group, "label_es"'
+tests = ["tests/test_printed_shared.py"]
+note = "the run files a record under the group of a general company"

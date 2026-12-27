@@ -465,6 +465,9 @@ FAMILIES: tuple[Family, ...] = (
           shown=False),
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
+    _note("dividends_paid_differ_from_tag",
+          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
+          "la parte de los minoritarios"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
