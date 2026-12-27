@@ -19,7 +19,14 @@ from typing import Any
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
 from valor.chart import Chart, Mapping
-from valor.debtsigns import CARRIED_KEY, DETAIL_KEY, NOTE_KEY, OTHER_DEBT_NOTE, TOTALS_KEY
+from valor.debtsigns import (
+    CARRIED_KEY,
+    DETAIL_KEY,
+    LEASE_LINES,
+    NOTE_KEY,
+    OTHER_DEBT_NOTE,
+    TOTALS_KEY,
+)
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
@@ -52,6 +59,7 @@ INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
 DEBT_UNTAGGED = "debt_untagged_in_interim"
+LEASES_UNTAGGED = "lease_untagged_in_interim"
 MIXED_SOURCES = "ltm:mixed_sources"  # a last-twelve-months figure whose pieces come from two sources
 
 
@@ -353,6 +361,28 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
                            if r.identity != NEVER_CHECKED]
 
 
+def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart) -> list[Fact]:
+    """``rows`` of an interim balance sheet, with a lease gap on them while they tag no lease line: a silent
+    interim must not read as no leases. The gap is the one of the last fiscal year or, where that year gave
+    leases above zero and the interim has no sign of its own, that the interim does not tag them."""
+    present = {f.line_item: f for f in rows}
+    if any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):
+        return rows
+    annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
+    if gap := blocks.unread_leases(annual, SYNTHETIC_YEAR):
+        why = gap.reason
+    elif ((blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0
+          and blocks.unread_leases(Grid(_rekeyed(rows), chart=chart), SYNTHETIC_YEAR) is None):
+        why = f"missing_input:lease_noncurrent@{SYNTHETIC_YEAR}({LEASES_UNTAGGED})"
+    else:
+        return rows
+    row = present.get("lease_noncurrent") or Fact(
+        rows[0].company_id, "lease_noncurrent", rows[0].fiscal_year, rows[0].period_end, Source.SEC_XBRL,
+        Status.MISSING, reason=NOT_TAGGED)
+    carried = replace(row, detail={**(row.detail or {}), blocks.LEASE_CARRIED_KEY: why})
+    return [*(f for f in rows if f.line_item != "lease_noncurrent"), carried]
+
+
 def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
              last_year: dict[str, Fact], kind: Kind | None = None) -> Grid | None:
     """The interim balance sheet as a grid of its own. Two things a balance sheet cannot say are
@@ -396,7 +426,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         rest = [f for f in [*at, *extra] if f is not lt_now]
         alone = Grid(_rekeyed([*rest, row]), chart=chart)
         own = blocks.unread_debt(alone, SYNTHETIC_YEAR) if silent else None
-        verdict = blocks.unread_debt(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+        annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
+        verdict = (blocks.unread_debt(annual, SYNTHETIC_YEAR)
+                   or blocks.unread_short_debt(annual, SYNTHETIC_YEAR))
         why = None
         detail = lt_last.detail or {}
         if own is None and detail.get("removed"):  # the line has no mapping left: mute is a gap, never 0
@@ -410,8 +442,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         if why:
             at, extra = rest, []
             extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
+    rows = _carry_lease_gap([*at, *extra], last_year, chart)
     # no records: the total recorded from the page is of the annual close (spec of real estate, C6)
-    return Grid(_rekeyed([*at, *extra]), chart=chart, kind=kind)
+    return Grid(_rekeyed(rows), chart=chart, kind=kind)
 
 
 def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:

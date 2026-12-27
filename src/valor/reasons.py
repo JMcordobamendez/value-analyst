@@ -82,6 +82,10 @@ DEBT_GAPS = (
      "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
      "concepto del informe la recoge, no se puede corregir"),
     ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
+    ("debt_borrowings_unread:",
+     "el informe da préstamos u otras deudas en partidas que el motor no lee, así que la deuda no se toma "
+     "como cero ni se da a medias; se arregla anotando a mano la deuda total que imprime el informe anual, "
+     "con su página"),
     ("override_total_below_current_debt",
      "la partida clasificada a mano como deuda total es menor que la deuda a corto plazo: no vale como "
      "total"),
@@ -121,6 +125,13 @@ FAMILIES: tuple[Family, ...] = (
          "no se supone cero. Si lo etiqueta con un concepto propio, se puede clasificar a mano como "
          "partida de las cuentas; si no lo etiqueta de ninguna forma, el hueco se queda"),
     *(_gap(why, text, text) for why, text in DEBT_GAPS),
+    _gap("lease_liabilities_not_tagged",
+         "las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
+         "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"),
+    _gap("lease_total_not_split",
+         "las cuentas etiquetan solo el total de lo que se debe por arrendamientos, sin separar la parte a "
+         "corto plazo, y el motor no lo lee como total: se arregla clasificando a mano ese total como deuda "
+         "por arrendamientos a largo plazo"),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
@@ -189,6 +200,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("interim_does_not_follow_the_last_annual", "el informe intermedio no sigue al último informe anual"),
     _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
     _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
+    _gap("lease_untagged_in_interim", "el informe intermedio no etiqueta los pasivos por arrendamiento"),
     # ---- no figure: the market
     _gap("per_share_refused:share_count_check:jump",
          "por acción, rechazada: el recuento de acciones no casa con el informe"),

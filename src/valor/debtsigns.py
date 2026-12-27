@@ -5,7 +5,12 @@ untagged ``lt_debt`` is otherwise taken as zero, so the debt came out as zero or
 the raw facts are searched for the concepts of ``data/debt_signs.toml`` and what is found goes into
 ``detail.debt_signs`` of the missing ``lt_debt`` figure: ``metrics.blocks.unread_debt`` turns it into a gap
 that names them. A tagged ``lt_debt`` can hold a part of the debt only: the totals the filing also tags go
-into its ``detail.debt_totals``, and a total above what is read is a gap too. No figure is built from them.
+into its ``detail.debt_totals``, and a total above what is read is a gap too. So are the short-term borrowings
+no line reads and that do not fit in the short-term debt read, which a tagged ``lt_debt`` does not hold: they
+go into its ``detail.debt_current_signs``. No figure is built from them.
+
+Where neither lease line is tagged, the total of the lease liabilities and the property that includes the
+right-of-use assets go into ``detail.lease_signs`` of ``lease_noncurrent`` (``metrics.blocks.unread_leases``).
 
 An override that puts one of those totals on ``lt_debt`` does change a figure: the total holds the current
 portion, which ``st_debt`` already reads, so it is taken off (none tagged: nothing to take off; a total below
@@ -22,6 +27,7 @@ from datetime import date
 from decimal import Decimal
 from functools import cache
 from importlib import resources
+from typing import Any
 
 from valor.model import NOT_TAGGED, Fact, Flag, Status
 from valor.overrides import Override
@@ -33,6 +39,10 @@ TOTAL, DISCOUNT = "total", "discount"
 DETAIL_KEY = "debt_signs"
 TOTALS_KEY = "debt_totals"
 DISCOUNTS_KEY = "debt_discounts"
+SHORT_KEY = "debt_current_signs"
+LEASE_KEY = "lease_signs"
+LEASE_TOTAL = "lease_total"
+LEASE_LINES = ("lease_current", "lease_noncurrent")
 NOTE_KEY = "debt_note"
 # An interim balance sheet that cannot judge its debt inherits the reason of the last annual one (latest.py).
 CARRIED_KEY = "debt_gap_carried"
@@ -56,17 +66,60 @@ _NOTES = "ifrs-full:NotesAndDebenturesIssued"  # netted as a total, but it holds
 _READ_INTEREST = ("lease_interest",)
 
 
+def _data() -> dict[str, Any]:
+    return tomllib.loads(resources.files("valor.data").joinpath("debt_signs.toml").read_text("utf-8"))
+
+
 def _listed() -> list[tuple[str, str]]:
-    data = tomllib.loads(resources.files("valor.data").joinpath("debt_signs.toml").read_text("utf-8"))
-    return [(f"{taxonomy}:{name}", kind) for taxonomy, kinds in data.items()
-            for kind, names in kinds.items() for name in names]
+    return [(f"{taxonomy}:{name}", kind) for taxonomy, kinds in _data().items()
+            if taxonomy != "one_borrowing" for kind, names in kinds.items() for name in names]
 
 
 @cache
 def load_signs() -> dict[str, str]:
     """concept (qualified) -> ``balance``, ``principal``, ``interest`` or ``interest_paid``."""
     return {concept: kind for concept, kind in _listed()
-            if kind != "totals" and not kind.startswith(("netted_", "discounts_"))}
+            if kind not in ("totals", "current", "split")
+            and not kind.startswith(("netted_", "discounts_", "lease_"))}
+
+
+@cache
+def load_current() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind == "current")
+
+
+@cache
+def load_split() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind == "split")
+
+
+@cache
+def load_lease_signs() -> dict[str, str]:
+    """concept -> ``lease_total`` or ``lease_asset``."""
+    return {concept: kind for concept, kind in _listed() if kind.startswith("lease_")}
+
+
+@cache
+def load_one_borrowing() -> frozenset[frozenset[str]]:
+    """The pairs of concepts that can be one borrowing tagged twice."""
+    return frozenset(frozenset({f"ifrs-full:{a}", f"ifrs-full:{b}"})
+                     for entry in _data()["one_borrowing"] for a in entry["either"] for b in entry["or"])
+
+
+def current_fit(signs: Iterable[dict[str, str]], read: Decimal) -> bool:
+    """Do the short-term ``signs`` fit in the short-term debt ``read``, which may then be their total? Two
+    signs of one amount whose concepts can name the same borrowing (``one_borrowing``) count once."""
+    total, single = Decimal(0), []  # single: the counted signs that have no twin yet
+    for sign in sorted(signs, key=lambda s: s["concept"]):
+        value = Decimal(sign["value"])
+        twin = next((s for s in single if s[1] == value
+                     and frozenset({s[0], sign["concept"]}) in load_one_borrowing()), None)
+        if twin is None:
+            total += value
+            single.append((sign["concept"], value))
+        else:
+            single.remove(twin)
+    return total <= read * (1 + TOTAL_TOLERANCE)
 
 
 @cache
@@ -153,6 +206,22 @@ def _other_debt(found: list[dict[str, str]], part: Decimal) -> list[dict[str, st
     return [s for s in balance if shows(s)]
 
 
+def _short_unread(found: list[dict[str, str]], totals: list[dict[str, str]], long_: Decimal,
+                  short: Fact | None) -> list[dict[str, str]]:
+    """The short-term borrowings no line reads that leave a read long-term debt, ``long_``, short of the debt:
+    those that do not fit in the short-term debt read (it may be their total), unless a tagged total of all
+    the borrowings is reached by the debt read.
+    Nothing is said while the short-term debt is a gap for a reason of its own."""
+    if short is not None and short.value is None and short.reason != NOT_TAGGED:
+        return []
+    signs = [s for s in found if s["concept"] in load_current()]
+    read = Decimal(0) if short is None or short.value is None else short.value
+    fit = current_fit(signs, read)
+    reached = any(load_netted().get(t["concept"]) == "netted_whole"
+                  and Decimal(t["value"]) <= (long_ + read) * (1 + TOTAL_TOLERANCE) for t in totals)
+    return [] if fit or reached else signs
+
+
 def _net_total(fact: Fact, lines: dict[str, Fact]) -> Fact:
     """An overridden ``lt_debt`` that is a total, less the current debt it holds: all of ``st_debt``
     (``netted_whole``), or the current maturities only (``netted_current``), since the short-term borrowings
@@ -184,6 +253,16 @@ def _with(fact: Fact, key: str, found: list[dict[str, str]]) -> Fact:
     return replace(fact, detail={**fact.detail, key: found})
 
 
+def _lease_signs_at(raw: list[RawFact], end: date, lines: dict[str, Fact], **where) -> list[dict[str, str]]:
+    """The lease signs of one balance sheet date; none where a lease line says something."""
+    if any(line in lines and lines[line].reason != NOT_TAGGED for line in LEASE_LINES):
+        return []
+    known = load_lease_signs()
+    newest = _newest_at(raw, known, end, **where)
+    return [{"concept": c, "value": str(f.value), "kind": known[c]}
+            for c, f in sorted(newest.items()) if f.start is None and f.value != 0]
+
+
 def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
                     overrides: Iterable[Override] = (), *, interim: bool = False) -> list[Fact]:
     """``facts`` with the signs on each untagged ``lt_debt`` and the totals on each tagged one, an overridden
@@ -201,6 +280,7 @@ def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
     totals: dict[str, list[dict[str, str]]] = {}
     discounts: dict[str, list[dict[str, str]]] = {}
     where = dict(interim=interim, currency=currency, overrides=overrides)
+    lease: dict[str, list[dict[str, str]]] = {}
     for end, rows in at.items():
         read = {kind: {f.value for f in rows if f.line_item in lines and f.value is not None}
                 for kind, lines in ((BALANCE, _READ_DEBT), (INTEREST, _READ_INTEREST))}
@@ -208,6 +288,7 @@ def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
         day = date.fromisoformat(end)
         totals[end] = _instants_at(raw, load_totals(), TOTAL, day, **where)
         discounts[end] = _instants_at(raw, load_discounts(), DISCOUNT, day, **where)
+        lease[end] = _lease_signs_at(raw, day, lines[end], **where)
     out = []
     for f in facts:
         overridden = f.value is not None and "override_id" in f.detail and (
@@ -223,12 +304,23 @@ def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
                 f = _with(f, DISCOUNTS_KEY, discounts[f.period_end])
         elif f.line_item == "lt_debt" and f.reason == NOT_TAGGED and found.get(f.period_end):
             f = _with(f, DETAIL_KEY, found[f.period_end])
+        # An override of a total holds its current portion: the short-term parts of it are not apart.
+        netted = "override_id" in f.detail and not overridden
+        if f.line_item == "lt_debt" and f.value is not None and not netted:
+            st_debt = lines[f.period_end].get("st_debt")
+            if short := _short_unread(found.get(f.period_end, []), totals.get(f.period_end, []), f.value,
+                                      st_debt):
+                f = _with(f, SHORT_KEY, short)
+        if f.line_item == "lease_noncurrent" and lease.get(f.period_end):
+            f = _with(f, LEASE_KEY, lease[f.period_end])
         out.append(f)
     if interim:
         for end, rows in at.items():
             balance = [f for f in rows if f.period_start is None]
-            if found[end] and balance and not any(f.line_item == "lt_debt" for f in balance):
-                row = balance[0]
-                out.append(Fact(row.company_id, "lt_debt", row.fiscal_year, end, row.source, Status.MISSING,
-                                reason=NOT_TAGGED, flags=row.flags, detail={DETAIL_KEY: found[end]}))
+            for line, key, signs in (("lt_debt", DETAIL_KEY, found[end]),
+                                     ("lease_noncurrent", LEASE_KEY, lease[end])):
+                if signs and balance and not any(f.line_item == line for f in balance):
+                    row = balance[0]
+                    out.append(Fact(row.company_id, line, row.fiscal_year, end, row.source, Status.MISSING,
+                                    reason=NOT_TAGGED, flags=row.flags, detail={key: signs}))
     return out
