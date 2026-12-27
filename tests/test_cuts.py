@@ -506,8 +506,8 @@ def test_two_recorded_figures_are_cut_by_their_documents(documents, cut):
 
 def test_a_line_with_no_figure_is_missing_and_not_a_change_of_standard():
     g = grid()
-    assert g.crossed(2022, 2023, ["ebit"]) is None
-    assert "standard" not in mean(g, "ebit", 2023).reason
+    assert g.crossed(2021, 2022, ["ebit"]) is None
+    assert "standard" not in mean(g, "ebit", 2022).reason
     assert g.crossed(2021, 2022, ["tbv_per_share"]) is not None  # the name of a metric goes by the years
 
 
