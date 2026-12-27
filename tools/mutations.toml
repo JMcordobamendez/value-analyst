@@ -48258,8 +48258,8 @@ note = "with no reinsurance the three definitions are one (B)"
 [[mutation]]
 task = "ins-7"
 file = "src/valor/metrics/insurer.py"
-old = "proven = len(names) == 1 or (len(reproduce) <= 1 and ("
-new = "proven = len(names) == 1 or (len(reproduce) <= 9 and ("
+old = "else \"combined_several\" if len(reproduce) > 1"
+new = "else \"combined_several\" if len(reproduce) > 9"
 tests = ["tests/test_insurer_equity.py"]
 note = "two formulas that fit prove nothing (B)"
 
@@ -48682,7 +48682,7 @@ note = "with no person it is refused as before"
 [[mutation]]
 task = "ins-rr-3"
 file = "src/valor/esef/pipeline.py"
-old = "general and shown not in kinds.NOT_READY"
+old = "general and kinds.is_open(shown)"
 new = "general"
 tests = ["tests/test_insurer_fetch.py"]
 note = "a kind that is not open is not offered"
@@ -48726,3 +48726,123 @@ old = "and filed.none_in_ifrs17([chosen[end].report for end in window])):"
 new = "and False):"
 tests = ["tests/test_insurer_fetch.py"]
 note = "only IFRS 4 is an error of its own"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "reason = (\"combined_untried\" if untried else"
+new = "reason = (\"combined_untried\" if False else"
+tests = ["tests/test_insurer_equity.py"]
+note = "a definition not tried proves nothing"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "else \"combined_none\" if not reproduce"
+new = "else \"combined_none\" if False"
+tests = ["tests/test_insurer_equity.py"]
+note = "no definition that fits proves nothing"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "else None if based else \"combined_denominator_unknown\")"
+new = "else None)"
+tests = ["tests/test_insurer_equity.py"]
+note = "an unknown denominator proves nothing"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "off, scr_off = _half_amount(own), _half_amount(required)"
+new = "off, scr_off = Decimal(0), Decimal(0)"
+tests = ["tests/test_insurer_equity.py"]
+note = "the two amounts of solvency are rounded too"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "        return missing(name, TAG_CONFLICT, Status.CONFLICT)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
+new = "        return missing(name, NOT_TAGGED)\n    return Val(name, Decimal(found[concept]), Status.OFFICIAL)"
+tests = ["tests/test_insurer_block.py"]
+note = "two figures of the old standard are a conflict"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if (not {filed.OLD_PREMIUMS, filed.OLD_PROVISIONS} & set(found)"
+new = "if (found.get(filed.OLD_PREMIUMS) is None and found.get(filed.OLD_PROVISIONS) is None"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with a conflict alone is in the old table"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if reason := g.crossed(y - 1, y, (\"total_equity\",)):"
+new = "if reason := None:"
+tests = ["tests/test_insurer_equity.py"]
+note = "a merger cuts the growth of the book value"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "across_perimeter=True))"
+new = "across_perimeter=False))"
+tests = ["tests/test_insurer_equity.py"]
+note = "a merger does not cut the return"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "    if m.guard:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
+new = "    if False:\n        return missing(name, f\"per_share_refused:{m.guard}\")"
+tests = ["tests/test_insurer_block.py"]
+note = "no price over a book value where a split is not ruled out"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if qualifiers.get(\"other_expenses\") == \"in\" and result is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "the costs outside the service result are taken off when the ratio includes them"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "for y in (y for y in g.years if y < FIRST):"
+new = "for y in (y for y in g.years if y <= FIRST):"
+tests = ["tests/test_insurer_block.py"]
+note = "2022 is not a year of the old table"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "\"solvency_checks\": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},"
+new = "\"solvency_checks\": {},"
+tests = ["tests/test_insurer_block.py"]
+note = "the block carries the solvency checks"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "\"tag_differences\": tag_differences(g, shown),"
+new = "\"tag_differences\": [],"
+tests = ["tests/test_insurer_block.py"]
+note = "the block carries the differences with the tags"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "return val if val.value is None else replace(val, detail={**val.detail, **qualifiers})"
+new = "return val"
+tests = ["tests/test_insurer_block.py"]
+note = "each solvency figure says its perimeter"
+
+[[mutation]]
+task = "ins-review-2"
+file = "src/valor/metrics/insurer.py"
+old = "if any(one != other for one in said.values() for other in said.values()):"
+new = "if False:"
+tests = ["tests/test_insurer_block.py"]
+note = "the block says when two perimeters differ"

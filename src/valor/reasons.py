@@ -389,6 +389,12 @@ FAMILIES: tuple[Family, ...] = (
          "contradicen: no se toma ninguna", "cifras que se contradicen"),
     _note("insurance_record_over_tag:", "la cifra copiada del informe no coincide con la de las cuentas "
           "electrónicas: se usa la copiada"),
+    _gap("combined_untried", "alguna de las definiciones del ratio combinado no se ha podido probar: falta "
+         "una de sus cifras", "definición sin probar"),
+    _gap("combined_none", "ninguna definición del ratio combinado da la cifra impresa"),
+    _gap("combined_several", "más de una definición del ratio combinado da la cifra impresa"),
+    _gap("combined_denominator_unknown", "no se sabe sobre qué ingresos se calcula el ratio combinado: con "
+         "otra base podría cumplirse otra definición", "base sin conocer"),
     _gap("portfolio_unknown", "no se puede saber si en el año entró o salió una cartera: lo que lo diría no "
          "se puede leer", "cartera sin comprobar"),
     _gap("non_attributable_absent", "la cuenta no tiene gastos de asegurar fuera del resultado del servicio",
