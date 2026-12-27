@@ -330,8 +330,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "cost_of_capital": format(cost_of_capital, "f"),
         "window_minimum_years": WINDOW_MIN,
     }
-    if g.real_estate:
-        real_estate.rule_out(out)
+    if g.spec.rule_out is not None:
+        real_estate.rule_out(out, g.spec.rule_out)
+    if g.spec.block == "real_estate":
         out["real_estate"] = real_estate.block(g, shown, m)
         out["warnings"] += ffo.epra_warnings(out["real_estate"])
     printed = (company.detail or {}).get("printed_measures") or {}

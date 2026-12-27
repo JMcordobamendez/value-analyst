@@ -17,10 +17,11 @@ from valor.analysis import AnalysisError, analyse
 from valor.calc import Grid, Val
 from valor.fx import FxBook
 from valor.keyfigures import has_client_funds
+from valor.kinds import spec as kind_spec
 from valor.metrics import blocks, eur, normalised
 from valor.metrics import market as mk
 from valor.model import Fact
-from valor.realestate import GENERAL, kind_in
+from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 # (id, label, path in the answer of ``analyse``, is the last step a fiscal year?)
@@ -110,9 +111,10 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
             years: int = 10) -> dict[str, Any]:
     """``entries[0]`` is the company under study; ``not_covered`` are the peers that could not
     even be loaded, with their reason."""
-    if property_ := [e.company.name for e in entries if kind_in(e.company).kind != GENERAL]:
-        raise AnalysisError("kind_not_comparable", "`valor compare` no compara todavía empresas "
-                                                   f"inmobiliarias: {', '.join(property_)}")
+    if apart := [e for e in entries if not kind_spec(kind_in(e.company).kind).comparable]:
+        kinds = dict.fromkeys(kind_spec(kind_in(e.company).kind).plural_es for e in apart)
+        raise AnalysisError("kind_not_comparable", "`valor compare` no compara todavía "
+                            f"{' ni '.join(kinds)}: {', '.join(e.company.name for e in apart)}")
     covered: list[tuple[Entry, dict[str, Any], dict[str, Val]]] = []
     skipped = list(not_covered)
     for entry in entries:

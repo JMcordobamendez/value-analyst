@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor.kinds import SPECS
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
 
@@ -635,7 +636,7 @@ POSSIBLE_SENTENCE = ("La empresa etiqueta {concept} con un concepto que el motor
 
 
 # The notes of `valor fetch` about the kind of a company (``realestate``).
-KIND_NAMES_ES = {"general": "general", "property_owner": "patrimonialista", "developer": "promotora"}
+KIND_NAMES_ES = {kind: spec.name_es for kind, spec in SPECS.items()}
 KIND_CHANGED = ("El tipo de empresa que dan las cifras ha cambiado: antes {before} ({before_shares}), ahora "
                 "{now} ({now_shares}).")
 KIND_TAKEN = " Se toma el del informe nuevo."

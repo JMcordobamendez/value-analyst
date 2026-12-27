@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.calc import Grid
+from valor.kinds import spec as kind_spec
 from valor.metrics.blocks import CASH, ev_cash_lines
 from valor.model import Source
 from valor.pagequote import (
@@ -51,7 +52,7 @@ from valor.printed import (
     _quoted_on,
 )
 from valor.quote import PENCE
-from valor.realestate import GENERAL, Kind
+from valor.realestate import Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
 from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling
@@ -777,9 +778,9 @@ def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
 def _check_kind(kind: Kind) -> None:
     if kind.candidate is not None:
         raise PartError("kind_undecided", "the kind of this company is undecided: answer it first")
-    if kind.kind != GENERAL:
-        raise PartError("parts_not_for_kind", "the parts are of a general company: a property company or a "
-                                              "developer has its own measures")
+    if not kind_spec(kind.kind).has_parts:
+        raise PartError("parts_not_for_kind", "the parts are of a general company: this one has measures "
+                                              "of its own")
 
 
 def lender_for(store: Store, company_id: str) -> dict[str, Any] | None:

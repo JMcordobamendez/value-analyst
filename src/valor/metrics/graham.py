@@ -82,7 +82,7 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard ``blocks.debt_interest_reported``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap. For a company of
     real estate it is a gap always: its tagged lines are not used and a recorded total is not split."""
-    if g.real_estate:
+    if not g.spec.tagged_debt:
         why = TOTAL_DEBT_NOT_RECORDED if g.recorded(TOTAL_DEBT, y) is None else "only_total_debt_recorded"
         return missing(f"lt_debt@{y}", why)
     if (unread := unread_debt(g, y)) is not None:
