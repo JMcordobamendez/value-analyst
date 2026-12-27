@@ -133,6 +133,16 @@ def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
             "se muestra ROCE (ejercicio 2023)") in text
 
 
+def test_each_yield_label_of_the_summary_names_the_year_of_its_own_figure():
+    stub = summary_stub()  # the latest balance sheet is of 2023
+    yields = stub["market"]["yields"]
+    yields["fcf_normalised_yield_adjusted"] = cell("0.0730", "Q") | {"detail": {"fiscal_year": 2022}}
+    yields["fcf_normalised_yield_conservative"] = cell("0.0611", "Q") | {"detail": {"fiscal_year": 2021}}
+    text = summary_figures(stub)
+    assert "| Rentabilidad FCF normalizado sobre VE ajustado (2022) |" in text
+    assert "| Rentabilidad FCF normalizado sobre VE conservador (2021) |" in text
+
+
 def test_the_two_yields_without_a_price_share_one_note():
     stub = analysis_stub()
     no_price = cell(None, reason="missing_input:price@2023(quote_not_stored)")
