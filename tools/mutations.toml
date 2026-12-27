@@ -46398,3 +46398,27 @@ old = 'if g.spec.all_records or measure in blocks.GENERAL_MEASURES:'
 new = 'if measure in blocks.GENERAL_MEASURES:'
 tests = ["tests/test_kinds.py"]
 note = "a property company reads only its debt and leases"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="bank", '
+new = 'block="bank", diluted_shares=True, '
+tests = ["tests/test_kinds.py"]
+note = "the recorded diluted shares of a bank are a base of the share count check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="insurer", '
+new = 'block="insurer", restates=True, '
+tests = ["tests/test_kinds.py"]
+note = "the fetch of an insurer reads the restated figures"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="bank", '
+new = 'block="bank", all_records=False, '
+tests = ["tests/test_kinds.py"]
+note = "a bank reads only its debt and leases"

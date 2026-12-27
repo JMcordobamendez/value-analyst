@@ -1,6 +1,7 @@
 """The registry of the kinds of company (``valor.kinds``): every kind answers every question."""
 
 import ast
+from dataclasses import asdict, fields
 from datetime import date
 from pathlib import Path
 
@@ -27,6 +28,52 @@ def test_every_kind_the_engine_knows_has_its_entry():
     assert kinds.spec(None) is kinds.spec("general")
     with pytest.raises(KeyError):
         kinds.spec("holding")
+
+
+PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt": False,
+            "block": "real_estate", "all_records": True, "diluted_shares": True, "restates": True,
+            "property_signs": True, "interim_from_filings": False, "comparable": False, "has_parts": False,
+            "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
+            "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+            "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True}
+FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
+           "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
+           "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
+           "takes_perimeter": True}
+# the table of the plan, «Where the engine asks for the kind of a company», every field of every row
+TABLE = {
+    "general": kinds.KindSpec(
+        id="general", name_es="general", plural_es="", plain=True, tagged_debt=True, block=None,
+        all_records=False, diluted_shares=False, restates=False, property_signs=False,
+        interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
+        judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+        qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True),
+    "property_owner": kinds.KindSpec(
+        id="property_owner", name_es="patrimonialista", **PROPERTY,
+        judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
+    "developer": kinds.KindSpec(
+        id="developer", name_es="promotora", **PROPERTY,
+        judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
+    "bank": kinds.KindSpec(
+        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+        groups=(("check_result", "resultado"), ("credit", "crédito"),
+                ("capital_funding", "capital y financiación")),
+        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False),
+    "insurer": kinds.KindSpec(
+        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
+        groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
+        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True),
+}
+
+
+@pytest.mark.parametrize("kind", list(TABLE))
+def test_every_field_of_every_row_is_that_of_the_table(kind):
+    assert asdict(kinds.SPECS[kind]) == asdict(TABLE[kind])
+
+
+def test_the_table_of_this_test_writes_every_field():
+    written = {"id", "name_es", "judgement_keys", *PROPERTY}
+    assert written == {field.name for field in fields(kinds.KindSpec)}
 
 
 @pytest.mark.parametrize(("kind", "name", "plural", "block"), [
