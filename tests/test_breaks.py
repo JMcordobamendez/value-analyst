@@ -149,7 +149,11 @@ NOT_MOVED = frozenset("""total_debt total_leases company_net_debt debt_due_3y av
     impairments financial_value_change tax_on_adjustments jv_adjustments minority_adjustments hybrid_coupon
     trading_margin trading_sales trading_cost company_ffo nav nav_per_share minority_property
     net_initial_yield diluted_shares occupancy development_inventory order_book hybrid_capital
-    shares_outstanding dividends_paid share_repurchases""".split())
+    shares_outstanding dividends_paid share_repurchases
+    customer_loans net_interest_income gross_income loan_impairment operating_costs regulatory_charges
+    rote_printed efficiency_printed bad_loans bad_loan_base bad_loan_ratio credit_provisions coverage_printed
+    refinanced_loans foreclosed_net cet1_capital risk_weighted_assets cet1_ratio_printed cet1_requirement lcr
+    nsfr insured_deposits bonds_book bonds_fair_value bond_hedges""".split())
 
 
 def moved(kind):
