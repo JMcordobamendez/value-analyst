@@ -71,7 +71,8 @@ TABLE = {
         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
         bank_tags=True, rule_out=kinds.BANK_RULE_OUT, valued_on_equity=True),
     "insurer": kinds.KindSpec(
-        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
+        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer",
+        **{**FINANCE, "debt_lines_hidden": True},
         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
         qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False,
         rule_out=None, valued_on_equity=False),
