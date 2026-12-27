@@ -16,7 +16,7 @@ from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from valor.kinds import SPECS, pending
-from valor.labels import labels_es
+from valor.labels import labels_es, measure_labels_es
 from valor.marks import NO_VALUE
 
 UNTRANSLATED = "motivo del motor: `{code}`"
@@ -380,11 +380,12 @@ FAMILIES: tuple[Family, ...] = (
     _gap("insurer_mixed", "los pasivos por seguro no llegan a la mitad del pasivo: empresa mixta"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
-         "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
-         "falta anotar el capital híbrido"),
+         "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
+         "dentro del patrimonio, o que no lo hay",
+         "falta anotar el capital híbrido (deuda perpetua que cuenta como patrimonio)"),
     _gap("hybrid_coupon_not_answered",
-         "falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay",
-         "falta anotar el cupón de los híbridos"),
+         "falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay",
+         "falta anotar el cupón de los híbridos (deuda perpetua)"),
     _gap("shares_outstanding_not_answered",
          "faltan las acciones en circulación al cierre (emitidas menos autocartera)",
          "faltan las acciones en circulación"),
@@ -469,8 +470,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("dividends_paid_differ_from_tag",
-          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
-          "la parte de los minoritarios"),
+          "el dividendo copiado del informe no coincide con el de las cuentas electrónicas"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -665,7 +665,7 @@ def name_es(name: str) -> str:
         return f"{name_es(base[:-4])} en euros"
     if base.endswith("_prior"):
         return f"{name_es(base[:-6])} del periodo anterior"
-    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)
     if found and bracket and period.startswith("ltm]"):
         return f"{found} (últimos doce meses)"
     return found or base
@@ -871,6 +871,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         share = percent_of_share(code.split(":", 1)[1])
         return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
                 "se carga a la matriz"), ()
+    if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
+        return _dividends_apart(*code.split(":")[1:]), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -885,6 +887,14 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if family is None:
         return UNTRANSLATED.format(code=code), ()
     return (family.nested if nested and family.nested else family.cell), ()
+
+
+def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
+    from valor.report import spanish  # it imports this module
+
+    said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
+    return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
+            f"({said[1]})")
 
 
 def cell_sentence(code: str) -> str:

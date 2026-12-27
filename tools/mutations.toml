@@ -35265,7 +35265,7 @@ note = "a kind answered by hand is not judged"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return {GROUPS.index(item[\"group\"]) + 1 for item in found}"
+old = "return {groups.index(item[\"group\"]) + 1 for item in found}"
 new = "return {item[\"id\"] for item in found}"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "one question per measure, not per group"
@@ -35289,7 +35289,7 @@ note = "falls on a supported round are read"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if GROUPS.index(e[\"group\"]) + 1 == ident), key"
+old = "if groups.index(e[\"group\"]) + 1 == ident), key"
 new = "if True), key"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a record of another group may fall"
@@ -40091,7 +40091,7 @@ note = "an id that is no source is printed"
 [[mutation]]
 task = "B-fix1"
 file = "src/valor/interrogation.py"
-old = "        words.append(SHOWN_GROUP[GROUPS[ident - 1]])\n"
+old = "        words.append(SHOWN_GROUP[groups_of(run)[ident - 1]])\n"
 new = "        pass\n"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the group is not said"
@@ -46338,8 +46338,8 @@ note = "the payout over the EPRA Earnings keeps the place"
 [[mutation]]
 task = "ffo"
 file = "src/valor/data/printed_measures.toml"
-old = "effect = true\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
-new = "effect = false\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
+old = "effect = true\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
+new = "effect = false\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
 tests = ["tests/test_printed.py"]
 note = "the coupon is recorded without saying its sign"
 
@@ -46850,8 +46850,8 @@ note = "the PDF of a subsidiary's debt is no source"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
-new = "*(_measure_judgement(r) for name, r in their_printed)],"
+old = "*({**_measure_judgement(r, record_kind), \"company\": name}\n                                  for name, r in their_printed)],"
+new = "*(_measure_judgement(r, record_kind) for name, r in their_printed)],"
 tests = ["tests/test_parts_rounds.py"]
 note = "a figure of a subsidiary that does not say whose it is"
 
@@ -47466,8 +47466,8 @@ note = "a bank records the parent company's figure"
 [[mutation]]
 task = "fin-7"
 file = "src/valor/printed.py"
-old = 'needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}'
-new = 'needed = {*definition.qualifiers}'
+old = 'taken = {*definition.qualifiers, *kind_spec(kind).qualifiers}'
+new = 'taken = {*definition.qualifiers}'
 tests = ["tests/test_printed_qualifiers.py"]
 note = "a bank's figure needs no perimeter"
 
@@ -47874,8 +47874,8 @@ note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
-old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT)'
-new = '"investment_yield", *_ON_PROFIT)'
+old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)'
+new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT)'
 tests = ["tests/test_breaks.py"]
 note = "IFRS 17 does not cut the tangible book of an insurer"
 
@@ -47886,6 +47886,7 @@ old = '''raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")'''
 new = 'pass'
 tests = ["tests/test_breaks.py"]
 note = "a mistyped line reads as no cut"
+
 [[mutation]]
 task = "fin-9"
 file = "src/valor/printed.py"
@@ -48197,3 +48198,147 @@ old = "and filed.none_in_ifrs17([chosen[end].report for end in window])):"
 new = "and False):"
 tests = ["tests/test_insurer_fetch.py"]
 note = "only IFRS 4 is an error of its own"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/report.py"
+old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
+new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property company set by hand is said to be analysed as an ordinary one"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/esef/pipeline.py"
+old = "restates = kinds.spec(kind.kind).restates"
+new = "restates = not kinds.spec(kind.kind).plain"
+tests = ["tests/test_restated.py"]
+note = "a bank reads the restated balances of a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/sharecount.py"
+old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
+new = "lets = not kind_spec(kind_in(company).kind).plain"
+tests = ["tests/test_sharecount.py"]
+note = "the recorded diluted shares of a bank are a base of its cross-check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.rule_out is not None:\n        real_estate.rule_out(out, g.spec.rule_out)"
+new = "if not g.spec.plain:\n        real_estate.rule_out(out)"
+tests = ["tests/test_kinds.py"]
+note = "a bank is ruled out as a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.block == \"real_estate\":"
+new = "if not g.spec.plain:"
+tests = ["tests/test_kinds.py"]
+note = "a bank gets the block of a property company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
+new = 'return tuple(group for group, _ in kind_spec(None).groups)'
+tests = ["tests/test_interrogation_groups.py"]
+note = "every run is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
+new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
+tests = ["tests/test_interrogation_groups.py"]
+note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
+new = 'record_kind = "general"  # its groups'
+tests = ["tests/test_printed_shared.py"]
+note = "report-tables files the records of a bank under the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'g.v("dividends_paid", year).value) is not None:'
+new = 'g.opt("dividends_paid", year).value) is not None:'
+tests = ["tests/test_printed_shared.py"]
+note = "an untagged dividend is read as zero and the record is said to differ"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/reasons.py"
+old = 'return _dividends_apart(*code.split(":")[1:]), ()'
+new = 'pass'
+tests = ["tests/test_printed_shared.py"]
+note = "the notice of the dividend gives no figure"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if basis == \"gross\" and why is None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a gross figure of past claims says why it is not net (B)"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if basis == \"net\" and why is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a net figure of past claims has no reason to give for being gross"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "needed = set() if absent else taken"
+new = "needed = taken"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a record that says there is no figure needs no qualifier"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "stray := sorted(given.keys() - taken - set(definition.optional_qualifiers))"
+new = "stray := sorted(given.keys() - needed - set(definition.optional_qualifiers))"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "an absent record that says its perimeter is not refused"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "qualifiers or {}, absent=effect == \"absent\")"
+new = "qualifiers or {})"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the command tells the qualifiers that the record is an absent one"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/reasons.py"
+old = "or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)"
+new = "or DERIVED_NAMES_ES.get(base)"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "no gap names a measure of a bank or an insurer by its id"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "}"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the measures of the other companies print as they did, ids included"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/breaks.py"
+old = "\"non_attributable_expenses\", \"paa_liabilities\", \"risk_adjustment_confidence\","
+new = "\"non_attributable_expenses\", \"risk_adjustment_confidence\","
+tests = ["tests/test_breaks.py"]
+note = "a measure that IFRS 17 brought is cut at 2021/2022 in an insurer"

@@ -39,7 +39,9 @@ _IFRS17_INSURER = (
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield", *_ON_EQUITY, *_ON_PROFIT)
+    "investment_yield", "insurance_finance_result", "reinsurance_expense", "combined_ratio_base",
+    "non_attributable_expenses", "paa_liabilities", "risk_adjustment_confidence",
+    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)
 
 BREAKS: dict[str, tuple[Break, ...]] = {
     BANK: (
@@ -65,11 +67,7 @@ PLANNED = frozenset({
     "loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio", "coverage_printed", "cost_of_risk",
     "gross_income", "operating_costs", "efficiency", "risk_weighted_assets", "cet1_ratio_printed",
     "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue",
-    "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "insurance_assets",
-    "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
-    "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
-    "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
-    "solvency_requirement", "own_funds",
+    "float", "underwriting_margin", "roe", "float_cost", "investment_yield",
     *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
 # every name a cut may be asked about besides the chart lines and the printed measures
 NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
