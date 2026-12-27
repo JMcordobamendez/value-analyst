@@ -35,6 +35,7 @@ from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
+NOT_APPLICABLE = "not_applicable"  # a criterion the kind of the company is not asked
 MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
 EARNINGS_YEARS = 10
 DIVIDEND_YEARS = 20
@@ -71,6 +72,8 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
 
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
     label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
+    if g.spec.valued_on_equity:
+        return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])
     revenue = eur.flow_eur(g, last, g.v("revenue", last), company.currency, fx)
     if revenue.value is None:
         return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
@@ -97,7 +100,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     return _judged(g.opt("lt_debt", y))
 
 
+LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plazo no superior al activo "
+                   "corriente neto")
+
+
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
+    if g.spec.valued_on_equity:  # never «no cumple»: a bank's balance sheet has no current part
+        return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
@@ -108,8 +117,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
             None if debt.value is None or net_current.value is None
             else debt.value <= net_current.value)}
     verdict, why = _all_hold(checks)
-    return _criterion("liquidity", "Liquidez: ratio corriente de al menos 2 y deuda a largo plazo "
-                      "no superior al activo corriente neto", verdict, why, years=[last],
+    return _criterion("liquidity", LIQUIDITY_LABEL, verdict, why, years=[last],
                       figures={"current_ratio": ratio, "long_term_debt": debt,
                                "net_current_assets": net_current}, checks=checks)
 
@@ -149,7 +157,14 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
 
 
 def _dividends(g: Grid, y: int) -> Val:
+    if g.spec.valued_on_equity:  # read on the page, or a gap (banks design, B)
+        return equity.dividends(g, y)
     return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
+
+
+def _eps(g: Grid, y: int) -> Val:
+    """The tagged diluted EPS; a kind valued on its equity has its own, over the owners' profit."""
+    return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)
 
 
 def _sum3(name: str, g: Grid, last: int) -> Val:
@@ -157,7 +172,7 @@ def _sum3(name: str, g: Grid, last: int) -> Val:
     if reason := g.crossed(last - 2, last, ("eps_diluted",)):
         return missing(name, reason)
     return calc(name, lambda a, b, c: a + b + c,
-                *(g.v("eps_diluted", y) for y in (last - 2, last - 1, last)))
+                *(_eps(g, y) for y in (last - 2, last - 1, last)))
 
 
 def _average(total: Val, name: str) -> Val:
@@ -209,8 +224,10 @@ def per(per3: Val, last: int) -> dict[str, Any]:
 
 def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
     label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
-    pb = mk.price_book(g, last, m)
-    figures = {"price_book": pb, "per3": per3}
+    if g.spec.valued_on_equity:
+        label = "Precio / valor contable tangible no superior a 1,5, o PER x P/VC no superior a 22,5"
+    pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)
+    figures = {"price_tbv" if g.spec.valued_on_equity else "price_book": pb, "per3": per3}
     if pb.value is not None and pb.value <= PB_MAX:
         return _criterion("price_book", label, PASS, years=[last], figures=figures)
     if pb.value is None:
@@ -250,11 +267,14 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
     count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
     count[UNKNOWN] -= count[COVERED]
     lag = (company.detail or {}).get("xbrl_lag")
+    if ruled := sum(c["verdict"] == NOT_APPLICABLE for c in criteria):  # only a kind with a rule has it
+        count[NOT_APPLICABLE] = ruled
     return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
             "last_fiscal_year": last, "period_end": g.period_end(last),
             "minimum_revenue_eur_millions": format(min_revenue_eur, "f"),
             "price": m.price.as_dict(), "criteria": criteria,
             "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
             "unknown": count[UNKNOWN], "of": len(criteria), "xbrl_lag": lag,
+            **({NOT_APPLICABLE: count[NOT_APPLICABLE]} if NOT_APPLICABLE in count else {}),
             "warnings": ([f"data from the latest filing are missing: the {lag['form']} filed on "
                           f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])}

@@ -1386,7 +1386,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
     the note that the balance sheet carries in their place: the recorded total of each year
     (``detail.printed_measures``). A general company's come back as they are."""
-    if kind_spec(kind.kind).tagged_debt:
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return accounts
     copied, lacking = [], []
     for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
@@ -1409,7 +1409,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind_spec(kind.kind).tagged_debt:
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return identity
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
@@ -2473,7 +2473,8 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
 
 # ---- Graham and the competition --------------------------------------------------------------
 
-VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
+VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido",
+            "not_applicable": "No aplicable"}
 COVERED_VERDICT = "Cumple (cubierto)"
 # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
 # reporting currency
