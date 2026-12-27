@@ -4,6 +4,27 @@
 # read_by: the metric, row or sentence that reads it; scope: what the figure holds and leaves out, where it
 # could be read two ways.
 
+# The qualifiers a figure may carry, in the order they are printed. A measure says which it asks for
+# (``qualifiers``) or takes (``optional_qualifiers``); a kind of company may ask for one on all of its figures.
+[[qualifier]]
+id = "perimeter"
+help = "group or solo: the accounts the figure is of"
+kind = "choice"
+label_es = "{value}"
+choices = { group = "perímetro del grupo", solo = "perímetro individual" }
+
+[[qualifier]]
+id = "as_of"
+help = "YYYY-MM-DD: the date the figure is of"
+kind = "date"
+label_es = "a {value}"
+
+[[qualifier]]
+id = "excludes"
+help = "what the figure leaves out, in one line"
+kind = "text"
+label_es = "excluye: {value}"
+
 [[measure]]
 id = "total_debt"
 label_es = "Deuda financiera total"

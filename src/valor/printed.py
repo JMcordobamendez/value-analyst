@@ -15,7 +15,7 @@ import sqlite3
 import tomllib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from functools import lru_cache
@@ -26,6 +26,7 @@ from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
+from valor.kinds import spec as kind_spec
 from valor.metrics.blocks import LEASE_LINES, tagged_debt
 from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
@@ -92,6 +93,86 @@ class MeasureDef:
     place_required: bool = False  # every figure says its place, so --value is refused
     signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
     absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
+    qualifiers: tuple[str, ...] = ()  # compulsory
+    optional_qualifiers: tuple[str, ...] = ()
+    choices: dict[str, dict[str, str]] = field(default_factory=dict)  # of a qualifier, in place of its own
+    solo: bool = False  # the parent company's figure is accepted: --perimeter solo
+    as_of_close: bool = False  # --as-of is the close of the fiscal year
+
+
+@dataclass(frozen=True)
+class Qualifier:
+    """What a figure has to say of itself: the option ``--<id>`` of ``valor printed-measure``."""
+
+    id: str
+    help: str
+    kind: str  # "choice" | "date" | "text"
+    label_es: str  # how it is printed, with {value}
+    choices: dict[str, str] = field(default_factory=dict)  # what is typed -> what is printed
+
+    @property
+    def option(self) -> str:
+        return f"--{self.id.replace('_', '-')}"
+
+
+@lru_cache(maxsize=1)
+def qualifier_defs() -> dict[str, Qualifier]:
+    data = tomllib.loads(CATALOGUE.read_text(encoding="utf-8"))
+    return {row["id"]: Qualifier(**row) for row in data.get("qualifier", [])}
+
+
+def qualifiers_es(entry: Mapping[str, Any]) -> str:
+    """The qualifiers of a record as they are printed; "" when it has none."""
+    given = entry.get("qualifiers") or {}
+    if not given:
+        return ""
+    definition = catalogue()[entry["measure"]]
+    said = []
+    for ident, qualifier in qualifier_defs().items():
+        if ident in given:
+            choices = definition.choices.get(ident, qualifier.choices)
+            said.append(qualifier.label_es.format(value=choices.get(given[ident], given[ident])))
+    return "; ".join(said)
+
+
+def _is_date(text: str) -> bool:
+    """YYYY-MM-DD and no other of the forms ISO 8601 allows, so two records of one date read the same."""
+    try:
+        return date.fromisoformat(text).isoformat() == text
+    except ValueError:
+        return False
+
+
+def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
+    """The qualifiers of a record, checked, in the order of the catalogue."""
+    needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}
+    if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
+        raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
+    out = {}
+    for ident, qualifier in qualifier_defs().items():
+        value = given.get(ident)
+        choices = definition.choices.get(ident, qualifier.choices)
+        if value is None:
+            if ident in needed:
+                wanted = "|".join(choices) if qualifier.kind == "choice" else f"<{qualifier.kind}>"
+                raise PrintedMeasureError("printed_measure_no_qualifier",
+                                          f"{definition.id} needs {qualifier.option} {wanted}")
+            continue
+        if qualifier.kind == "choice" and value not in choices:
+            raise _usage(f"{qualifier.option} is one of {', '.join(choices)}, not {value!r}")
+        if ident == "perimeter" and value == "solo" and not definition.solo:
+            raise PrintedMeasureError("perimeter_not_group",
+                                      f"{definition.id} is a figure of the group: the parent company's is "
+                                      "not recorded")
+        if qualifier.kind == "date" and not _is_date(value):
+            raise _usage(f"{qualifier.option} is a date, YYYY-MM-DD, not {value!r}")
+        if qualifier.kind == "text":
+            _check_typed_text(qualifier.option, value)
+            value = " ".join(value.split())
+            if not value:
+                raise _usage(f"{qualifier.option} is empty")
+        out[ident] = value
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -161,6 +242,7 @@ class PrintedMeasure:
     created_at: str
     removed_at: str | None = None
     at_most: Decimal | None = None  # in units of the currency; the value is then 0
+    qualifiers: dict[str, str] | None = None
 
     @property
     def active(self) -> bool:
@@ -177,7 +259,8 @@ class PrintedMeasure:
                 "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                 "pdf_path": self.pdf_path, "reason": self.reason,
-                **({} if self.at_most is None else {"at_most": format(self.at_most, "f")})}
+                **({} if self.at_most is None else {"at_most": format(self.at_most, "f")}),
+                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
 
 
 CHECK_TOLERANCE = Decimal("0.005")
@@ -223,6 +306,7 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
 MIN_DEFINITION_WORDS = 5
 MAX_TYPED = {"--reason": 1000, "--appraiser": 120, "--definition": 1000, "--name": 120,
              "--adjusted-name": 120}
+MAX_QUALIFIER = 200  # a text qualifier
 TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
               "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
               "share_count_document_conflict": "printed_measure_document_conflict",
@@ -256,8 +340,9 @@ def _check_typed_text(option: str, text: str | None) -> None:
         return
     if len(text.strip().splitlines()) > 1:
         raise _usage(f"{option} is one line: no line breaks")
-    if len(text) > MAX_TYPED[option]:
-        raise _usage(f"{option} has {len(text)} characters: {MAX_TYPED[option]} at most")
+    at_most = MAX_TYPED.get(option, MAX_QUALIFIER)
+    if len(text) > at_most:
+        raise _usage(f"{option} has {len(text)} characters: {at_most} at most")
 
 
 def _sign_hint(definition: MeasureDef) -> str:
@@ -412,7 +497,8 @@ def add_printed_measure(
         basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
         published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
         negative: bool | None = None, report: dict[str, str] | None = None,
-        at_most: str | None = None, absent: bool | None = None) -> PrintedMeasure:
+        at_most: str | None = None, absent: bool | None = None, kind: str = "general",
+        qualifiers: Mapping[str, str] | None = None) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -461,6 +547,8 @@ def add_printed_measure(
         if not found.at_most or value is not None or parts or effect is not None or page is None:
             raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
         value = at_most
+
+    said = _qualified(found, kind, qualifiers or {})
 
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
@@ -607,6 +695,11 @@ def add_printed_measure(
             raise _usage("the parts add up to nothing: that is --effect absent")
     if found.unit == "shares" and total is not None and total <= 0:
         raise _usage("the treasury shares are not fewer than the shares issued")
+    close = Grid(list(facts), basis_events).period_end(fiscal_year)
+    if found.as_of_close and "as_of" in said and said["as_of"] != close:
+        raise PrintedMeasureError("printed_measure_as_of_not_close",
+                                  f"--as-of of {measure} is the close of fiscal {fiscal_year}, {close}")
+
     if negative and total is not None:
         total = total.copy_negate()
 
@@ -621,7 +714,8 @@ def add_printed_measure(
            None if appraiser is None else appraiser.strip(), holders,
            None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
                                                  ensure_ascii=False),
-           None if bound is None else format(bound, "f"))
+           None if bound is None else format(bound, "f"),
+           json.dumps(said, ensure_ascii=False) if said else None)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                   folder=folder, companies={company_id, *own_companies}, report=report)
@@ -670,8 +764,8 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
                 cur = db.execute(
                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
                            currency, printed, quotes, definition, definition_page, basis, appraiser,
-                           holders, later, at_most, pdf_sha256, pdf_path, reason, created_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (*row, digest, str(pdf.resolve()), *tail))
         except sqlite3.IntegrityError as exc:
             raise PrintedMeasureError("printed_measure_exists",
@@ -699,7 +793,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
         **data, "value": None if data["value"] is None else Decimal(data["value"]),
         "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
         "quotes": tuple(json.loads(data["quotes"])), "later": later,
-        "at_most": None if data.get("at_most") is None else Decimal(data["at_most"])})
+        "at_most": None if data.get("at_most") is None else Decimal(data["at_most"]),
+        "qualifiers": None if data.get("qualifiers") is None else json.loads(data["qualifiers"])})
 
 
 def _get(store: Store, ident: int) -> PrintedMeasure:

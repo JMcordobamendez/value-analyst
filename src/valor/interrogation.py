@@ -58,7 +58,7 @@ from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.labels import label_es
 from valor.pdf import text as pdf_text
-from valor.printed import catalogue
+from valor.printed import catalogue, qualifiers_es
 from valor.references import PARTS_FIGURES, RefError, candidates, resolve
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
@@ -254,7 +254,9 @@ def _listed(entry: dict[str, Any]) -> str:
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
     label = entry["label_es"] + (f" de {entry['company']}" if entry.get("company") else "")
-    return f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, PDF p. {pages}"
+    said = qualifiers_es(entry)
+    return (f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, "
+            + (f"{said}, " if said else "") + f"PDF p. {pages}")
 
 
 def _listed_part(entry: dict[str, Any]) -> str:

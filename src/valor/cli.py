@@ -103,6 +103,7 @@ from valor.printed import (
     catalogue,
     cross_checks,
     printed_measures_for,
+    qualifier_defs,
     remove_printed_measure,
     with_printed,
 )
@@ -1191,10 +1192,12 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     (every figure and quotation is checked against the PDF), or remove one."""
     rest = args.rest
     given = {name: getattr(args, name) for name in PRINTED_OPTIONS}
+    answers = {name: value for name in qualifier_defs() if (value := getattr(args, name)) is not None}
     try:
         removing = len(rest) == 3 and rest[1] == "remove"
         if removing:
-            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values())
+            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values(),
+                      *answers.values())
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                     v is not None for v in others):
                 raise CliError("usage", PRINTED_USAGE)
@@ -1215,12 +1218,14 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         if other is not None and detail["sources"]["primary"] != _source_of(company).value:
             currency = other.currency or currency  # the analysis reads the other source: its currency
         report: dict[str, str] = {}
+        kind = kind_in(company)
         created = add_printed_measure(
             ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
             parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
             basis_events=detail.get("basis_events", ()), url=url, published=published,
             own_companies=[other.company_id] if other is not None else [],
-            folder=ctx.config.docs_dir / "pdf", report=report, **given)
+            folder=ctx.config.docs_dir / "pdf", report=report,
+            kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
@@ -2643,6 +2648,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")
+    for qualifier in qualifier_defs().values():
+        s.add_argument(qualifier.option, help=qualifier.help)
     s.add_argument("--absent", action="store_const", const=True,
                    help="there is none in that year: --page and the --quote that shows it, and no figure "
                         "(only the measures the catalogue marks)")

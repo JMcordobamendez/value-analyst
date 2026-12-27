@@ -53,7 +53,7 @@ from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, catalogue
+from valor.printed import MeasureDef, catalogue, qualifiers_es
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -639,6 +639,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     if bound := entry.get("at_most"):
         footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    if said_of_it := qualifiers_es(entry):
+        footnotes.append(clean(said_of_it))
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:
         footnotes.append(SECTION_4_NOTE)

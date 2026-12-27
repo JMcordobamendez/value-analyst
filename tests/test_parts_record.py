@@ -335,11 +335,15 @@ def test_a_database_at_schema_10_gets_the_two_tables_and_loses_nothing(tmp_path,
     old.close()
     monkeypatch.undo()
     new = Store(path)
-    assert new.schema_version == len(store_module.MIGRATIONS) == 11
+    assert new.schema_version == len(store_module.MIGRATIONS)
     after_rows, after_sql = _dump(new.conn)
     assert rows["company"] and rows["fact"] and rows["printed_measure"]
-    assert {n: r for n, r in after_rows.items() if n in rows} == rows
-    assert {n: s for n, s in after_sql.items() if n in sql} == sql
+    redefined = {"printed_measure"}  # V12 adds qualifiers, NULL on what was there
+    assert after_rows["printed_measure"] == [(*r, None) for r in rows["printed_measure"]]
+    assert {n: r for n, r in after_rows.items() if n in rows and n not in redefined} == {
+        n: r for n, r in rows.items() if n not in redefined}
+    assert {n: s for n, s in after_sql.items() if n in sql and n not in redefined} == {
+        n: s for n, s in sql.items() if n not in redefined}
     assert set(after_rows) - set(rows) == {"group_lender", "group_part"}
     assert after_rows["group_part"] == [] and after_rows["group_lender"] == []
     new.close()

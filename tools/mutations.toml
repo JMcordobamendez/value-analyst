@@ -36726,7 +36726,7 @@ note = "a record takes a line break"
 [[mutation]]
 task = "re-10"
 file = "src/valor/printed.py"
-old = '''if len(text) > MAX_TYPED[option]:'''
+old = '''if len(text) > at_most:'''
 new = '''if False:'''
 tests = ["tests/test_printed.py"]
 note = "a record takes a text of any length"
@@ -42210,8 +42210,8 @@ note = "an SEC filer gets the section"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/store.py"
-old = "SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]"
-new = "SCHEMA_V9, SCHEMA_V10]"
+old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]"
+new = "SCHEMA_V10, SCHEMA_V12]"
 tests = ["tests/test_parts_record.py"]
 note = "no migration for the two tables"
 
@@ -47174,3 +47174,51 @@ old = '"later_quote", "later_page", "later_until", "negative", "absent")'
 new = '"later_quote", "later_page", "later_until", "negative")'
 tests = ["tests/test_printed_absent.py"]
 note = "the command drops --absent"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'if ident == "perimeter" and value == "solo" and not definition.solo:'
+new = 'if False:'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a bank records the parent company's figure"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}'
+new = 'needed = {*definition.qualifiers}'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a bank's figure needs no perimeter"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'if found.as_of_close and "as_of" in said and said["as_of"] != close:'
+new = 'if False:'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a figure of another date passes for the one of the close"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/printed.py"
+old = 'return date.fromisoformat(text).isoformat() == text'
+new = 'return bool(date.fromisoformat(text))'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "a date is stored in another form"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/report.py"
+old = 'footnotes.append(clean(said_of_it))'
+new = 'pass'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "the report does not say what the figure is of"
+
+[[mutation]]
+task = "fin-7"
+file = "src/valor/interrogation.py"
+old = '+ (f"{said}, " if said else "") + f"PDF p. {pages}")'
+new = '+ f"PDF p. {pages}")'
+tests = ["tests/test_printed_qualifiers.py"]
+note = "the judge is not told what the figure is of"
