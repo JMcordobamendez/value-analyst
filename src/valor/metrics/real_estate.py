@@ -24,6 +24,7 @@ from valor.model import (
     RESTATED_BASIS,
     Status,
 )
+from valor.numbers import same_value
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
 from valor.splits import is_jump
@@ -171,14 +172,15 @@ def diluted_shares_growth(g: Grid, y: int) -> Val:
 
 def distributions(g: Grid, y: int) -> Val:
     """What the shareholders received: the recorded figure; without it the dividends paid, unless the filer
-    also tags another distribution, which would be left out, or may have minorities, whose dividends the
-    tagged cash includes."""
+    also tags another distribution, which would be left out, or may have had minorities in the year or at
+    the close before, whose dividends the tagged cash includes."""
     name = f"distributions@{y}"
     if g.recorded("shareholder_distributions", y) is not None:
         return replace(_measure(g, "shareholder_distributions", y), name=name)
     if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):
         return missing(name, f"other_distributions_tagged:{OTHER_DISTRIBUTIONS.split(':')[-1]}")
-    if not no_minorities(g, y):
+    before = _minorities(g, y - 1)
+    if not no_minorities(g, y) or (before is not None and before[0] > 0):
         return missing(name, "dividends_may_hold_minorities")
     return calc(name, lambda paid: -paid, g.v("dividends_paid", y))
 
@@ -305,12 +307,14 @@ def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
 
 def no_minorities(g: Grid, y: int) -> bool:
     """Whether the accounts show that nobody but the parent has a share: a balance with none, or, where its
-    lines do not say, a consolidated profit tagged equal to the attributable one."""
-    held = _minorities(g, y)
-    if held is not None:
-        return not held[0]
+    lines do not say, a consolidated profit tagged the same as the attributable one. Two profits apart by
+    more than rounding are a share of others whatever the close says: they may have been bought out."""
     whole, own = g.v("net_profit", y).value, g.v("net_profit_attrib", y).value
-    return whole is not None and whole == own
+    tagged = whole is not None and own is not None
+    if tagged and not same_value(whole, own):
+        return False
+    held = _minorities(g, y)
+    return tagged if held is None else not held[0]
 
 
 def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:

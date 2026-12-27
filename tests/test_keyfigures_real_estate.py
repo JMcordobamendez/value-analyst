@@ -186,7 +186,7 @@ def test_a_negative_ffo_is_said_with_its_amount_and_has_no_multiple():
     assert figures(page)[PRICE_FFO] == "—"
     why, ours, like = footnote(page, PRICE_FFO)
     assert ours.startswith("FFO de 2025, calculado: -1.208,3 M EUR P½J; EPRA Earnings según la empresa: 297,")
-    assert like == LIKE_EPRA and "negativ" in why
+    assert like == LIKE_EPRA and why == "no significativa: «FFO, calculado» es cero o negativo"
 
 
 def test_a_missing_term_of_the_ffo_is_said_beside_its_two_rows():

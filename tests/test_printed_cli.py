@@ -211,6 +211,7 @@ def test_one_line_of_the_report_under_two_terms_of_the_ffo_is_warned_and_recorde
     assert code == 0, out
     said, = out["warnings"]
     assert "`fair_value_change`" in said and "page 4" in said and "counts once" in said
+    assert "if it is the same line, remove the one that is over" in said
 
 
 def test_a_part_of_minorities_the_accounts_do_not_show_is_warned_and_recorded(world):
@@ -229,6 +230,18 @@ def test_a_part_of_minorities_the_accounts_do_not_show_is_warned_and_recorded(wo
                "--effect", "absent", "--pdf", str(pdf), "--page", "4", "--quote",
                "Change in value of the properties (406)", "--reason", "none"]
     code, out = run(env, *nothing)
+    assert code == 0 and "warnings" not in out, out
+
+
+def test_no_advice_of_absent_where_the_profit_shows_minorities_the_close_does_not(world):
+    env, pdf = world
+    balance = [Fact(LEI, line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(value))
+               for line, value in (("total_equity", 8_000), ("equity_attrib", 8_000), ("net_profit", 900_000),
+                                   ("net_profit_attrib", 800_000))]
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    store.replace_facts(LEI, Source.ESEF_XBRL, [*facts(), *balance])
+    store.close()
+    code, out = run(env, *term(pdf, "minority_adjustments"))
     assert code == 0 and "warnings" not in out, out
 
 

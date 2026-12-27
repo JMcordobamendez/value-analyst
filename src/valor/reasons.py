@@ -534,6 +534,7 @@ DERIVED_NAMES_ES = {
     "company_ffo": "Resultado recurrente según la empresa",
     "ffo": "Beneficio sin tasaciones ni ventas",
     "ffo_per_share": "Beneficio sin tasaciones ni ventas, por acción",
+    "ffo_calculated": "FFO, calculado",  # an owner's, under its multiples
     "ffo_tax_inside": "Impuesto sobre beneficios que queda dentro",
     "vs_epra": "Diferencia con el beneficio EPRA",
     "vs_epra_pct": "Diferencia con el beneficio EPRA, en porcentaje",

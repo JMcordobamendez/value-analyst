@@ -75,9 +75,16 @@ def _zero_or_untagged(found: Val) -> bool:
 
 
 def _no_ventures(g: Grid, y: int) -> bool:
-    """The accounts show no joint ventures: their balance is tagged 0 and no result of them in the year says
-    otherwise."""
-    return g.v("associates_investments", y).value == 0 and _zero_or_untagged(g.v("associates_share", y))
+    """The accounts show no joint ventures: their balance is tagged 0, and the result of the year too or,
+    with that not tagged, the balance of the close before (they may have been sold in the year). A recorded
+    result of theirs inside the operating one says there were."""
+    inside = g.recorded("jv_result_in_operating_result", y)
+    if (inside and inside["effect"] != "absent") or g.v("associates_investments", y).value != 0:
+        return False
+    share = g.v("associates_share", y)
+    if share.value is None and share.reason == NOT_TAGGED:
+        return g.v("associates_investments", y - 1).value == 0
+    return share.value == 0
 
 
 def _ventures(g: Grid, y: int) -> Val:
@@ -94,7 +101,7 @@ def _minority(g: Grid, y: int) -> Val:
         held, name = owners._minorities(g, y), f"minority_adjustments@{y}"
         if owners.no_minorities(g, y):
             return Val(name, Decimal(0), Status.OFFICIAL)
-        if held is not None and not owners._large(held):
+        if held is not None and held[0] and not owners._large(held):
             share = (abs(held[0]) / held[1]).quantize(Decimal("0.000001"))
             return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{MINORITIES_IN_PARENT}:{share}",))
     return _term(g, "minority_adjustments", y)
@@ -163,7 +170,7 @@ def _multiples(g: Grid, y: int, m: mk.Market, ffo: Val) -> dict[str, Val]:
     """Price and payout over the FFO of the last year, with today's price; only where it is positive."""
 
     def over(name: str, amount: Val) -> Val:
-        return calc(name, lambda a, b: div(a, b, "ffo"), amount, ffo)
+        return calc(name, lambda a, b: div(a, b, "ffo_calculated"), amount, ffo)
 
     paid = owners.distributions(g, y)
     return {"price_ffo": over("price_ffo", m.cap), "payout_ffo": over("payout_ffo", paid)}
@@ -198,7 +205,8 @@ def epra_warnings(block: dict[str, Any]) -> list[str]:
         return []
     return [f"{year}: the FFO computed is {abs(cell['value']) * 100:.1f} % "
             f"{'over' if cell['value'] > 0 else 'under'} the EPRA Earnings of the report: check the sign and "
-            "the year of each recorded term, and that no figure is recorded twice"
+            "the year of each recorded term, and that no figure is recorded twice; a difference that stands "
+            "is often the coupon of the hybrids"
             for year, cell in block["ffo"]["series"]["vs_epra_pct"].items()
             if cell["value"] is not None and abs(cell["value"]) > EPRA_APART]
 
@@ -216,7 +224,8 @@ def entry_warnings(entry: PrintedMeasure, recorded: Sequence[PrintedMeasure], g:
                 and abs(other.value) == abs(entry.value)
                 and (shared := pages & {part.page for part in other.printed})):
             found.append(f"the same amount on page {min(shared)} is already recorded as `{other.measure}` of "
-                         f"{year} (id {other.id}): a line of the report counts once; remove the wrong one")
+                         f"{year} (id {other.id}): a line of the report counts once; if it is the same line, "
+                         "remove the one that is over")
     if entry.measure == "minority_adjustments" and owners.no_minorities(g, year):
         found.append(f"the accounts show no minorities in {year}: record `minority_adjustments` with "
                      "`--effect absent` unless the report prints a part of theirs")

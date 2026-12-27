@@ -614,6 +614,7 @@ def test_an_ffo_far_from_the_epra_earnings_is_warned():
     said, = [w for w in far["warnings"] if "EPRA" in w]
     assert said.startswith("2025: the FFO computed is 10.3 % over the EPRA Earnings")
     assert "sign" in said and "year" in said and "twice" in said
+    assert said.endswith("a difference that stands is often the coupon of the hybrids")
     under = ffo_analysis(entries=[*entries, entry("epra_earnings", 2025, 320_000)])
     assert [w for w in under["warnings"] if "6.9 % under" in w]
 

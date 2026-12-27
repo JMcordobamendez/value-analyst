@@ -156,12 +156,18 @@ MINORITIES_SHOWN_NONE = [
     {"minorities_bs": {2025: 0}, "total_equity": {2025: 8_000_000_000}},
     {"total_equity": {2025: 8_000_000_000}, "equity_attrib": {2025: 8_000_000_000}},
     {"net_profit": {2025: 786_129_000}, "net_profit_attrib": {2025: 786_129_000}},
+    # apart by the rounding of the filer
+    {"minorities_bs": {2025: 0}, "net_profit": {2025: 786_000_000},
+     "net_profit_attrib": {2025: 786_129_000}},
 ]
 MINORITIES_HELD_OR_UNKNOWN = [
     {},  # nothing says whether there are any
     {"total_equity": {2025: 8_000_000_000}},
     {"net_profit": {2025: 786_129_000}},
-    {"net_profit": {2025: 786_000_000}, "net_profit_attrib": {2025: 786_129_000}},
+    {"net_profit": {2025: 796_000_000}, "net_profit_attrib": {2025: 786_129_000}},
+    # bought out during the year: none at the close, and a profit of theirs
+    {"minorities_bs": {2025: 0}, "net_profit": {2025: 796_000_000},
+     "net_profit_attrib": {2025: 786_129_000}},
     {"minorities_bs": {2025: 1_000_000}, "total_equity": {2025: 8_000_000_000}},  # under 5 %, but not none
     {"total_equity": {2025: 8_000_000_000}, "equity_attrib": {2025: 5_000_000_000}},
 ]
@@ -189,6 +195,25 @@ def test_the_dividends_paid_may_hold_those_of_the_minorities(shown):
         "informe, el reparto a los accionistas de la matriz saldría de más")
     # the figure of the report wins whatever the balance says
     assert re_.distributions(merlin(add_lines=shown), 2025).value == D(236_000_000)
+
+
+@pytest.mark.parametrize("closes", [
+    {"minorities_bs": {2024: 1, 2025: 0}},
+    {"minorities_bs": {2025: 0}, "total_equity": {2024: 8_000_000_000},
+     "equity_attrib": {2024: 7_000_000_000}}])
+def test_the_dividends_may_hold_those_of_minorities_of_the_close_before(closes):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=closes)
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+    assert re_.distributions(merlin(add_lines=closes), 2025).value == D(236_000_000)
+
+
+@pytest.mark.parametrize("closes", [
+    {"minorities_bs": {2024: 0, 2025: 0}},
+    {"minorities_bs": {2025: 0}, "total_equity": {2024: 8_000_000_000}},  # the close before does not say
+    {"minorities_bs": {2025: 0}}])
+def test_a_close_before_with_no_minorities_or_not_saying_asks_nothing_more(closes):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=closes)
+    assert re_.distributions(g, 2025).value == D(123_316_000)
 
 
 # ---------------------------------------------------------------- a gap in any term is a gap
