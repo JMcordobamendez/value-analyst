@@ -289,6 +289,13 @@ SECOND_BAD = [
 ]
 
 
+# how reports name a part of a year by its months
+SECOND_GOOD += [f"En los primeros {n} meses de 2026 ganó 100 millones, un 5 % más que en los primeros {n} meses "
+                "de 2025." for n in ("tres", "seis", "nueve")]
+SECOND_BAD += [(PERIOD, f"En los primeros {n} meses de 2026 el ratio de gastos, {NET}, fue del 28 %, frente "
+                        "al 30 % de 2025.") for n in ("tres", "seis", "nueve")]
+
+
 @pytest.mark.parametrize("text", SECOND_GOOD)
 def test_a_good_sentence_of_the_second_review_passes(text):
     assert codes(text) == []

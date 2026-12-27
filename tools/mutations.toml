@@ -50803,3 +50803,11 @@ old = "|margen (?:bruto|EBIT))"
 new = ")"
 tests = ["tests/test_insurer_note.py"]
 note = "the gross margin is ruled out"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "|primeros (?:tres|seis) meses"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "the first months of a year are a part of it"

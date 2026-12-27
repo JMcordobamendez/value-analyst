@@ -6,7 +6,7 @@ prose only: a table is the engine's and says these things its own way, and a quo
 
 It is a net, not a judge. What escapes: the parent and the group in two sentences; a growth «in five years»
 with no year; a basis said of something else in the same paragraph; reserves called prudent beside any
-figure, or in a sentence with «según» or «si» for something else; «los primeros seis meses» beside a year.
+figure, or in a sentence with «según» or «si» for something else.
 It refuses, wrongly, a definition that gives a threshold other than «por encima/debajo del 100 %», and a
 doubt told otherwise («las reservas pueden ser prudentes»).
 """
@@ -65,7 +65,7 @@ HEDGED = re.compile(r"¿|\b(?:no (?:sabemos|podemos|lo hemos|se puede)|parecen?|
                     r"habría|si)\b", re.IGNORECASE)
 # the judgement with its sources, or a passage of the company
 BACKED = re.compile(r"\[(?:juicio: seguros\.reservas=|cita:|dato:)")
-PART_YEAR = re.compile(r"\b(?:trimestre|semestre|nueve meses)\b", re.IGNORECASE)
+PART_YEAR = re.compile(r"\b(?:trimestre|semestre|nueve meses|primeros (?:tres|seis) meses)\b", re.IGNORECASE)
 OF_PART_YEAR = re.compile(r"\b(?:trimestre|semestre|meses) de (?:19|20)\d\d", re.IGNORECASE)
 YEAR = re.compile(r"(?<![\d.,])(19\d\d|20\d\d)(?![\d]|[.,]\d)")
 FIRST_COMPARABLE_YEAR = 2022
