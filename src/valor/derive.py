@@ -45,7 +45,8 @@ from decimal import Decimal
 from typing import Any
 
 from valor.calc import weakest
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
+from valor.chart import RENTS_NOTE
+from valor.model import GROSS_OVER_RENTS, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
 USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
           Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)
@@ -228,6 +229,8 @@ def _gross_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
     for name, part in (("revenue", revenue), ("cost_of_sales", cost)):
         if _state(part) == "unusable":
             return _refused("gross_profit", template, f"component_unusable:{name}")
+    if (revenue.detail or {}).get("candidate_note") == RENTS_NOTE:  # type: ignore[union-attr]
+        return _refused("gross_profit", template, GROSS_OVER_RENTS)
     return _build("gross_profit", [("revenue", revenue), ("cost_of_sales", cost)],  # type: ignore[list-item]
                   _GROSS_PROFIT_HOW, revenue.value - cost.value)  # type: ignore[union-attr, operator]
 

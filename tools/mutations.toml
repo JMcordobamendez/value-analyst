@@ -35065,14 +35065,6 @@ note = "a newer sign flip replaces the outflow"
 [[mutation]]
 task = "re-9"
 file = "src/valor/normalise.py"
-old = "    left_out += flipped\n"
-new = ""
-tests = ["tests/test_normalise_ifrs.py"]
-note = "a receipt set aside leaves no trace"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
 old = "o.value == -paid.value and"
 new = "o.value > 0 and"
 tests = ["tests/test_normalise_ifrs.py"]
@@ -50197,3 +50189,219 @@ old = '''if not _years_only([token for token, _ in row]))'''
 new = ''')'''
 tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
 note = 'a heading of years is no row of the table'
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "    left_out += [*flipped, *apart]\n"
+new = "    left_out += apart\n"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a receipt set aside leaves no trace"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "a property company reads its rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "no other company reads rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "unless_tagged=tuple(f\"{mapping.taxonomy}:{c}\" for c in found[\"unless_tagged\"]),"
+new = "unless_tagged=(),"
+tests = ["tests/test_rental_income.py"]
+note = "sales beside the rents leave a gap"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=ranked[-1].rank + 1, part=False, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "sales at zero are no sales"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=0, part=True, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are the last resort"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "        if apart:  # rents and other"
+new = "        if False:  # rents and other"
+tests = ["tests/test_rental_income.py"]
+note = "the gap says that rents and sales are tagged apart"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "        detail[\"candidate_note\"] = cand.note"
+new = "        pass"
+tests = ["tests/test_rental_income.py"]
+note = "the figure says it is the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/calc.py"
+old = "derived = (*derived, str(said))"
+new = "derived = derived"
+tests = ["tests/test_rental_income.py"]
+note = "the note reaches the figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth across the change of tag is checked"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if out.value is None:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth of rents alone is a figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/latest.py"
+old = "        return \"rents\"  # one piece"
+new = "        pass  # one piece"
+tests = ["tests/test_rental_income.py"]
+note = "no twelve months of rents and another line"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "if other is not None:\n                if latest"
+new = "if False:\n                if latest"
+tests = ["tests/test_rental_income.py"]
+note = "sales of any report take the rents out"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "    \"RevenueFromRenderingOfServices\",\n"
+new = ""
+tests = ["tests/test_rental_income.py"]
+note = "services beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromConstructionContracts\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "works beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/returns.py"
+old = "if RENTS_NOTE in g.v(\"revenue\", y).notes:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross margin over the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/latest.py"
+old = "if RENTS_NOTE in shown[\"revenue\"].notes:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross margin over twelve months of rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/derive.py"
+old = "if (revenue.detail or {}).get(\"candidate_note\") == RENTS_NOTE:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "no gross profit derived from the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/integrity.py"
+old = "f.detail.get(\"candidate_note\") == RENTS_NOTE for"
+new = "False for"
+tests = ["tests/test_rental_income.py"]
+note = "the identity is not checked against the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "return missing(out.name, ACROSS_RENTS)"
+new = "return out"
+tests = ["tests/test_rental_income.py"]
+note = "no growth across the change of tag"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/report.py"
+old = ", (cell.get(\"detail\") or {}).get(\"candidate_note\"))"
+new = ",)"
+tests = ["tests/test_rental_income.py"]
+note = "a line of the accounts is said to be the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/report.py"
+old = "for code in (*DEBT_NOTES, RENTS_NOTE):"
+new = "for code in DEBT_NOTES:"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are said beside the figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromHotelOperations\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "hotel sales beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"OtherRevenue\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "other revenue beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromSaleOfFoodAndBeverage\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "food and drink beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "first, *between, last)"
+new = "first, last)"
+tests = ["tests/test_rental_income.py"]
+note = "a year of sales between the ends of a CAGR of rents is not seen"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if (v := series(g, t)).value is not None]"
+new = "if (v := series(g, t)) is not None]"
+tests = ["tests/test_rental_income.py"]
+note = "a year with no figure between stops the CAGR of the rents"

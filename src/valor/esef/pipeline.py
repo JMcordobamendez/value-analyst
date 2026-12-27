@@ -35,7 +35,7 @@ from typing import Any
 from valor import kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
-from valor.chart import Chart, Mapping, note_only_lines
+from valor.chart import Chart, Mapping, note_only_lines, with_rents
 from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
@@ -243,6 +243,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                after_store=None
                ) -> EsefFetchReport:
     reports_read = [chosen[end].report for end in window]
+    if kinds.spec(kind.kind).rents_are_revenue:
+        mapping = with_rents(mapping)
     # decided from the plain facts: only a property company reads the restated balances
     restates = kinds.spec(kind.kind).restates
     raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]

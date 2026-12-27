@@ -14,7 +14,7 @@ from decimal import Decimal
 from itertools import combinations, product
 from typing import Any
 
-from valor.chart import Chart, Mapping
+from valor.chart import RENTS_NOTE, Chart, Mapping
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Status
 from valor.numbers import unit_of
 from valor.sec.facts import RawFact, is_standard_concept
@@ -332,6 +332,10 @@ def check_integrity(
                 continue
             if why:
                 results.append(IdentityResult(identity.id, year, NOT_CHECKED, why))
+                continue
+            if identity.id == "is_gross_profit" and any(
+                    f.detail.get("candidate_note") == RENTS_NOTE for _, _, _, f in found):
+                results.append(IdentityResult(identity.id, year, NOT_CHECKED, "the revenue is the rents"))
                 continue
             terms = [(s, line, f, f.value) for s, line, _, f in found
                      if f is not None and f.value is not None]
