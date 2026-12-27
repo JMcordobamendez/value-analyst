@@ -49,6 +49,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     key_rows,
     shares_growth_label,
     window_label,
+    without_hybrid,
     years_text,
 )
 from valor.kinds import SPECS
@@ -1964,6 +1965,10 @@ def with_basis(analysis: dict[str, Any], group: str,
     twins right above their rows (only when the analysis holds their series). In the cash group, the rows
     of the working capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
+    if group == INSURER_BLOCK:  # the mean of its equity takes the year before too
+        years = [int(y) for y in analysis["fiscal_years"]]
+        hybrid = without_hybrid(analysis, [str(y) for y in (min(years) - 1, *years)])
+        rows = [(key, label + hybrid if key == "insurer_roe" else label, kind) for key, label, kind in rows]
     if group == "cash":
         cash = (analysis.get("series") or {}).get("cash") or {}
         found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())
@@ -2730,7 +2735,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
     add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
     close()
-    add(f"Precio / valor contable ({last})", market["ratios"]["price_book"], "times")
+    hybrid = without_hybrid(analysis, [str(last)]) if analysis.get(INSURER_BLOCK) else ""
+    add(f"Precio / valor contable{hybrid} ({last})", market["ratios"]["price_book"], "times")
     close()
     for key in NORMALISED_YIELDS:
         if key not in market["yields"]:  # an analysis that predates the figure has none of these rows

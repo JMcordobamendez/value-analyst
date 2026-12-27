@@ -5,12 +5,13 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 
-from insurer_support import company, facts, grid, record, records
+from insurer_support import analysis, company, facts, grid, record, records
 from metric_support import facts_of
 from test_references import stubs
 
-from valor import report
+from valor import keyfigures, report
 from valor.fx import FxBook
 from valor.interrogation import GRAHAM_COUNTS
 from valor.metrics import insurer
@@ -30,17 +31,20 @@ def answer(quote=None, **given):
 def test_financial_strength_is_not_applicable_and_is_not_a_fail():
     found, criteria = answer()
     assert criteria["liquidity"]["verdict"] == "not_applicable"
-    assert criteria["liquidity"]["why"] == "insurer_kind_rule" and criteria["liquidity"]["figures"] == {}
+    assert criteria["liquidity"]["why"] == "insurer_liquidity_rule" and criteria["liquidity"]["figures"] == {}
     assert found["not_applicable"] == 1
     assert found["passed"] + found["covered"] + found["failed"] + found["unknown"] + 1 == found["of"]
     text = report.graham_table(found)
     assert "No aplicable" in text and "no aplicables 1" in text
-    assert "no se muestra, por regla, en una aseguradora" in text and "Ratio corriente " not in text
+    assert "el balance no separa lo corriente; mira la solvencia" in text and "Ratio corriente " not in text
+    assert "no se muestra, por regla" not in text
 
 
 def test_the_size_is_the_revenue_of_the_insurance_contracts():
     _, criteria = answer()
-    assert D(criteria["size"]["figures"]["insurance_revenue_eur"]["value"]) == 1300
+    figures = criteria["size"]["figures"]
+    assert "insurance_revenue_eur" in figures and figures["insurance_revenue_eur"]["value"] is not None
+    assert D(figures["insurance_revenue_eur"]["value"]) == 1300
     assert criteria["size"]["label"].startswith("Tamaño: ingresos por seguro")
     table = report.graham_table(answer()[0])
     assert "Ingresos por seguro (M EUR)" in table and "Ventas" not in table
@@ -85,6 +89,7 @@ def test_growth_over_ten_years_is_unknown_because_of_the_change_of_standard():
 def test_the_note_can_quote_the_count_of_what_does_not_apply():
     analysis, accounts, _, latest = stubs()
     refs = build_references(analysis, accounts, answer()[0], latest)
+    assert "graham.not_applicable" in refs
     assert refs["graham.not_applicable"]["values"]["current"]["value"] == "1"
     assert GRAHAM_COUNTS["not_applicable"] == "Criterios de Graham no aplicables"
     assert "graham.not_applicable" not in build_references(*stubs())
@@ -129,3 +134,45 @@ def test_what_does_not_apply_takes_the_reason_of_the_rule_of_its_kind():
     criterion = _not_applicable(g, "size", "Tamaño", 2025)
     assert (criterion["verdict"], criterion["why"]) == ("not_applicable", g.spec.rule_out.reason)
     assert criterion["years"] == [2025] and criterion["figures"] == {}
+
+
+NO_HYBRID = "(sin el capital híbrido)"
+
+
+def labelled(*amounts):
+    """What the first page, the tables and Graham call the figures that leave the hybrid capital out."""
+    hybrid = [record("hybrid_capital", y, v) for y, v in amounts]
+    kept = records(without=[("hybrid_capital", y) for y, _ in amounts], extra=hybrid)
+    found = analysis(entries=kept, price="10")
+    page = {c.short: c.label for c in keyfigures.key_rows(found)}
+    table = "\n".join(report.metrics_tables(found).values())
+    market = "\n".join(report.market_tables(found).values())
+    checked = graham(company(entries=kept), facts(), None, FxBook({}), today=TODAY)
+    criterion = {c["id"]: c for c in checked["criteria"]}["price_book"]["label"]
+    return {"page_price_book": page["precio / valor contable"], "page_roe": page["ROE"],
+            "table_roe": next(r for r in table.splitlines() if "Rentabilidad sobre el patrimonio" in r),
+            "market": next(r for r in market.splitlines() if "Precio / valor contable" in r),
+            "graham": criterion}
+
+
+def test_the_labels_say_that_the_hybrid_capital_is_left_out():
+    said = labelled((2025, 100))
+    assert all(NO_HYBRID in text for text in said.values()), said
+
+
+def test_with_no_hybrid_capital_the_labels_say_nothing_of_it():
+    said = labelled()
+    assert not any(NO_HYBRID in text for text in said.values()), said
+
+
+def test_the_return_on_equity_says_it_for_either_year_of_its_mean_and_the_price_only_for_the_last():
+    said = labelled((2024, 100))
+    assert NO_HYBRID in said["page_roe"] and NO_HYBRID in said["table_roe"]
+    assert not any(NO_HYBRID in said[key] for key in ("page_price_book", "market", "graham"))
+
+
+def test_the_template_counts_the_criteria_that_do_not_apply():
+    templates = Path(__file__).parents[1] / "plugin/skills/value-analyst/templates"
+    template = (templates / "note.md").read_text("utf-8")
+    line = next(row for row in template.splitlines() if "de 7 criterios" in row)
+    assert "de 7 criterios <<" in line and "{{valor:graham.not_applicable}} no aplicable" in line

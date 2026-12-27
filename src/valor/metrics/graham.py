@@ -20,7 +20,8 @@ from valor.analysis import AnalysisError
 from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
-from valor.metrics import equity, eur, insurer
+from valor.keyfigures import WITHOUT_HYBRID
+from valor.metrics import blocks, equity, eur, insurer
 from valor.metrics import market as mk
 from valor.metrics.blocks import (
     TOTAL_DEBT,
@@ -70,10 +71,11 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
     return None if val.value is None else test(val.value)
 
 
-def _not_applicable(g: Grid, id_: str, label: str, last: int) -> dict[str, Any]:
-    """A criterion that the rule of the kind does not ask: never passed or failed."""
+def _not_applicable(g: Grid, id_: str, label: str, last: int, why: str | None = None) -> dict[str, Any]:
+    """A criterion that the kind does not ask: never passed or failed. ``why``: a reason of its own, in place
+    of that of the rule of the kind, whose words are of a figure that is not shown."""
     assert g.spec.rule_out is not None
-    return _criterion(id_, label, NOT_APPLICABLE, g.spec.rule_out.reason, years=[last])
+    return _criterion(id_, label, NOT_APPLICABLE, why or g.spec.rule_out.reason, years=[last])
 
 
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
@@ -113,7 +115,7 @@ LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plaz
 
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
     if g.spec.insurance:  # spec of insurers, E: never «no cumple», its balance has no current part
-        return _not_applicable(g, "liquidity", LIQUIDITY_LABEL, last)
+        return _not_applicable(g, "liquidity", LIQUIDITY_LABEL, last, "insurer_liquidity_rule")
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
@@ -225,7 +227,9 @@ def per(per3: Val, last: int) -> dict[str, Any]:
 
 
 def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
-    label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
+    hybrid = blocks.recorded(g, "hybrid_capital", last, "").value if g.spec.insurance else None
+    label = (f"Precio / valor contable{WITHOUT_HYBRID if hybrid else ''} no superior a 1,5, "
+             "o PER x P/VC no superior a 22,5")
     pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)
     figures = {"price_book": pb, "per3": per3}
     if pb.value is not None and pb.value <= PB_MAX:

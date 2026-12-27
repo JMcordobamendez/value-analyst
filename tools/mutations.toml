@@ -53693,7 +53693,79 @@ note = "a tagged dividend is not said to be read on the page"
 [[mutation]]
 task = "ins-12"
 file = "src/valor/metrics/graham.py"
-old = 'return _criterion(id_, label, NOT_APPLICABLE, g.spec.rule_out.reason, years=[last])'
-new = 'return _criterion(id_, label, NOT_APPLICABLE, "kind_rule", years=[last])'
+old = 'why or g.spec.rule_out.reason, years=[last])'
+new = 'why or "kind_rule", years=[last])'
 tests = ["tests/test_insurer_graham.py"]
 note = "what does not apply says the rule of its own kind"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = '''last, "insurer_liquidity_rule")'''
+new = '''last)'''
+tests = ["tests/test_insurer_graham.py"]
+note = "liquidity says its own reason, not that of a figure not shown"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''return WITHOUT_HYBRID if any(Decimal(str(amount or 0)) != 0 for amount in amounts) else ""'''
+new = '''return ""'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the labels say the hybrid capital is left out"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''if any(Decimal(str(amount or 0)) != 0 for amount in amounts)'''
+new = '''if amounts'''
+tests = ["tests/test_insurer_graham.py"]
+note = "with no hybrid capital nothing is said"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''"Precio / valor contable" + without_hybrid(analysis, [last])'''
+new = '''"Precio / valor contable"'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of the first page says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''"Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last])'''
+new = '''"Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [last])'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the return on equity takes the year before too"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '''label + hybrid if key == "insurer_roe" else label'''
+new = '''label'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the return on equity of the table says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '''add(f"Precio / valor contable{hybrid} ({last})"'''
+new = '''add(f"Precio / valor contable ({last})"'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of the market table says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = '''Precio / valor contable{WITHOUT_HYBRID if hybrid else ''}'''
+new = '''Precio / valor contable'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the criterion of Graham says it"
+
+[[mutation]]
+task = "ins-12"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''pon «({{valor:graham.not_applicable}} no aplicable)»'''
+new = '''pon nada'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the note counts the criteria that do not apply"

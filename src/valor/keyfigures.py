@@ -456,6 +456,17 @@ def _said_so(analysis: dict[str, Any], measure: str, year: str) -> str:
     return f" ({said})" if said else ""
 
 
+# said after a figure on the equity of an insurer when there is hybrid capital to leave out
+WITHOUT_HYBRID = " (sin el capital híbrido)"
+
+
+def without_hybrid(analysis: dict[str, Any], years: Iterable[str]) -> str:
+    """``WITHOUT_HYBRID`` when the hybrid capital recorded for any of ``years`` is not zero."""
+    cells = (analysis.get("recorded") or {}).get("hybrid_capital") or {}
+    amounts = ((cells.get(year) or {}).get("value") for year in years)
+    return WITHOUT_HYBRID if any(Decimal(str(amount or 0)) != 0 for amount in amounts) else ""
+
+
 def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
                  ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
     """The first page of an insurer (spec of insurers, D): every row there, whatever is missing."""
@@ -473,8 +484,10 @@ def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str
     payout = cell("insurer_payout")
     only = payout is not None and ONLY_DIVIDENDS in payout.get("notes", ())
     rows = [
-        Choice("Precio / valor contable", "times", price["price_book"], short="precio / valor contable"),
-        Choice("Rentabilidad sobre el patrimonio", "pct", cell("insurer_roe"), short="ROE"),
+        Choice("Precio / valor contable" + without_hybrid(analysis, [last]), "times", price["price_book"],
+               short="precio / valor contable"),
+        Choice("Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last]),
+               "pct", cell("insurer_roe"), short="ROE"),
         Choice("PER, con el beneficio entre las acciones", "times", price["per"], short="PER"),
         Choice("Margen técnico, neto de reaseguro", "pct", cell("underwriting_margin"),
                short="margen técnico"),
