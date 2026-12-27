@@ -46,4 +46,4 @@ De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y c
 
 ### Del beneficio a lo que se repite
 
-<<Qué parte del resultado del año es revalorización, venta de inmuebles o resultado de negocios conjuntos, partida a partida con su referencia. Si la empresa publica EPRA Earnings o un FFO propio, qué suma y qué quita, y cuáles de esos ajustes vuelven todos los años; si no lo publica, se dice que no se sabe y no se calcula. Si cambió de criterio contable, desde qué año y qué cifras dejan de ser comparables.>>
+<<Qué parte del resultado del año es revalorización, venta de inmuebles o resultado de negocios conjuntos, partida a partida con su referencia, y qué queda al quitarla según la tabla de la sección 4 (con el nombre que ella le da: en una empresa que también promueve no es un FFO). El cálculo es solo el del motor: si le falta una partida, se dice cuál. Si la empresa publica EPRA Earnings o una cifra recurrente propia, las partidas que suma y las que quita, cada una con su página, y cuáles vuelven todos los años; si no publica ninguna, se dice. Si cambió de criterio contable, desde qué año y qué cifras dejan de ser comparables.>>

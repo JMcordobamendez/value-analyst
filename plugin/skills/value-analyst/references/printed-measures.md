@@ -82,7 +82,10 @@ of the workflow says.
    statement and never in the tag. If the item is below the operating result or does not exist, `--effect absent` with the
    passage that shows it. Each of the three is recorded with its effect or as `absent`: a missing one is a gap,
    never zero, and `property_operating_result` is then not computed.
-3. The rest of the list of your reference.
+3. **The other terms of the FFO**, same years, each with `--effect` or `absent`: `impairments`, `financial_value_change`,
+   `tax_on_adjustments`, `hybrid_coupon` and, where your reference says, those of joint ventures, minorities and buildings sold
+   from inventories. One term missing and there is no FFO for that year, not even a partial one.
+4. The rest of the list of your reference.
 
 **Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
 
@@ -112,6 +115,30 @@ Often more than one page prints something that could be taken.
 - `development_margin`: homes only, after selling costs (the net margin), not the gross one.
 - A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
   `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.
+
+For the FFO the sign is that of the profit: `--effect raises` when the profit stands higher because of the item, `--effect lowers`
+when the item took from it, as a tax charged on a revaluation does. A line that an EPRA table subtracts is `--effect raises`; one
+that it adds is `--effect lowers`.
+
+- `impairments`: impairment and changes of value of goodwill, holdings, property carried at cost and, where the company does not
+  develop, buildings held for sale; never of receivables.
+- `financial_value_change`: changes of value of derivatives and other instruments, with the cost of cancelling debt.
+- `tax_on_adjustments`: the tax tied to what is taken off. First, the lines (iv) and (x) of the company's EPRA table. Only without
+  them, the deferred tax of the year in the tax note, plus any tax on sales or on entry into an exempt regime that the note prints.
+  Never all the deferred tax in a year with an entry tax: much of it offsets current tax that stays in the profit.
+- `jv_adjustments`: those same items inside the joint ventures, on the company's part.
+- `minority_adjustments`: the share of the non-controlling interests in all of them. The line of the EPRA table covers every line
+  above it: add nothing for the margin of buildings sold.
+- `hybrid_coupon`: the coupon of hybrid or perpetual instruments booked in equity; with none, `absent` with the passage of equity
+  that shows it. The tax credited on that coupon is not added.
+- `trading_margin`: what the buildings sold from inventories left, before tax and with any write-down of them. Take it from the
+  income statement, never from line (ii) of the EPRA table, which also holds sales of investment property and would count them
+  twice. With sales and cost printed but no margin, record `trading_sales` and `trading_cost` instead: both forms in one year are
+  refused as a gap. If what was in inventories are not buildings, or none was sold, `--effect absent` with the passage that says
+  so. A building bought and sold within one year leaves both closes of inventories at 0 and the engine does not ask: look at the
+  income statement and, if there was such a sale, record it.
+- `company_ffo`: the company's own figure, under the names FFO, FFO I or II, recurring net income or «resultado recurrente», the
+  one before works, with its definition. AFFO takes off works: it goes in the prose, not here.
 
 ## Before recording
 

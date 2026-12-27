@@ -8,8 +8,9 @@ is left for the shareholder after keeping the rent, and whether each share has m
 - **PER and margins**: the profit holds changes of value that nobody has paid.
 - **FCF normalizado, maintenance capex, ROCE, ROIC, EV/EBIT**: the engine refuses them for this kind and says why.
 - **The dividend yield as proof of anything**: a SOCIMI must distribute; the question is with whose money.
-- **An FFO of your own**: subtracting a revaluation from the profit is wrong when there is deferred tax or minorities. Without a
-  printed EPRA Earnings, say that it is not known.
+- **Your own sums on the profit**: an FFO is never by hand, only the engine's (table `ffo`). A revaluation taken off the profit
+  alone is wrong: the deferred tax and the minorities' share that go with it come off too. With a term missing there is no figure:
+  say which one is not known.
 
 ## Measures to record
 
@@ -17,13 +18,15 @@ is left for the shareholder after keeping the rent, and whether each share has m
 |---|---|
 | Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest whose report can be opened, five years back or more if possible) |
 | If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share`, `net_initial_yield`, `minority_property` (only with minorities; above 5 % of total equity `price_discount` needs it) |
+| For the FFO, the same two years, and more where their reports are open (the table shows up to five) | `impairments`, `financial_value_change`, `tax_on_adjustments`, `jv_adjustments` (only if the accounts tag associates), `minority_adjustments` (only above 5 % of total equity), `hybrid_coupon`; `company_ffo` when the company publishes one |
+| For the FFO too, only where the company does not develop and had inventories at the close of the year or of the one before | `trading_margin`, or `trading_sales` and `trading_cost` |
 | When `distributions` is a gap, or the cash flow statement shows money returned to the shareholders besides dividends (share premium, capital) | `shareholder_distributions`: **everything** paid to the shareholders in the year, dividends included; two rows of the statement are two `--part` |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
 ## What the engine gives
 
-Tables `metrics_real_estate`, `printed_measures` and, where the company does not also develop, `price_discount`.
+Tables `metrics_real_estate`, `ffo`, `printed_measures` and, where the company does not also develop, `price_discount`.
 The figures that carry the argument:
 
 - `property_operating_result`: the operating result plus depreciation, without revaluation, sales of fixed assets or joint
@@ -52,6 +55,11 @@ The figures that carry the argument:
   rows is a value of the share or a target.
 - `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
 - `fair_value_share`: how much of the profit is appraisal.
+- `ffo` («Del beneficio al FFO»): the profit of the parent's shareholders without appraisals, sales or other changes of value, and
+  without the tax and minorities that go with them. It is not cash: the works on the buildings are not taken off. The like measure
+  is the EPRA Earnings; a company's own FFO leaves out what it chooses. The tax left inside is printed: a large one asks whether the
+  split was well copied. Where the company also develops the table has another name and your prose follows it: never call it an FFO
+  there. Cite its figures as `{{valor:metric.ffo:2025}}`, `{{valor:metric.vs_company:2025}}` and `{{valor:market.price_ffo}}`.
 - `payout_epra`: what was paid out of what was earned with rents.
 - `diluted_shares_growth`, on the first page. The count is the mean of the year: an issue of last July still moves this year's.
 
