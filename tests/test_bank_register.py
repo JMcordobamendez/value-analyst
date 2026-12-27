@@ -1237,3 +1237,12 @@ def test_a_line_of_a_drawing_across_a_figure_covers_it(tmp_path, stroke):
     code, message = refused(tmp_path, over("111.111", f'<img src="{line}" style="width:50pt;height:14pt;'
                                                       'display:block"/>'))
     assert code == "register_not_printed" and "covered" in message, message
+
+
+@pytest.mark.parametrize("line", [
+    "El perímetro consolidado a 31 de diciembre de 2025",
+    "Cuentas anuales consolidadas no formuladas a 31 de diciembre de 2025",
+    "Estados financieros consolidados, véase la nota al 31 de diciembre de 2025",
+], ids=["starts-with-no-statement", "not-drawn-up", "see-elsewhere"])
+def test_a_dated_line_that_is_no_title_says_no_perimeter(tmp_path, line):
+    assert asked(tmp_path, xhtml(ONE.format(GOOD), ONE.format(f"<div>{line}</div>"))).perimeter is None
