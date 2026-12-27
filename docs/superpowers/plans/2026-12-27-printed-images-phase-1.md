@@ -4,8 +4,6 @@
 > and one reviewer per task) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5, 6, 7, 8. The Closing is added in a later commit.
-
 **Goal:** Record `net_initial_yield` and `minority_property` when a report prints them only inside a
 picture, read by two blind readers and held by the table's own arithmetic, and say in the note that the
 figure was read in a picture.
@@ -26,11 +24,10 @@ No new dependency.
 ## Where the code stands
 
 Tasks 0 to 5 are written in the `claude/images-*` branches; **where a branch and the text of a task differ,
-the branch rules**. Task 8 is written against `claude/images-record`. For Tasks 6 and 7, three differences of
-that branch from the text below:
+the branch rules**. Task 8 is written against `claude/images-record`. For Tasks 6 and 7, what to know of
+that branch beside the text below:
 
-- `Returned.stored()` has no `png_sha256`: add `"png_sha256": self.png_sha256` to it (Task 7 compares it for
-  each reading).
+- `Returned.stored()` keeps `png_sha256` since `ad8626c`, as Task 7 expects.
 - `blocks.recorded` now gives its value `bases=g.bases(measure, y, entry.get("pdf_sha256"))`: keep it beside
   the `IMAGE` flag of Task 6. In `report.py`, `typed_signs_es` stays beside `image_note`.
 - `claude/images-record` does not hold `claude/images-mark` (Task 5), which Task 6 needs. When
@@ -96,7 +93,7 @@ T5 mark I ───────────────────────�
 
 - **At once:** T0, T1 and T5. Then T2 and T3 follow T1 one after the other (T3 imports `imageread`, T2
   imports `imagetable`). T6 and T7 can go at once after T4 and T5; both append to `tools/mutations.toml`
-  (keep both sides). T6 and T7 both add to `tests/test_report_image.py`: T6 creates it, T7 appends, so if
+  (join them as the Closing says). T6 and T7 both add to `tests/test_report_image.py`: T6 creates it, T7 appends, so if
   they run at once T7 leaves its test for the merge.
 - **Cloud session (no `tests/golden/pdf`):** T0 to T8. Every fixture is drawn by the tests themselves or is
   in the repository (`tests/golden/esef/INSUR` is tracked). T4 and later start from `origin/claude/base`,
@@ -5021,6 +5018,100 @@ git commit -m "docs: tell the skill how a figure printed as a picture is read"
 ```
 
 ---
+
+### Closing (local only)
+
+For the session that joins the branches. It needs the machine with `tests/golden/pdf` and the real PDF. The
+joining below was tried on 2026-12-27 in a scratch copy with `claude/base` (`31f83e0`),
+`claude/images-record` (`ad8626c`, which holds `images-cut` and `images-check`), `claude/images-mark`
+(`73104e0`) and Task 8. Tasks 6 and 7 did not exist yet, and `fix/colonial-small` was tried separately on an
+earlier base. On that joined tree `ruff` was clean, `tests/test_image_*.py`, `tests/test_skill_*.py` and
+`tests/test_report_baseline.py` gave 602 passed, and the frozen report did not move.
+
+- [ ] **Join**, one branch at a time, running `RUFF check src tests tools` after each: `claude/base`,
+  `claude/images-record`, `claude/images-mark`, `claude/images-note`, `claude/images-recheck`, Task 8,
+  `fix/colonial-small` if it is not in the base by then, and `main`. What clashed, and how it is resolved:
+  - `tools/mutations.toml`, nearly every time. Do not «keep both sides» of the hunks: a hunk can cut a row in
+    half. With the file in conflict, run this from the root of the checkout:
+
+```python
+import subprocess, tomllib
+
+def rows(stage):
+    text = subprocess.run(["git", "show", f":{stage}:tools/mutations.toml"], capture_output=True, text=True,
+                          check=True).stdout
+    head, *blocks = text.split("[[mutation]]\n")
+    return head, [b.rstrip() for b in blocks]
+
+(_, base), (head, ours), (_, theirs) = rows(1), rows(2), rows(3)
+gone = set(base) - set(theirs)  # what the other side removed or changed
+kept = [b for b in ours if b not in gone]
+kept += [b for b in theirs if b not in base and b not in ours]
+text = head + "".join(f"[[mutation]]\n{b}\n\n" for b in kept).rstrip() + "\n"
+tomllib.loads(text)
+open("tools/mutations.toml", "w", encoding="utf-8").write(text)
+print(len(ours), len(theirs), "->", len(kept))
+```
+
+  - `README.md` (`images-mark`): keep the README of `main` with its row `I`; the old paragraph of marks goes.
+  - `tools/report_baseline.py` (`images-mark`): keep the base's rows `MERLIN` and `INSUR`, and add to `INSUR`
+    the `printed=(...)` of Task 0 (and the field `Frozen.printed`).
+  - `tests/golden/report_baseline.json`: take either side; the next step writes it.
+  - `fix/colonial-small`: `printed.py` (keep both imports of `pagequote`), and add the
+    `printed._check_not_a_row` call of «Where the code stands».
+- [ ] **Not one byte (§13).** The frozen report is captured on the base **without** any code of images, and
+  the joined tree must give the same. Never write the baseline from a tree that has `src/valor/image*.py`.
+
+```bash
+git worktree add <a new folder> origin/claude/base
+cp tools/report_baseline.py <a new folder>/tools/
+(cd <a new folder> && PYTHONPATH=$PWD/src <main checkout>/.venv/bin/python tools/report_baseline.py --write)
+cp <a new folder>/tests/golden/report_baseline.json tests/golden/
+PY tools/report_baseline.py
+git worktree remove --force <a new folder>
+```
+
+  Expected: the last `report_baseline.py` prints nothing and exits 0 (it did, in the trial). Commit the json.
+- [ ] **Stale rows.** Every row of `tools/mutations.toml` whose file these branches touched has its `old`
+  exactly once. The base has stale rows of its own: compare with it.
+
+```bash
+PY - <<'EOF'
+import subprocess, tomllib
+from pathlib import Path
+base = "origin/claude/base"
+touched = set(subprocess.run(["git", "diff", "--name-only", base], capture_output=True, text=True).stdout.split())
+for r in tomllib.loads(Path("tools/mutations.toml").read_text(encoding="utf-8"))["mutation"]:
+    if r["file"] in touched and Path(r["file"]).read_text(encoding="utf-8").count(r["old"]) != 1:
+        was = subprocess.run(["git", "show", f"{base}:{r['file']}"], capture_output=True, text=True).stdout
+        if was.count(r["old"]) == 1:
+            print(r["task"], r["file"], repr(r["old"]))
+EOF
+```
+
+  Expected: no line.
+- [ ] **Whole suite**, in the background:
+  `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 PY -m pytest -q --basetemp=<a temporary folder>`
+  Expected: all pass, but for what `origin/claude/base` of that day fails by itself (the commit of
+  `images-record` reports 15 such tests in `test_parts_record.py` and `test_printed_cli.py` at `3301fe2`).
+  Run the same files on the base before blaming the join.
+- [ ] **Mutations:** every row whose `file` this work touched, the branches' own labels included. List the
+  labels with `grep -o 'task = "img-[0-9]*"' tools/mutations.toml | sort -u`, then run
+  `PY tools/mutate.py --task <label>` for each. Expected: all killed. Run them one at a time: the tool edits
+  the files in place.
+- [ ] **Acceptance on the real PDF** (§13; `Annual Results 2025_3.pdf`, SHA-256 `631824be…efc2a`, not in the
+  repository: it is the company's public download; ask Josemi for his copy). Already seen with the reviewed
+  cut: the yield's table is picture 2 of page 36 and the balance is picture 2 of page 38, both with `refused`
+  null and whole; neither 3.75 nor 986 is printed as text where it would refuse them. With the skill
+  installed from the joined branch:
+  1. Record the yield (3.75) and the minority property (986 millions) by T8's steps, with two readers that
+     see the picture and nothing else.
+  2. Refusals by code: 3.94 typed for the plain row; 3.28 for 2025; 896, 968 and 966 for 986; 986 in
+     thousands; 8 of net debt; a return edited after `image-return`; one with `?`; 986 without `--anchor`;
+     the sum of page 38 leaving out «Share of material associates».
+  3. `report-tables`: `price_discount` gives its figures with `I` and the footnote; `render-pdf` and
+     `check-pdf` pass; look at the page with the legend.
+  4. `audit-copy`: the PNG is in `sources/`, no path of the machine in any file.
 
 ## Acceptance (§13) and the test that holds each
 
