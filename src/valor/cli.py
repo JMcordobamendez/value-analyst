@@ -47,7 +47,7 @@ from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
-from valor.imagemeasure import add_image_measure
+from valor.imagemeasure import add_image_measure, tagged_in
 from valor.imagereturn import save_return
 from valor.imagetable import ImageError, page_pictures, scratch
 from valor.interrogation import (
@@ -2483,8 +2483,9 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
     """The copy of the run the auditors work on: the note, the run with its stored texts, the check
     result and, with ``--store``, a copy of the database. Never the configuration."""
     try:
+        tagged = _picture_tags(args.store, load_run(Path(args.run))) if args.store else None
         made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
-                          Path(args.store) if args.store else None, args.follow_up)
+                          Path(args.store) if args.store else None, args.follow_up, tagged)
     except AuditCopyError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit(made)
@@ -2676,13 +2677,36 @@ def _remember_rasterised(path: Path, record: dict[str, Any], count: int) -> None
         write_json(path, {**record, "pages": sorted({*known, *record["pages"]})})
 
 
+def _tagged_of_run(store_path: Path, run: Mapping[str, Any]) -> Callable[[str, int], Decimal | None]:
+    """The accounts of the run's company as the store at ``store_path`` holds them today, opened read-only."""
+    chart, mapping = load_us_gaap()
+    store = Store(store_path, read_only=True)
+    try:
+        company = store.company(str(run.get("company_id")))
+        if company is None:
+            raise CliError("not_fetched", f"{store_path} does not hold the company of the run")
+        facts = _facts(Context(None, store, None, None, chart, mapping, load_ifrs(chart)[1]), company)
+    finally:
+        store.close()
+    return tagged_in(facts, (company.detail or {}).get("basis_events", ()), None)
+
+
+def _picture_tags(store: str | Path | None,
+                  run: Mapping[str, Any]) -> Callable[[str, int], Decimal | None] | None:
+    """``_tagged_of_run``, only for a run that has a figure read in a picture and a database that exists."""
+    entries = (run.get("judgements") or {}).get("printed_measures", [])
+    if store is None or not any(e.get("image") for e in entries) or not Path(store).exists():
+        return None
+    return _tagged_of_run(Path(store), run)
+
+
 def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
     note, run_path = Path(args.note), Path(args.run)
     text = _read_text(note, "the note")
     run = _known_template(load_run(run_path))
     _named_since(args.db_path, run)
-    result = check_delivery(note, text, run_path, run)
+    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
                        f"first: {result.findings[0]['message']}", findings=result.findings)

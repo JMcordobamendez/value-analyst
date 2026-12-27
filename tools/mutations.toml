@@ -27544,7 +27544,7 @@ note = "the id of a page source has aliases"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/auditcopy.py"
-old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)'''
+old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key, tagged)'''
 new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copy does not hold the page of a share count or of an own cash"
@@ -27634,8 +27634,8 @@ note = "the order message names the old last section for every version"
 [[mutation]]
 task = "p8-12"
 file = "src/valor/cli.py"
-old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
-new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
+old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
 tests = ["tests/test_template_version.py"]
 note = "check-delivery reads a run of an unknown version"
 
@@ -40470,8 +40470,8 @@ note = "what was taken out is not said"
 [[mutation]]
 task = "reader-fix2"
 file = "src/valor/metrics/real_estate.py"
-old = "\"share\": str(taken / whole)}"
-new = "\"share\": str(whole / taken)}"
+old = "\"share\": str(taken / whole),"
+new = "\"share\": str(whole / taken),"
 tests = ["tests/test_price_discount.py"]
 note = "the share taken out is upside down"
 
@@ -46906,8 +46906,8 @@ note = "a note is rendered with the figures of a company named a bank since"
 [[mutation]]
 task = "fin-4g"
 file = "src/valor/cli.py"
-old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
-new = "    result = check_delivery(note, text, run_path, run)"
+old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+new = "    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
 tests = ["tests/test_kind_delivery.py"]
 note = "check-delivery says nothing of a company named a bank since"
 
@@ -50923,8 +50923,8 @@ note = "the notes of the picture are not shown"
 [[mutation]]
 task = "img-6"
 file = "src/valor/report.py"
-old = "high=high + (\" %\" if fraction else \"\"))"
-new = "high=high)"
+old = "high=high + (\" %\" if fraction else SCALE_NAMES"
+new = "high=high + (\"\" if fraction else SCALE_NAMES"
 tests = ["tests/test_report_image.py"]
 note = "the range of a yield has no unit"
 
@@ -50951,6 +50951,126 @@ old = "elif broken := BROKEN_PICTURE.search(str((cell or {}).get(\"reason\") or 
 new = "elif False:"
 tests = ["tests/test_report_image.py"]
 note = "nothing says why the discount figures went"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "or imageread.reading_sha256(one[\"reading\"]) != one[\"sha256\"]):"
+new = "or False):"
+tests = ["tests/test_image_recheck.py"]
+note = "a changed return goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "if not pdf.is_file() or printed.sha256_file(pdf) != entry[\"pdf_sha256\"]:"
+new = "if not pdf.is_file():"
+tests = ["tests/test_image_recheck.py"]
+note = "a changed PDF goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/delivery.py"
+old = "for code, message in recheck(entry, tagged):"
+new = "for code, message in []:"
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery does not look again"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/delivery.py"
+old = "if tagged is None and entry[\"image\"][\"anchor\"] is not None:"
+new = "if False:"
+tests = ["tests/test_image_recheck.py"]
+note = "an anchor nobody looked at is delivered"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = "        text += _copy_picture(entry, folder, name, label, tagged)"
+new = "        pass"
+tests = ["tests/test_image_recheck.py"]
+note = "the auditors get no picture"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = "|| id || '.png') WHERE image IS NOT NULL"
+new = "|| id || '.png') WHERE 0"
+tests = ["tests/test_image_recheck.py"]
+note = "the copied database keeps the path of this machine"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = "any(e.get(\"image\") for e in entries)"
+new = "any(e.get(\"none\") for e in entries)"
+tests = ["tests/test_image_recheck.py"]
+note = "--store is never compared"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "(one[\"png_sha256\"] != image[\"png_sha256\"]"
+new = "(False"
+tests = ["tests/test_image_recheck.py"]
+note = "a return of another picture is taken"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = "_picture_tags(args.db_path, run))"
+new = "None)"
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery does not open the accounts of today"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = " or not Path(store).exists():"
+new = ":"
+tests = ["tests/test_image_recheck.py"]
+note = "a database that is not there is opened"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "if anchor is not None and verdict.anchor_value != stored:"
+new = "if False:"
+tests = ["tests/test_image_recheck.py"]
+note = "a restatement within the rounding passes, and the next report drops the figure"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "if said != (image[\"equations\"], image[\"range\"], image[\"notes\"]):"
+new = "if False:"
+tests = ["tests/test_image_recheck.py"]
+note = "a footnote edited by hand is delivered"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if fresh or target.read_bytes() != taken.png:"
+new = "if fresh:"
+tests = ["tests/test_image_measure.py"]
+note = "an altered picture stays in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/metrics/real_estate.py"
+old = "**({\"image\": True} if recorded.get(\"image\") else {})}"
+new = "}"
+tests = ["tests/test_report_image.py"]
+note = "what is taken out of the property is not said to be read in a picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/report.py"
+old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
+new = "else \"\"))"
+tests = ["tests/test_report_image.py"]
+note = "the range of a footnote has no scale"
 
 [[mutation]]
 task = "cuts"
