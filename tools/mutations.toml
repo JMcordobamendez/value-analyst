@@ -47124,7 +47124,7 @@ note = "tags of another LEI do not count against what is printed"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if element in hidden and (held := _carries(element)):"
+old = "if element in hidden and not _empty(element, pictured):"
 new = "if False:"
 tests = ["tests/test_bank_register.py"]
 note = "what a block hides is read as printed"
@@ -47149,9 +47149,9 @@ note = "the cap of a page is the cap of a PDF"
 task = "bank-6"
 file = "src/valor/pdf/register.py"
 old = '''url = check_url(address)
-    except'''
+        parsed'''
 new = '''url = address
-    except'''
+        parsed'''
 tests = ["tests/test_bank_register.py"]
 note = "an address with credentials is kept"
 
@@ -47546,7 +47546,7 @@ note = "a sibling that holds only a picture is dropped"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "if not found or not raw.startswith(SIGNATURES):"
+old = "if not _decoded(source, IMAGE).startswith(SIGNATURES):"
 new = "if False:"
 tests = ["tests/test_bank_register.py"]
 note = "a picture from outside the file passes"
@@ -47586,7 +47586,7 @@ note = "an import passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "raise _unknown(f\"{where} adds text of its own (content: {value[:40]})\")"
+old = "raise _unknown(f\"{where} adds text of its own (content: {written[:40]})\")"
 new = "pass"
 tests = ["tests/test_bank_register.py"]
 note = "text written by the style passes"
@@ -47742,3 +47742,155 @@ old = "if any(isinstance(c.tag, str) and c.tag not in"
 new = "if False and any(isinstance(c.tag, str) and c.tag not in"
 tests = ["tests/test_bank_register.py"]
 note = "content outside head and body is dropped"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if not _only_lines(_decoded(source, DRAWING)):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "any drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return (said.get(\"fill\") in (\"none\", \"transparent\") and"
+new = "return (True and"
+tests = ["tests/test_bank_register.py"]
+note = "a filled shape passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "said.get(\"stroke\", \"none\") != \"none\""
+new = "True"
+tests = ["tests/test_bank_register.py"]
+note = "a shape with no stroke passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = " and width is not None and float(width[1]) <= WIDEST_STROKE)"
+new = ")"
+tests = ["tests/test_bank_register.py"]
+note = "a stroke wide enough to cover passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if d.type != \"declaration\" or d.lower_name not in SVG_STYLE:"
+new = "if d.type != \"declaration\":"
+tests = ["tests/test_bank_register.py"]
+note = "a filter in a style passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):"
+new = "                or False):"
+tests = ["tests/test_bank_register.py"]
+note = "any attribute of a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "entities or an instruction pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if root.tag != f\"{{{SVG}}}svg\" or any((e.text or \"\").strip() or (e.tail or \"\").strip()"
+new = "if root.tag != f\"{{{SVG}}}svg\" or any(False"
+tests = ["tests/test_bank_register.py"]
+note = "text in a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if images > 1 or level >= SVG_LEVELS or not"
+new = "if level >= SVG_LEVELS or not"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing with two pictures passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if images > 1 or level >= SVG_LEVELS or not"
+new = "if images > 1 or not"
+tests = ["tests/test_bank_register.py"]
+note = "three levels of drawings pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "not _only_lines(_decoded(inner, DRAWING), level + 1):"
+new = "False:"
+tests = ["tests/test_bank_register.py"]
+note = "the drawing inside is not looked at"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            images += _check_image(element, where)"
+new = "            _check_image(element, where)\n            images += 1"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing counts as a picture that is missing"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if element in hidden and not _empty(element, pictured):"
+new = "        if element in hidden and _carries(element, pictured):"
+tests = ["tests/test_bank_register.py"]
+note = "an empty hidden cell refuses the page"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if _name(element) == \"img\" or _is_ix(element) or"
+new = "if _name(element) == \"img\" or"
+tests = ["tests/test_bank_register.py"]
+note = "a hidden tag itself passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = " or any(map(_is_ix, _walk(child))) for child in element"
+new = " for child in element"
+tests = ["tests/test_bank_register.py"]
+note = "a tagged figure inside a hidden cell passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "parsed.scheme != \"https\" or not"
+new = "not"
+tests = ["tests/test_bank_register.py"]
+note = "a page is taken over http"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "host == one or host.endswith(f\".{one}\")"
+new = "host.endswith(one)"
+tests = ["tests/test_bank_register.py"]
+note = "a host is compared by its end"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if parsed.scheme != \"https\" or not any("
+new = "if False and not any("
+tests = ["tests/test_bank_register.py"]
+note = "any address is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    _register_address(served)"
+new = "    pass"
+tests = ["tests/test_bank_register.py"]
+note = "the address that served is not looked at"

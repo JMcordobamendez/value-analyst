@@ -45,6 +45,19 @@ ELEMENTS = frozenset("""a abbr address article aside b big blockquote br caption
     dd div dl dt em figcaption figure font footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p pre
     q s section small span strong style sub sup table tbody td tfoot th thead time tr u ul wbr""".split())
 IMAGE = re.compile(r"data:image/(?:png|jpe?g|gif);base64,", re.I)
+DRAWING = re.compile(r"data:image/svg\+xml;base64,", re.I)
+SVG, XLINK = "http://www.w3.org/2000/svg", "{http://www.w3.org/1999/xlink}"
+STROKED = frozenset(("style", "fill", "stroke", "stroke-width"))
+# what a drawing of lines may hold, element by element. No ``viewBox`` nor ``transform``: either would
+# make a thin line wide enough to cover a figure
+SVG_ATTRIBUTES = {"svg": {"style", "width", "height", "preserveAspectRatio", "version"},
+                  "image": {"x", "y", "width", "height", "preserveAspectRatio", "href", XLINK + "href"},
+                  "path": STROKED | {"d"}, "line": STROKED | {"x1", "y1", "x2", "y2"},
+                  "rect": STROKED | {"x", "y", "width", "height"}}
+SVG_STYLE = frozenset(("fill", "stroke", "stroke-width", "pointer-events"))
+STROKE_WIDTH = re.compile(r"(\d+(?:\.\d+)?)(?:pt|px)?")
+WIDEST_STROKE = 4  # points: a rule of a table is one or two
+SVG_LEVELS = 2  # a drawing and the one it shows
 SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
 SIDES = tuple(re.compile(rf"(?<![-\w]){side}:\s*(\d+(?:\.\d+)?)pt") for side in ("width", "height"))
 CHUNK = 20  # blocks laid out at a time: a whole report at once does not fit in memory
@@ -52,6 +65,7 @@ MAX_PAGE_BYTES = 150_000_000  # a tagged annual report carries its fonts and pic
 MAX_DEPTH = 100  # elements inside elements: a real page has a few dozen, and printing recurses on each
 SIZE_TOLERANCE = 1  # points between a block and its page
 SCALE = 2  # pixels to a point when a page is looked at
+REGISTERS = ("cnmv.es",)  # the registers a page is taken from, each with its subdomains
 MARK = "valor:printed-from-tagged-page"  # in the PDF's keywords: we printed it, the company did not
 OVERRIDE = ("html,body{margin:0;padding:0;background:none !important}"
             ".valor-sheet{break-before:page}"
@@ -252,7 +266,8 @@ def _check_values(tokens: list, where: str) -> None:
 
 
 def _check_declarations(content: list | str, where: str) -> set[tuple[str, str]]:
-    """The declarations of a rule or of a ``style`` attribute, checked."""
+    """The declarations of a rule or of a ``style`` attribute, checked; of what they say, what hides or
+    draws. No value is written out unless asked: a font in base64 is megabytes."""
     declared = set()
     for d in tinycss2.parse_declaration_list(content, skip_comments=True, skip_whitespace=True):
         if d.type == "at-rule":
@@ -260,17 +275,24 @@ def _check_declarations(content: list | str, where: str) -> set[tuple[str, str]]
         if d.type != "declaration":
             continue
         _check_values(d.value, where)
-        value = tinycss2.serialize(d.value).strip().lower()
         if d.lower_name == "content" and not all(
                 t.type in ("whitespace", "comment") or t.type == "string" and not t.value
                 or t.type == "ident" and t.lower_value in ("none", "normal")
                 or t.type == "error" and t.kind == "eof-in-string" for t in d.value):
-            raise _unknown(f"{where} adds text of its own (content: {value[:40]})")
-        declared.add((d.lower_name, value))
+            written = tinycss2.serialize(d.value).strip()
+            raise _unknown(f"{where} adds text of its own (content: {written[:40]})")
+        if d.lower_name in ("display", "visibility"):
+            declared.add((d.lower_name, tinycss2.serialize(d.value).strip().lower()))
+        elif d.lower_name.startswith("background") and any(
+                t.type == "url" or t.type == "function" and t.lower_name == "url" for t in d.value):
+            declared.add(("background", "url"))
     return declared
 
 
 HIDES = {("display", "none"), ("visibility", "hidden"), ("visibility", "collapse")}
+# a ``style`` attribute with none of these words (an escape may spell any) has nothing to check: a page has
+# one on almost every element
+MATTERS = re.compile(r"url|content|display|visib|@|\\", re.I)
 
 
 def _styled(root: etree._Element, style: str) -> tuple[set[etree._Element], set[etree._Element]]:
@@ -280,7 +302,7 @@ def _styled(root: etree._Element, style: str) -> tuple[set[etree._Element], set[
     for rule in _rules(tinycss2.parse_stylesheet(style, skip_comments=True, skip_whitespace=True)):
         declared = _check_declarations(rule.content, "the style")
         hides = bool(declared & HIDES)
-        draws = any(name.startswith("background") and "url(" in value for name, value in declared)
+        draws = ("background", "url") in declared
         if not (hides or draws):
             continue
         try:
@@ -296,7 +318,8 @@ def _styled(root: etree._Element, style: str) -> tuple[set[etree._Element], set[
         own = element.get("style")
         matched = [match[-1] for match in matcher.match(wrapper)]
         if (any(hides for hides, _ in matched) or element.get("hidden") is not None
-                or own and _check_declarations(own, "a style attribute") & HIDES):
+                or own and MATTERS.search(own)
+                and _check_declarations(own, "a style attribute") & HIDES):
             found.add(element)
         if any(draws for _, draws in matched):
             pictured.add(element)
@@ -335,21 +358,93 @@ def _carries(element: etree._Element, pictured: set[etree._Element] = frozenset(
     return None
 
 
-def _check_image(element: etree._Element, where: str) -> None:
+def _decoded(source: str, form: re.Pattern) -> bytes:
+    """What a ``data:`` address of ``form`` holds; nothing if it is not of that form or not base64."""
+    if not (found := form.match(source)):
+        return b""
+    try:
+        return base64.b64decode(source[found.end():], validate=False)
+    except (binascii.Error, ValueError):
+        return b""
+
+
+def _strokes(element: etree._Element) -> bool:
+    """Whether a shape is a thin line and nothing else: no fill, and a stroke. What its ``style`` says wins
+    over its attributes."""
+    said = {name: element.get(name) for name in ("fill", "stroke", "stroke-width") if element.get(name)}
+    for d in tinycss2.parse_declaration_list(element.get("style") or "", skip_comments=True,
+                                             skip_whitespace=True):
+        if d.type != "declaration" or d.lower_name not in SVG_STYLE:
+            return False
+        said[d.lower_name] = tinycss2.serialize(d.value).strip()
+    said = {name: value.strip().lower() for name, value in said.items()}
+    width = STROKE_WIDTH.fullmatch(said.get("stroke-width", "1"))
+    return (said.get("fill") in ("none", "transparent") and said.get("stroke", "none") != "none"
+            and "url(" not in said["stroke"] and width is not None and float(width[1]) <= WIDEST_STROKE)
+
+
+def _only_lines(raw: bytes, level: int = 1) -> bool:
+    """Whether the SVG is a drawing of lines: ``svg``, at most one ``image`` of another such drawing, and
+    shapes that are only their stroke. No text, style sheet, script, link outside, or anything else."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
+    try:
+        root = etree.fromstring(raw, parser)
+    except (etree.XMLSyntaxError, ValueError):
+        return False
+    if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:
+        return False  # a declaration of entities or a processing instruction
+    if root.tag != f"{{{SVG}}}svg" or any((e.text or "").strip() or (e.tail or "").strip()
+                                          for e in root.iter()):
+        return False
+    images = 0
+    for element in root.iter():
+        if not isinstance(element.tag, str):
+            return False  # a comment or an instruction: none is needed to draw a line
+        tag = etree.QName(element)
+        name = tag.localname
+        if (tag.namespace != SVG or name not in SVG_ATTRIBUTES or (name == "svg") != (element is root)
+                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):
+            return False
+        if name == "svg" and element.get("style", "").replace(" ", "") not in ("", "pointer-events:none"):
+            return False
+        if name == "image":
+            images += 1
+            inner = element.get("href") or element.get(XLINK + "href") or ""
+            if images > 1 or level >= SVG_LEVELS or not _only_lines(_decoded(inner, DRAWING), level + 1):
+                return False
+        if name in ("path", "line", "rect") and (len(element) or not _strokes(element)):
+            return False
+    return True
+
+
+def _check_image(element: etree._Element, where: str) -> bool:
+    """Whether the picture is one that prints as such in the PDF: a drawing of lines prints as lines."""
     source = element.get("src") or ""
     if element.get("srcset") is not None:
         raise _unknown(f"{where} has an image with srcset, which may be one from outside")
-    found = IMAGE.match(source)
-    try:
-        raw = base64.b64decode(source[found.end():], validate=False) if found else b""
-    except (binascii.Error, ValueError):
-        raw = b""
-    if not found or not raw.startswith(SIGNATURES):
-        raise _unknown(f"{where} has an image that is not inside the file as a PNG, JPEG or GIF "
-                       f"(«{source[:40]}»)")
+    if DRAWING.match(source):
+        if not _only_lines(_decoded(source, DRAWING)):
+            raise _unknown(f"{where} has a drawing that is not only thin lines with no fill")
+        return False
+    if not _decoded(source, IMAGE).startswith(SIGNATURES):
+        raise _unknown(f"{where} has an image that is not inside the file as a PNG, JPEG, GIF or a drawing "
+                       f"of lines («{source[:40]}»)")
+    return True
 
 
-def _check_elements(block: etree._Element, hidden: set[etree._Element], where: str) -> int:
+def _empty(element: etree._Element, pictured: set[etree._Element]) -> bool:
+    """Whether hiding ``element`` hides nothing: it is no picture and no tagged figure, and has no text,
+    picture, tag or drawing inside."""
+    if _name(element) == "img" or _is_ix(element) or "url(" in (element.get("style") or ""):
+        return False
+    if element in pictured or " ".join([element.text or "", *(c.tail or "" for c in element)]).strip():
+        return False
+    return not any(_carries(child, pictured) or any(map(_is_ix, _walk(child))) for child in element
+                   if isinstance(child.tag, str))
+
+
+def _check_elements(block: etree._Element, hidden: set[etree._Element], pictured: set[etree._Element],
+                    where: str) -> int:
     """Only elements it knows, nothing hidden that holds content, pictures inside the file. How many
     pictures."""
     images = 0
@@ -357,12 +452,12 @@ def _check_elements(block: etree._Element, hidden: set[etree._Element], where: s
         if not (_is_ix(element) or etree.QName(element).namespace == XHTML[1:-1]
                 and _name(element) in ELEMENTS):
             raise _unknown(f"{where} has a <{_name(element)}> element, which it does not know")
-        if element in hidden and (held := _carries(element)):
+        if element in hidden and not _empty(element, pictured):
+            held = _carries(element, pictured) or "an image"
             raise RegisterError("register_hidden",
                                 f"{where} hides {held}: a page is not printed by halves")
         if _name(element) == "img":
-            _check_image(element, where)
-            images += 1
+            images += _check_image(element, where)
     return images
 
 
@@ -427,7 +522,7 @@ def _read(raw: bytes) -> tuple[etree._Element, str, list[Block]]:
         where = f"block {len(blocks) + 1}"
         if {child, body, root} & hidden:
             raise RegisterError("register_hidden", f"{where} is hidden: a page is not printed by halves")
-        images = _check_elements(child, hidden, where)
+        images = _check_elements(child, hidden, pictured, where)
         style = child.get("style") or ""
         sides = [side.search(style) for side in SIDES]
         if not all(sides):
@@ -795,17 +890,32 @@ def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> byte
     return out.tobytes(garbage=4, deflate=True)
 
 
+def _register_address(address: str) -> str:
+    """``address``, refused unless it is an https address of a listed register: the page is recorded as the
+    register's, so a file is no way round it. The host is compared whole, as ``httpx`` reads it to ask."""
+    try:
+        url = check_url(address)
+        parsed = httpx.URL(url)
+    except SnapshotError as exc:
+        raise RegisterError("register_address", f"{exc.code}: {exc}") from None
+    except (httpx.InvalidURL, ValueError):
+        raise RegisterError("register_address", "the address cannot be read") from None
+    host = parsed.host.rstrip(".")
+    if parsed.scheme != "https" or not any(host == one or host.endswith(f".{one}") for one in REGISTERS):
+        raise RegisterError("register_address",
+                            f"a page is taken only from an https address of {', '.join(REGISTERS)}")
+    return url
+
+
 def print_page(address: str, file: str | None, *, close: date, lei: str | None = None,
                name: str | None = None, tax_id: str | None = None, offline: bool = False,
                transport: httpx.BaseTransport | None = None) -> Printed:
     """The page at ``address`` (or saved in ``file``) printed to a PDF, if the company with ``lei`` (bare) or
     ``name`` and ``tax_id`` files it (``_check_company``) and ``close`` closes its own period. Nothing is
     written to disk."""
-    try:
-        url = check_url(address)
-    except SnapshotError as exc:
-        raise RegisterError("register_address", f"{exc.code}: {exc}") from None
-    raw, served = _get(url, file, offline, transport)
+    url = _register_address(address)
+    raw, served = _get(url, file, offline, transport)  # redirections: over https, to the same host only
+    _register_address(served)
     root, style, blocks = _read(raw)
     _check_company(root, blocks, lei, name, tax_id)
     _check_close(root, blocks, close)

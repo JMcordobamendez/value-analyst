@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import socket
 from dataclasses import replace
 from datetime import date
@@ -18,7 +19,7 @@ LEI = "TESTLEI0000000000001"
 OTHER_LEI = "TESTLEI0000000000002"
 NAME, TAX_ID = "Banco Inventado, S.A.", "A-00000000"
 CLOSE = date(2025, 12, 31)
-ADDRESS = "https://register.example/doc?e=1"
+ADDRESS = "https://www.cnmv.es/doc?e=1"
 BLOCK = ('<div class="pageView" style="width:{w}pt;height:{h}pt;position:relative">'
          '<p style="margin:0">block {n}</p></div>')
 
@@ -266,7 +267,7 @@ def test_a_company_that_cannot_be_recognised_is_not_accepted(tmp_path, given):
 
 def test_an_address_with_credentials_is_refused_before_anything_is_read(tmp_path):
     with pytest.raises(register.RegisterError) as caught:
-        register.print_page("https://u:p@register.example/x", str(tmp_path / "absent"), lei=LEI, close=CLOSE)
+        register.print_page("https://u:p@www.cnmv.es/x", str(tmp_path / "absent"), lei=LEI, close=CLOSE)
     assert caught.value.code == "register_address"
 
 
@@ -437,7 +438,7 @@ def test_the_address_recorded_is_the_one_that_served_the_page(tmp_path):
 
     out = register.print_page(ADDRESS, None, lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE,
                               transport=httpx.MockTransport(answer))
-    assert out.url == "https://register.example/real"
+    assert out.url == "https://www.cnmv.es/real"
 
 
 def test_the_register_is_not_followed_to_another_host():
@@ -654,3 +655,159 @@ BACKGROUND = f".logo {{ width: 20pt; height: 20pt; background-image: url({PNG}) 
 def test_nothing_is_dropped_with_no_word(tmp_path, raw, code):
     got, message = refused(tmp_path, raw)
     assert got == code, message
+
+
+# ---- what the real pages have and is harmless: a drawing of lines, a hidden empty cell ----------------
+
+SVG_NS = 'xmlns="http://www.w3.org/2000/svg"'
+LINE = ('<path style="fill:transparent;stroke:#000000;stroke-width:1pt" d="M 49.13 724.08 H 315.80">'
+        "</path>")
+
+
+def data_svg(content, attributes=' style="pointer-events:none"', before=""):
+    raw = f"{before}<svg {SVG_NS}{attributes}>{content}</svg>".encode()
+    return "data:image/svg+xml;base64," + base64.b64encode(raw).decode()
+
+
+def nested(inner):
+    return data_svg(f'<image preserveAspectRatio="none" width="100%" height="100%" href="{inner}"/>', "")
+
+
+def drawing(source):
+    """As the real pages put it: a picture behind the text, over the whole page."""
+    return ('<div style="position:absolute;left:-0pt;top:-0pt;z-index:-9223372036854775805">'
+            f'<img src="{source}" style="width:595pt;height:842pt"/></div>')
+
+
+@pytest.mark.parametrize("source", [
+    nested(data_svg(LINE)), data_svg(LINE),
+    data_svg('<line x1="10" y1="10" x2="300" y2="10" stroke="#000" fill="none"/>'
+             '<rect x="10" y="20" width="200" height="30" style="fill:none;stroke:black"/>', ""),
+], ids=["nested-as-the-real-one", "one-level", "line-and-rect"])
+def test_a_drawing_of_lines_is_part_of_the_page(tmp_path, source):
+    out = asked(tmp_path, page(drawing(source) * 11))
+    with pymupdf.open(stream=out.pdf, filetype="pdf") as doc:
+        assert doc[0].get_drawings() and "Balance" in doc[0].get_text()
+
+
+def test_the_lines_are_no_picture_that_is_missing(tmp_path):
+    photo = f'<img src="{PNG}" style="width:20pt;height:20pt"/>'
+    assert asked(tmp_path, page(drawing(nested(data_svg(LINE))) + photo)).pages == 1
+    empty = f'<img src="{PNG}" style="width:0;height:0"/>'
+    assert refused(tmp_path, page(drawing(data_svg(LINE)) + empty))[0] == "register_not_printed"
+
+
+BAD = {
+    "filled": '<path style="fill:#ffffff;stroke:#000" d="M 0 0 H 9 V 9 Z"/>',
+    "no-fill-said": '<path style="stroke:#000" d="M 0 0 H 9"/>',
+    "fill-in-style-wins": '<path fill="none" style="fill:red;stroke:#000" d="M 0 0 H 9"/>',
+    "no-stroke": '<path style="fill:none" d="M 0 0 H 9"/>',
+    "thick": '<path style="fill:none;stroke:#fff;stroke-width:400pt" d="M 0 0 H 900"/>',
+    "text": "<text>30 de junio de 2025</text>",
+    "loose-text": LINE + "30 de junio de 2025",
+    "style-sheet": "<style>path { fill: red }</style>" + LINE,
+    "script": "<script>x()</script>",
+    "filter": '<path filter="url(#f)" style="fill:none;stroke:#000" d="M 0 0 H 9"/>',
+    "filter-in-style": '<path style="fill:none;stroke:#000;filter:url(#f)" d="M 0 0 H 9"/>',
+    "transform": '<path transform="scale(90)" style="fill:none;stroke:#000" d="M 0 0 H 9"/>',
+    "another-element": '<circle r="9" style="fill:none;stroke:#000"/>',
+    "outside-link": '<image href="https://elsewhere.example/a.svg" width="100%" height="100%"/>',
+    "png-inside": f'<image href="{PNG}" width="9" height="9"/>',
+    "three-levels": f'<image href="{nested(data_svg(LINE))}" width="100%" height="100%"/>',
+    "bad-inner": f'<image href="{data_svg("<text>9</text>")}" width="100%" height="100%"/>',
+    "two-images": f'<image href="{data_svg(LINE)}"/><image href="{data_svg(LINE)}"/>',
+}
+
+
+@pytest.mark.parametrize("content", BAD.values(), ids=BAD.keys())
+def test_any_other_drawing_is_refused(tmp_path, content):
+    got, message = refused(tmp_path, page(drawing(data_svg(content, ""))))
+    assert got == "register_not_understood" and "block 1" in message and "drawing" in message, message
+
+
+@pytest.mark.parametrize("source", [
+    data_svg(LINE, ' viewBox="0 0 1 1"'), data_svg(LINE, ' onload="x()"'),
+    data_svg("&a;", before='<!DOCTYPE svg [<!ENTITY a "9">]>'),
+    data_svg(LINE, before='<?xml-stylesheet href="a.css"?>'),
+    "data:image/svg+xml;base64," + base64.b64encode(b"<svg").decode(), "data:image/svg+xml,<svg/>",
+], ids=["view-box", "script-attribute", "entities", "processing-instruction", "not-xml", "not-base64"])
+def test_a_drawing_that_is_not_plain_is_refused(tmp_path, source):
+    assert refused(tmp_path, page(f'<img src="{source.replace("<", "&lt;").replace(chr(34), "")}"/>'))[0] \
+        == "register_not_understood"
+
+
+def cells(hidden):
+    return f'<table><tr><td>1.234</td>{hidden}<td>5.678</td></tr></table>'
+
+
+@pytest.mark.parametrize("hidden", [
+    '<td colspan="2" style="display:none"></td>', '<td class="a"></td>', '<th style="display:none"> </th>'],
+    ids=["cell", "by-class", "heading-cell"])
+def test_a_hidden_element_that_carries_nothing_hides_nothing(tmp_path, hidden):
+    assert asked(tmp_path, page(cells(hidden * 31), ".a { display: none }")).pages == 1
+
+
+@pytest.mark.parametrize("hidden", [
+    '<td style="display:none">9</td>', f'<td style="display:none"><img src="{PNG}"/></td>',
+    '<td style="display:none"><ix:nonFraction name="a" contextRef="c"/></td>',
+    f'<td style="display:none">{drawing(data_svg(LINE))}</td>', f'<img style="display:none" src="{PNG}"/>',
+    '<ix:nonFraction style="display:none" name="a" contextRef="c"/>',
+    '<td style="display:none"><div></div><input/></td>',
+    f'<td style="display:none;background-image:url({PNG})"></td>',
+], ids=["text", "picture", "tagged-figure", "drawing", "a-picture-itself", "a-tag-itself", "a-field",
+        "background"])
+def test_a_hidden_element_that_carries_something_refuses(tmp_path, hidden):
+    assert refused(tmp_path, page(cells(hidden)))[0] in ("register_hidden", "register_not_understood")
+
+
+# ---- only a register's own address --------------------------------------------------------------------
+
+NOT_A_REGISTER = [
+    "https://attacker.example/doc", "http://www.cnmv.es/doc", "https://micnmv.es/doc",
+    "https://cnmv.es.attacker.example/doc", "https://attacker.example/www.cnmv.es",
+    "https://attacker.example/doc?u=https://cnmv.es", "https://www.cnmv.es\\@attacker.example/doc",
+    "ftp://www.cnmv.es/doc", "www.cnmv.es/doc"]
+
+
+@pytest.mark.parametrize("address", NOT_A_REGISTER)
+@pytest.mark.parametrize("saved", [True, False], ids=["file", "download"])
+def test_only_the_address_of_a_listed_register_is_taken(tmp_path, address, saved):
+    path = tmp_path / "page.xhtml"
+    path.write_bytes(said(*PRINTED))
+    served = httpx.MockTransport(lambda request: pytest.fail("asked"))
+    with pytest.raises(register.RegisterError) as caught:
+        register.print_page(address, str(path) if saved else None, lei=LEI, name=NAME, tax_id=TAX_ID,
+                            close=CLOSE, transport=served)
+    assert caught.value.code == "register_address"
+
+
+@pytest.mark.parametrize("address", [
+    "https://cnmv.es/a", "https://www.cnmv.es/a", "https://WWW.CNMV.ES/a", "https://sede.cnmv.es:443/a"])
+def test_the_register_and_its_subdomains_are_taken(tmp_path, address):
+    path = tmp_path / "page.xhtml"
+    path.write_bytes(said(*PRINTED))
+    out = register.print_page(address, str(path), lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE)
+    assert out.pages == 1
+
+
+def test_the_address_that_served_is_looked_at_again(monkeypatch):
+    monkeypatch.setattr(register.fetch, "download",
+                        lambda *a, **k: (said(*PRINTED), "https://elsewhere.example/x"))
+    with pytest.raises(register.RegisterError) as caught:
+        register.print_page(ADDRESS, None, lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE)
+    assert caught.value.code == "register_address"
+
+
+@pytest.mark.parametrize("location", ["https://other.example/x", "https://micnmv.es/x",
+                                      "http://www.cnmv.es/x"])
+def test_no_redirection_leaves_the_register(tmp_path, location):
+    asked_for = []
+
+    def answer(request):
+        asked_for.append(str(request.url))
+        return httpx.Response(302, headers={"location": location})
+
+    with pytest.raises(PdfFetchError):
+        register.print_page(ADDRESS, None, lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE,
+                            transport=httpx.MockTransport(answer))
+    assert asked_for == [ADDRESS]
