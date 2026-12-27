@@ -138,6 +138,21 @@ another page is a change of the sentence, and can be the correction. The passage
 scale are not in the sentence: with the same words, the same document and the same page, a change of only them
 corrects nothing and `valor interrogation` refuses it. A `[cita: ...]` added or changed is a change as before.
 
+With parts in the run (`judgements.group_parts`) there are three more mandatory questions, `"mandatory":
+{"kind": "group_parts", "id": 1}`, 2 and 3, asked by auditor B, C and A:
+
+1. Is each part what its name says, on that date, and not in another line too? Read its own report, its
+   goodwill included.
+2. What is still at book or outside, and does it change the reading? Debt, guarantees and minorities inside
+   the parts; taxes; what management says of selling.
+3. What would the reader wrongly conclude? Who controls the group, what has the discount been in past years,
+   who could close it, and is the profit of the rest a normal year?
+
+Every value the company declares itself is attacked: who values it, and what a sale or a flotation gave since.
+`valor audit-return` writes what was asked, as with the printed measures. The pages of a part are in each copy
+as `sources/group-part-<id>.txt`, quoted with `"source": "group-part-<id>"`. Only the first question has
+`falls`: the parts the judge does not support are removed.
+
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",

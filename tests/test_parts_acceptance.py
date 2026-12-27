@@ -209,3 +209,32 @@ def test_a_part_in_another_currency_is_converted_at_the_rate_of_the_close(capsys
                                   f"Telefonica stake valued {CLOSE} 172,812"])
     table, entries = judged(capsys, root)
     assert "160,0" in table and [e["currency"] for e in entries] == ["USD"]
+
+
+PLX = "529900PLUXEETEST0093"
+PLUXEE = lines(
+    PLX,
+    {"Revenue": 1_287_000, "ProfitLossFromOperatingActivities": 371_000, "ProfitLoss": 200_000,
+     "ProfitLossAttributableToOwnersOfParent": 195_000,
+     "ProfitLossAttributableToNoncontrollingInterests": 5_000,
+     "CashFlowsFromUsedInOperatingActivities": 400_000},
+    {"Assets": 3_000_000, "EquityAndLiabilities": 3_000_000, "Equity": 600_000,
+     "EquityAttributableToOwnersOfParent": 590_000, "NoncontrollingInterests": 10_000,
+     "Liabilities": 2_400_000, "CashAndCashEquivalents": 900_000, "Goodwill": 500_000,
+     "InvestmentAccountedForUsingEquityMethod": 0})
+
+
+def test_a_company_with_nothing_recorded_keeps_its_report_byte_for_byte(capsys, tmp_path):
+    """Acceptance 6 (Pluxee): the engine offers nothing on its own, and the answer about lenders alone moves
+    nothing."""
+    seed(capsys, tmp_path, PLX, "Pluxee", PLUXEE)
+    first = run(capsys, tmp_path, "report-tables", PLX, "--run", str(tmp_path / "a.json"))
+    assert "sum_of_parts" not in first["tables"]
+    a = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    assert "group_parts" not in a["judgements"] and "sum_of_parts" not in a["required"]
+    assert not [r for r in a["references"] if r.startswith("parts.")]
+    pdf = str(make_pdf(tmp_path / "passages.pdf", PAGES))
+    run(capsys, tmp_path, "group-part", PLX, "lender", "none", "--pdf", pdf, "--page", "1",
+        "--quote", NO_LENDER)
+    assert run(capsys, tmp_path, "report-tables", PLX)["tables"] == first["tables"]
+
