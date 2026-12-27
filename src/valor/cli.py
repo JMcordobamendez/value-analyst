@@ -1268,6 +1268,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
     checks = cross_checks(created.as_entry(), g)
     warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
+    if minus := report.pop("minus", None):
+        warnings = [*warnings, minus]
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
            **({"warnings": warnings} if warnings else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
