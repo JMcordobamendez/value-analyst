@@ -47262,3 +47262,43 @@ old = 'for c in chosen.values() for d in c.disagreements})} if bank_tags else {}
 new = 'for c in chosen.values() for d in ()})} if bank_tags else {}),'
 tests = ["tests/test_bank_tags.py"]
 note = "the fetch says what the twins dispute"
+
+[[mutation]]
+task = "bank-2"
+file = "src/valor/esef/pipeline.py"
+old = 'if bank_tags else {}'
+new = 'if True else {}'
+tests = ["tests/test_bank_gate.py"]
+note = "no other company keeps the bank tags"
+
+[[mutation]]
+task = "bank-2"
+file = "src/valor/esef/scope.py"
+old = 'return (asked if asked is not None else stored) == found'
+new = 'return found in (asked, stored)'
+tests = ["tests/test_bank_gate.py"]
+note = "--kind general never lifts the refusal of a stored bank"
+
+[[mutation]]
+task = "bank-2"
+file = "src/valor/esef/scope.py"
+old = 'if found == "bank" and "bank" not in kinds.NOT_READY:'
+new = 'if found == "bank":'
+tests = ["tests/test_bank_gate.py"]
+note = "while closed the refusal reads as before"
+
+[[mutation]]
+task = "bank-2"
+file = "src/valor/esef/pipeline.py"
+old = 'if financial is not None and not let_through('
+new = 'if False and not let_through('
+tests = ["tests/test_bank_gate.py"]
+note = "the tags still refuse"
+
+[[mutation]]
+task = "bank-2"
+file = "src/valor/esef/pipeline.py"
+old = 'recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)'
+new = 'recorded_as = None if stored is None else stored.kind'
+tests = ["tests/test_bank_gate.py"]
+note = "a stored candidate is let through as the kind it records as"

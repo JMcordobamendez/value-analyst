@@ -44,7 +44,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind
+from valor.esef.scope import financial_kind, let_through, refusal
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -200,13 +200,12 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
     stored = realestate.kind_in(before) if before is not None else None
-    # What a person answers, now or in an earlier fetch, lets in the financial company the tags show: it waits
-    # as a candidate of that kind, and of no other.
-    asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
+    # what a person answers, now or in an earlier fetch, lets in the financial company the tags show
     financial = financial_kind(latest)
-    if financial is not None and financial[0] != asked:
-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
-                         "and insurers are out of scope in phase 1")
+    recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)
+    if financial is not None and not let_through(financial[0], None if choice is None else choice.kind,
+                                                 recorded_as):
+        raise OutOfScope(refusal(name or lei, *financial))
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
