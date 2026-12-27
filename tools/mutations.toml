@@ -56636,3 +56636,11 @@ old = '''pon «({{valor:graham.not_applicable}} no aplicable)»'''
 new = '''pon nada'''
 tests = ["tests/test_insurer_graham.py"]
 note = "the note counts the criteria that do not apply"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
+new = '''        return value.startswith(want)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"
