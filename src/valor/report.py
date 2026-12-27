@@ -601,6 +601,13 @@ def _typed(figure: str) -> str:
     return spanish(value, max(0, -value.as_tuple().exponent))
 
 
+def typed_signs_es(entry: Mapping[str, Any]) -> str:
+    """The signs whoever recorded the figure typed, which the page alone did not give; "" with none."""
+    typed = [f"{'−' if p['typed_sign'] == '-' else '+'}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+             for p in entry["printed"] if p.get("typed_sign")]
+    return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
+
+
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
                  cell: Mapping[str, Any]) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
@@ -632,6 +639,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
     footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
+    if by_hand := typed_signs_es(entry):
+        footnotes.append(by_hand)
     if later := entry.get("later"):
         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
                                            until=later["until"], page=later["page"]))

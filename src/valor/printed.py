@@ -32,6 +32,7 @@ from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
+    OTHER_MINUSES,
     PageQuoteError,
     check_on_page,
     check_quoted,
@@ -69,17 +70,20 @@ FIGURE = re.compile(NUMBER)
 PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?(?:/([a-z_]+))?")
 TREASURY = "treasury"  # the place of a part that is subtracted, with whatever sign it is printed
 # the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
-MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
+MINUS = re.compile(rf"(?<![^\s(\[])[-\u2010-\u2015\u2212{OTHER_MINUSES}](?=\d)")
 # what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
 SIGNED = re.compile(r"(?<![^\s(\[])-[€$£]?$")
 OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
 # A part of ``signed_parts`` is added or subtracted as it is printed, so its sign is read only from the forms
-# that leave no doubt, on a folded quotation (every dash is "-" there): a dash before it, or brackets round it
-# with its unit or currency. Any other dash or bracket next to it is refused.
+# that leave no doubt, on a folded quotation (every dash is "-" there): a dash stuck to it (or to its
+# currency), or brackets round it with its unit or currency. A dash with a space after it may only separate
+# the figure from its words: it and any other dash or bracket next to the figure are refused.
 CURRENCY = r"(?:€|\$|£|EUR|USD|GBP|CHF)"
 UNIT = (rf"(?:(?:millones|millón|miles|mil|millions?|thousands?|billions?|mn|bn|[mMk]€?|%)"
         rf"(?: (?:de )?(?:euros|{CURRENCY}))?|(?:de )?euros|{CURRENCY}m?)")
-DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")
+DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")
+# what a measure with no signed parts takes as no sign and may be one: a dash with a space after it, or behind
+LOOSE = re.compile(rf"(?<![^\s(€$£])- (?:{CURRENCY} ?)?$"), re.compile(r"-(?!\w)")
 BRACKETED = re.compile(rf"(?<!\S)\( ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?\)")
 NEAR = re.compile(rf"[-(\[] ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?[-)\]]")
 
@@ -232,11 +236,12 @@ class Part:
     scale: str | None  # None for a percentage, a figure per share and "absent"
     place: str | None = None  # one of the measure's ``places``
     subtracted: bool = False  # the value holds it with a minus: the treasury shares, a part of the other sign
+    typed_sign: str | None = None  # "+" or "-" when whoever recorded it said the sign, over the page
 
     def as_dict(self) -> dict[str, Any]:
         """As stored and listed: a part says its place, and that it is subtracted, only when it has one and
         when it is."""
-        unsaid = {"place": None, "subtracted": False}
+        unsaid = {"place": None, "subtracted": False, "typed_sign": None}
         return {k: v for k, v in asdict(self).items() if k not in unsaid or v != unsaid[k]}
 
 
@@ -550,6 +555,15 @@ def _certain_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -
     return signs
 
 
+def _minus_unread(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
+    """A figure that is taken as positive and is printed with what may be a minus."""
+    if _only_negative(figure, quotes, marks):  # read as negative: its own refusals and options say so
+        return False
+    return any(LOOSE[0].search(folded[:start]) or LOOSE[1].match(folded, end)
+               or (BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))
+               for folded, start, end in _printings(figure, quotes, marks))
+
+
 def add_printed_measure(
         store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, quotes: Sequence[str],
         reason: str, facts: Sequence[Fact], today: date, reporting_currency: str | None,
@@ -630,7 +644,13 @@ def add_printed_measure(
         least = 1 if found.places else MIN_PARTS
         if not least <= len(parts) <= MAX_PARTS:
             raise _usage(f"give from {least} to {MAX_PARTS} parts, not {len(parts)}")
-        figures = [_placed(p, scale, "--part", found.places)[0] for p in parts]
+        # with signed parts, +<figure> or -<figure> says the sign the quotation does not settle
+        given_parts = [(p[1:], p[0]) if found.signed_parts and p[:1] in ("+", "-") else (p, "")
+                       for p in parts]
+        figures = [replace(_placed(p, scale, "--part", found.places)[0], typed_sign=sign or None)
+                   for p, sign in given_parts]
+        if any(sign and f.place == TREASURY for f, (_, sign) in zip(figures, given_parts, strict=True)):
+            raise _usage(f"a /{TREASURY} part is subtracted: it takes no sign")
         if found.place_required and any(f.place is None for f in figures):
             raise _usage(f"every part of {measure} says its place: /{'|'.join(found.places)}")
         if found.signed_parts and negative:
@@ -655,6 +675,7 @@ def add_printed_measure(
 
     total = None
     signs: list[bool] = []  # figure by figure, printed only as negative
+    unread = ""  # a figure taken as positive next to what may be a minus
     stored_currency = None
     if currency is not None and found.unit not in ("money", "per_share"):
         raise _usage("--currency is of money and figures per share")
@@ -710,17 +731,23 @@ def add_printed_measure(
             added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
             if parts and found.signed_parts:
                 signs = []
-                for part in figures:
+                for part, (text, sign) in zip(figures, given_parts, strict=True):
                     read = ({False} if part.place == TREASURY
                             else _certain_signs(part.figure, held[part.page], marks[part.page]))
-                    if len(read) != 1 or None in read:
-                        why = ("is quoted both with and without a minus" if read == {True, False} else
-                               "has next to it a dash or a bracket that may or may not be a minus")
+                    if sign and read - {None, sign == "-"}:
                         raise PrintedMeasureError(
                             "printed_measure_negative",
-                            f"{part.figure} {why}, so its sign cannot be told: quote a narrower passage, one "
-                            "that prints it as - N or (N), or with neither")
-                    signs.append(True in read)
+                            f"--part={sign}{text}: the quotation prints {part.figure} the other way")
+                    if not sign and (len(read) != 1 or None in read):
+                        why, way = (
+                            ("is quoted both with and without a minus",
+                             "quote a narrower passage, one that prints it once") if read == {True, False}
+                            else ("has next to it a dash or a bracket that may or may not be a minus",
+                                  f"say it in the part, --part=-{text} to subtract it or --part=+{text} to "
+                                  "add it"))
+                        raise PrintedMeasureError("printed_measure_negative",
+                                                  f"{part.figure} {why}, so its sign cannot be told: {way}")
+                    signs.append(sign == "-" if sign else True in read)
                 total = _value(found, figures, signs)
             elif parts and any(added) and not all(added):
                 raise PrintedMeasureError("printed_measure_negative",
@@ -735,6 +762,9 @@ def add_printed_measure(
                                               f"{lone[0].figure} is printed only with a minus or in "
                                               "parentheses: if it is a loss or a net cash, add --negative; "
                                               "if not, quote where it is printed without")
+        if not (found.signed_parts or negative or zero or effect == "absent"):
+            unread = next((f.figure for f in figures if f.place != TREASURY
+                           and _minus_unread(f.figure, held[f.page], marks[f.page])), "")
         if after is not None:
             check_quotes([after.quote], BACKS)
             check_on_page(pdf, after.quote_page, [after.quote], BACKS)
@@ -773,7 +803,13 @@ def add_printed_measure(
         total = total.copy_abs()  # --effect says which way it goes
     if found.unit == "shares" and total is not None and total <= 0:
         raise _usage("the treasury shares are not fewer than the shares issued")
-    close = Grid(list(facts), basis_events).period_end(fiscal_year)
+    grid = Grid(list(facts), basis_events)
+    if "as_of" in said:
+        first = grid.period_start(years[0]) or f"{years[0]}-01-01"
+        if not first <= said["as_of"] <= today.isoformat():
+            raise _usage(f"--as-of is from {first}, the first year of the report, to today, {today}: not "
+                         f"{said['as_of']}")
+    close = grid.period_end(fiscal_year)
     if found.as_of_close and "as_of" in said and said["as_of"] != close:
         raise PrintedMeasureError("printed_measure_as_of_not_close",
                                   f"--as-of of {measure} is the close of fiscal {fiscal_year}, {close}")
@@ -795,8 +831,13 @@ def add_printed_measure(
            None if bound is None else format(bound, "f"),
            json.dumps(said, ensure_ascii=False) if said else None)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
-    return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
-                  folder=folder, companies={company_id, *own_companies}, report=report)
+    created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
+                     folder=folder, companies={company_id, *own_companies}, report=report)
+    if unread and report is not None:  # recorded as before: the answer asks to look
+        report["minus"] = (f"the page prints a minus sign, or what may be one, next to {unread}, and it "
+                           "was recorded as positive: check it; if it is below zero, remove the record and "
+                           "say so with --negative or --effect")
+    return created
 
 
 def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
