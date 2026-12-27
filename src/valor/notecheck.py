@@ -53,6 +53,7 @@ from valor.citations import (
     split_cita,
     verify,
 )
+from valor.documents import normalise_for_match
 from valor.judgements import PARTS_KEYS, tiers_of
 from valor.judgements import check as check_judgements
 from valor.language import not_spanish
@@ -62,6 +63,7 @@ from valor.printlook import ROW_NUMBERS
 from valor.printrefs import labels_of
 from valor.printview import View, numeric
 from valor.references import CURRENT
+from valor.runfile import judgements_of
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
 from valor.tokens import (
     MARKS,
@@ -678,6 +680,32 @@ def _sign_before(text: str, start: int) -> str:
     return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]
 
 
+# the judgements of a run whose records quote a page of a PDF
+RECORDS_WITH_QUOTES = ("printed_measures", "group_parts", "own_cash", "share_counts")
+
+
+def _recorded_quotes(run: dict[str, Any]) -> dict[str, set[tuple[int, str]]]:
+    """For each document, the pages and words of the quotations its records in the run were made with: a
+    record admits a shorter quotation than a note, and the note may repeat it as it is."""
+    found: dict[str, set[tuple[int, str]]] = {}
+    judged = judgements_of(run)
+    for record in (r for kind in RECORDS_WITH_QUOTES for r in judged.get(kind, ())):
+        later = record.get("later") or {}
+        pages = [*(p.get("page") for p in record.get("printed") or ()),
+                 *(p.get("page") for p in (record.get("figures") or {}).values()),
+                 *(record.get(key) for key in ("pdf_page", "treasury_page", "definition_page",
+                                               "other_class_page", "created_by_group_page")),
+                 later.get("page")]
+        quotes = [(page, quote) for page in pages for quote in record.get("quotes") or ()]
+        quotes.append((later.get("quote_page"), later.get("quote")))
+        if lender := record.get("lender_passage"):
+            found.setdefault(lender["pdf_sha256"], set()).add(
+                (lender["page"], normalise_for_match(lender["quote"])))
+        found.setdefault(record.get("pdf_sha256"), set()).update(
+            (page, normalise_for_match(quote)) for page, quote in quotes if page and quote)
+    return found
+
+
 def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
     """Rule 3: each quotation with its ``[cita: ...]`` is in the cited page or section of the stored text.
     A quotation that is verified, and long enough, is blanked with its marker: the numbers inside it need
@@ -685,6 +713,7 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     marker is blanked, so that the failure is reported once. A comment hides what is in it, written
     inside a code span or not: the printer drops the comments of the whole note first."""
     sources = sources_of(run)
+    recorded = _recorded_quotes(run)
     text = live.live()
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
@@ -709,7 +738,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if source is None:
             report("citation_unknown_document", m.start(), m["cita"],
                    f"{document or '(nothing)'!r} is neither a document nor a snapshot of this run")
-        elif problem := verify(m["quote"][1:-1], source, locator, cache):
+        elif problem := verify(m["quote"][1:-1], source, locator, cache,
+                               recorded=recorded.get(document, ())):
             report(problem[0], m.start(), m["cita"], problem[1])
         else:
             counts["citations_verified"] += 1

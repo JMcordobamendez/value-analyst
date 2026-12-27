@@ -194,8 +194,23 @@ def rows(pdf: Path, page: int) -> list[Row]:
 
 
 def page_text(pdf: Path, page: int) -> str:
-    """The text of a page as its rows read, top to bottom and left to right: what a quotation is sought in."""
+    """The text of a page as its rows read, top to bottom and left to right: the columns of a page come
+    interleaved. For the checks of figures and rows; a quotation is sought in ``stored_text``."""
     return " ".join(row.text for row in rows(pdf, page))
+
+
+def stored_text(pdf: Path, page: int) -> str:
+    """The text of a page as a document stores it (``snapshots.pdf_page_text``): what a quotation is sought
+    in."""
+    from valor.snapshots import pdf_page_text
+
+    with _open(pdf) as doc:
+        return pdf_page_text(_page(doc, page))
+
+
+def words(pdf: Path, page: int) -> list[Word]:
+    """The words of a page in the order of the document."""
+    return _words(pdf, page)
 
 
 def quote_as_printed(pdf: Path, *pages: int) -> str:

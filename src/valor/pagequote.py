@@ -10,7 +10,7 @@ from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
 
-from valor.citations import ELLIPSIS, occurs, spaced_percent
+from valor.citations import ELLIPSIS, on_page, spaced_percent
 from valor.documents import normalise_for_match
 from valor.pdf import text as pdf_text
 from valor.pdf.text import Row
@@ -134,9 +134,11 @@ def _marked_page(rows: Sequence[Row]) -> str:
         text = ""
         for n, word in enumerate(row.words):
             if n:
-                gap = word.x0 - row.words[n - 1].x1
-                grouped = (0 <= gap < pdf_text.JOIN_GAP_EM * row.height
-                           and LAST_GROUP.search(row.words[n - 1].text) and FIRST_GROUP.match(word.text))
+                before = row.words[n - 1]
+                gap = word.x0 - before.x1
+                grouped = (0 <= gap < pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)
+                           and pdf_text._same_row(before, word)
+                           and LAST_GROUP.search(before.text) and FIRST_GROUP.match(word.text))
                 text += JOINED if grouped else " "
             text += word.text
         out.append(text)
@@ -185,17 +187,17 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
     """The page has a text layer and each quotation is on it, cutting no figure."""
     try:
         has_text = pdf_text.has_text_layer(pdf, page)
-        text = pdf_text.page_text(pdf, page) if has_text else ""
     except (pdf_text.TextError, IndexError, ValueError) as exc:
         raise PageQuoteError("page_unreadable",
                              f"page {page} of {pdf.name} cannot be read: {exc}") from exc
     if not has_text:
         raise PageQuoteError("page_no_text_layer", f"page {page} of {pdf.name} has no text layer: a "
                              f"scanned page cannot back {backs}")
-    haystack = normalise_for_match(text)
-    marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))
+    stored = pdf_text.stored_text(pdf, page)
+    marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(
+        [pdf_text.Row(0, 0, tuple(pdf_text.words(pdf, page)))])))
     for quote in quotes:
-        if not occurs([normalise_for_match(quote)], haystack):
+        if not on_page(quote, stored):
             raise PageQuoteError("page_quote_not_on_page", f"{quote!r} is not on page {page} of "
                                  f"{pdf.name}: {pdf_text.quote_as_printed(pdf, page)}")
         if not _whole_figures(quote, marked):

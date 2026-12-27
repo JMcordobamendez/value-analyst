@@ -53,8 +53,11 @@ and marks them as printed.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
 - A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
   just above it, as one passage that runs as the page does.
-- A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared. A page of two
-  columns comes interleaved: quote one line.
+- A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared, when recording
+  and in the note: as the document stores it, one column after the other. A row that crosses two columns is
+  in neither: quote one line of one column.
+- The quotation of a record, as it is and cited on its page, is accepted in the note even if it is shorter
+  than the five words a note asks.
 - To take one back: `valor printed-measure <company> remove <id>`. A `diluted_shares` that a share count was
   checked against is not removed while the count stands (`printed_measure_backs_share_count`): take the count
   back first. After a removal, `valor report-tables` again.
