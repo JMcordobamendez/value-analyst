@@ -50003,7 +50003,7 @@ note = "a bank with no figure of insurance is not stale"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = 'if len(g.years) < 2:'
+old = 'if len(g.years) < 2 or g.years[-1] - g.years[-2] != 1:'
 new = 'if len(g.years) < 1:'
 tests = ["tests/test_bank_check.py"]
 note = 'two years of accounts'
@@ -50153,3 +50153,219 @@ old = 'return GROUP_IN_PARENT_ES if mark == PARENT_ONLY and group_proven else MA
 new = 'return GROUP_IN_PARENT_ES if mark == PARENT_ONLY else MARKS_ES[mark]'
 tests = ["tests/test_bank_marks.py"]
 note = "nothing is said to be the group's without its passage"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
+    try:
+        return bank.check'''
+new = '''printed=None, raw=equity.grid_raw(detail))
+    try:
+        return bank.check'''
+tests = ["tests/test_bank_door.py"]
+note = "the records reach the check"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
+    try:
+        return bank.check'''
+new = '''printed=detail.get("printed_measures"))
+    try:
+        return bank.check'''
+tests = ["tests/test_bank_door.py"]
+note = "the tags reach the check"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
+             printed='''
+new = '''kind=kind_in(company),
+             printed='''
+tests = ["tests/test_bank_door.py"]
+note = "the check reads the company as a bank"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''        raise CliError(exc.code, str(exc)) from exc
+
+
+KIND_CHECKS[kinds.BANK]'''
+new = '''        return [str(exc)]
+
+
+KIND_CHECKS[kinds.BANK]'''
+tests = ["tests/test_bank_door.py"]
+note = "a refusal is an error"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''        raise CliError(exc.code, str(exc)) from exc
+
+
+KIND_CHECKS[kinds.BANK]'''
+new = '''        return []
+
+
+KIND_CHECKS[kinds.BANK]'''
+tests = ["tests/test_bank_door.py"]
+note = "a refusal is no acceptance"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''return max(found.value, tagged), ('''
+new = '''return found.value, ('''
+tests = ["tests/test_bank_check.py"]
+note = "a record does not beat the tag of insurance"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''return max(found.value, tagged), ('''
+new = '''return tagged, ('''
+tests = ["tests/test_bank_check.py"]
+note = "a record above the tag counts"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''<= ROUNDING * max(abs(found.value), abs(tagged)):'''
+new = '''<= 0:'''
+tests = ["tests/test_bank_check.py"]
+note = "a rounding is no disagreement"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if max(one, other) > CLOSE_TO_CLOSE * min(one, other):'''
+new = '''if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "five times from close to close"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''loans[closes[0]] = figure(g, "customer_loans", closes[0]).value'''
+new = '''loans[closes[0]] = None'''
+tests = ["tests/test_bank_check.py"]
+note = "the third close of the loans is looked at"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if lent > total:'''
+new = '''if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "loans above the assets"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if interest > INTEREST_OVER_GROSS * gross:'''
+new = '''if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "interest over twice the gross margin"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
+new = '''if gross > GROSS_ON_ASSETS[1] * total:'''
+tests = ["tests/test_bank_check.py"]
+note = "a gross margin too small for the assets"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
+new = '''if gross < GROSS_ON_ASSETS[0] * total:'''
+tests = ["tests/test_bank_check.py"]
+note = "a gross margin too large for the assets"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if unfit := _does_not_fit(g, values):
+        return unfit
+'''
+new = ''''''
+tests = ["tests/test_bank_check.py"]
+note = "figures that do not fit are not judged"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''negative = [y for y in (before, last) if values["net_interest_income", y] < 0]'''
+new = '''negative = []'''
+tests = ["tests/test_bank_check.py"]
+note = "a negative margin is a matter of its sign"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = ''' or g.years[-1] - g.years[-2] != 1:'''
+new = ''':'''
+tests = ["tests/test_bank_check.py"]
+note = "two years in a row"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if said != limit * 100 or share == limit:'''
+new = '''if True:'''
+tests = ["tests/test_bank_check.py"]
+note = "a share is not read as its limit"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/metrics/bank.py"
+old = '''if key == "insurance_liabilities" and min(values) < 0:'''
+new = '''if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "a negative tag of insurance is a gap"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''INSURANCE_LATER = Decimal("0.03")'''
+new = '''INSURANCE_LATER = Decimal("0.031")'''
+tests = ["tests/test_bank_check.py"]
+note = "the limit of 3 per cent"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''INSURANCE_NEVER = Decimal("0.15")'''
+new = '''INSURANCE_NEVER = Decimal("0.151")'''
+tests = ["tests/test_bank_check.py"]
+note = "the limit of 15 per cent"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''LOANS_SHARE = Decimal("0.40")'''
+new = '''LOANS_SHARE = Decimal("0.39")'''
+tests = ["tests/test_bank_check.py"]
+note = "the limit of 40 per cent"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''INTEREST_SHARE = Decimal("0.50")'''
+new = '''INTEREST_SHARE = Decimal("0.49")'''
+tests = ["tests/test_bank_check.py"]
+note = "the limit of 50 per cent"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if assets is None or assets <= 0:'''
+new = '''if assets is None:'''
+tests = ["tests/test_bank_check.py"]
+note = "assets of zero are no assets"

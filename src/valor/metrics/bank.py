@@ -66,6 +66,8 @@ def _tag(g: Grid, key: str, y: int) -> Val:
     if key == "loan_impairment":
         if len(set(values)) > 1:
             return missing(name, f"{CONFLICT_GAP}:{key}")
+    if key == "insurance_liabilities" and min(values) < 0:  # a liability is never below zero
+        return missing(name, f"{SIGN_GAP}:{key}")
     if key in CHARGES_TAGS and values[0] < 0:  # a net release, or an expense tagged the wrong way round
         return missing(name, f"{SIGN_GAP}:{key}")
     notes = (banktags.PART_ONLY,) if note == banktags.PART_ONLY else ()
@@ -86,6 +88,11 @@ def figure(g: Grid, measure: str, y: int) -> Val:
     if measure == "customer_loans":
         return missing(name, "customer_loans_not_answered")
     return missing(name, f"measure_not_recorded:{measure}")
+
+
+def tag(g: Grid, measure: str, y: int) -> Val:
+    """The tag of ``measure`` alone, whatever is recorded."""
+    return _tag(g, measure, y)
 
 
 def deposits(g: Grid, y: int) -> Val:

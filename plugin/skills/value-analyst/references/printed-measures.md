@@ -218,6 +218,13 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 
 ## A bank's figures
 
+The check of a candidate asks for a look, and computes nothing, when two figures do not fit: loans above the total
+assets at a close; a margin of interest over twice the gross margin; loans or total assets that change more than five
+times from one close to the next; a gross margin under 0.2 % or over 20 % of the assets. It names the two figures:
+read both on their pages, the scale first, and record again the one that is wrong. A negative margin of interest is
+looked at too: check its sign. A record of the insurance liabilities does not beat a tag it does not round to (0.5 %):
+the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
+
 Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
