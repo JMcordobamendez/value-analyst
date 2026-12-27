@@ -27,7 +27,6 @@ from valor.report import (
     LATEST_MARKET_ROWS,
     LATEST_ROWS,
     NET_CASH,
-    PRINTED_KINDS,
     PROPERTY_MARKET_ROWS,
     STABILITY_ROWS,
     UNIT_KIND,
@@ -38,6 +37,7 @@ from valor.report import (
     metric_groups,
     note_yields,
     own_cash_rows,
+    printed_kind,
     spanish,
     with_backup,
     with_basis,
@@ -131,7 +131,7 @@ def recorded_reference(measure: str, definition: MeasureDef, cells: dict[str, di
     quotable = {y: {"value": None, "reason": why}
                 if c["entry"]["effect"] == "absent" and not str(c.get("reason") or "").startswith(UNQUALIFIED)
                 else c for y, c in cells.items()}
-    kind, unit = PRINTED_KINDS[definition.unit]
+    kind, unit = printed_kind(definition)
     out = _entry(definition.label_es, kind, unit, currency, quotable, series=True)
     for year, value in out["values"].items():
         if value["text"] is not None and (said := qualifiers_es(cells[year]["entry"])):

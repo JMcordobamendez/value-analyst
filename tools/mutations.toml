@@ -50405,3 +50405,43 @@ old = "if (v := series(g, t)).value is not None]"
 new = "if (v := series(g, t)) is not None]"
 tests = ["tests/test_rental_income.py"]
 note = "a year with no figure between stops the CAGR of the rents"
+
+[[mutation]]
+task = "yield-decimals"
+note = "the company's yield is shown with one decimal in the table of the price"
+file = "src/valor/report.py"
+old = '("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct_two"),'
+new = '("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),'
+tests = ["tests/test_price_discount.py"]
+
+[[mutation]]
+task = "yield-decimals"
+note = "the yield that comes out at the price is shown with one decimal"
+file = "src/valor/report.py"
+old = '("implied_yield", "Rentabilidad que sale a ese precio", "pct_two"),'
+new = '("implied_yield", "Rentabilidad que sale a ese precio", "pct"),'
+tests = ["tests/test_price_discount.py"]
+
+[[mutation]]
+task = "yield-decimals"
+note = "the recorded yield is shown as any other percentage"
+file = "src/valor/report.py"
+old = 'return ("pct_two" if definition.id == "net_initial_yield" else kind), unit'
+new = 'return kind, unit'
+tests = ["tests/test_price_discount.py"]
+
+[[mutation]]
+task = "yield-decimals"
+note = "every recorded percentage is shown with two decimals"
+file = "src/valor/report.py"
+old = 'return ("pct_two" if definition.id == "net_initial_yield" else kind), unit'
+new = 'return ("pct_two" if definition.unit == "fraction" else kind), unit'
+tests = ["tests/test_price_discount.py"]
+
+[[mutation]]
+task = "yield-decimals"
+note = "the citable recorded yield keeps one decimal"
+file = "src/valor/references.py"
+old = 'kind, unit = printed_kind(definition)'
+new = 'kind, unit = ("pct" if definition.unit == "fraction" else printed_kind(definition)[0]), printed_kind(definition)[1]'
+tests = ["tests/test_price_discount.py"]
