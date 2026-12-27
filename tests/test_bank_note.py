@@ -237,7 +237,8 @@ def test_a_price_is_read_beside_the_return():
     alone = f"Se paga {anchor('market.price_book')} el valor tangible."
     assert codes(alone) == ["price_without_rote"]
     assert codes(f"{alone} Rinde {anchor('metric.bank_rote')}.") == []
-    assert codes(f"{alone}\n\nRinde {anchor('metric.bank_rote')}.") == ["price_without_rote"]
+    assert codes(f"{alone}\n\nRinde {anchor('metric.bank_rote')}.") == []  # same section
+    assert codes(f"{alone}\n\n## Otra\n\nRinde {anchor('metric.bank_rote')}.") == ["price_without_rote"]
 
 
 def test_a_rote_that_has_no_value_is_not_there():
@@ -310,7 +311,7 @@ MERGER = [{"event": "perimeter", "first_fiscal_year": 2025}]
 @pytest.mark.parametrize(("first", "second"), [
     ("metric.bank_rote", "printed.rote_printed"), ("metric.bank_rote", "metric.bank_rote"),
     ("printed.customer_loans", "printed.customer_loans"),
-    ("metric.bank_coverage", "printed.coverage_printed"),
+    ("printed.gross_income", "printed.gross_income"),
 ])
 def test_a_merger_cuts_every_total(first, second):
     text = f"{anchor(first, '2024')} y {anchor(second, '2025')}. {cita('rote_printed')}"
@@ -364,3 +365,214 @@ def test_a_row_of_the_table_quoted_with_its_label_passes(name):
     own = dict(ON_A_BASIS).get(f"metric.bank_{name}")
     text = f"{BANK_ROWS[name]}: {anchor(f'metric.bank_{name}')}. {cita(own) if own else ''}"
     assert codes(text) == []
+
+
+# ---- the measure of the module: twenty that compare what cannot be compared, and twenty good ones ----------
+
+WRITTEN = re.compile(r"<([a-z][\w.]+)(?:@(\d{4}))?>|<(cita|dato):(\w+)>")
+YEARS = (2017, 2021, 2022, 2023, 2024, 2025)
+QUALIFIERS = {"bad_loans": {"base": "all_exposures"}, "bad_loan_base": {"base": "all_exposures"},
+              "bad_loan_ratio": {"base": "all_exposures"}, "lcr": {"average": "twelve_months"},
+              **{m: {"rules": "transitional"} for m in ("cet1_capital", "risk_weighted_assets",
+                                                        "cet1_ratio_printed")}}
+
+
+def case(written, *, merger=None, insurer=False, **changed):
+    """``written``: the note, with ``<id@year>`` for a figure and ``<cita:m>`` for the passage of ``m``.
+    ``changed``: ``measure_year=qualifiers`` for the records that are on another basis."""
+    records = [record(m, year, qualifiers={"perimeter": "group", **QUALIFIERS.get(m, {}),
+                                           **changed.get(f"{m}_{year}", {})})
+               for m in MEASURES for year in YEARS]
+    if insurer:
+        records.append(record("customer_loans", 2025) | {"measure": "insurance_liabilities"})
+    r = run(records, [{"event": "perimeter", "first_fiscal_year": merger}] if merger else ())
+    r["references"] |= {
+        "latest.market.price_book": _entry("P/VC (últimos doce meses)", "times", "", "EUR",
+                                           {"current": cell("1.5")}, series=False),
+        "line.net_profit_attrib": both("Beneficio atribuido", "millions"),
+        "line.total_equity": both("Patrimonio neto", "millions")}
+
+    def put(m):
+        if m[3] == "cita":
+            return cita(m[4])
+        if m[3] == "dato":
+            return f"9 [dato: {SHA}, p. {page_of(m[4])}; «{passage(m[4])}»]"
+        return anchor(m[1], m[2]) if m[2] else f"<!--valor:{m[1]}-->1,5<!--/valor-->"
+
+    text = WRITTEN.sub(put, written)
+    return text, r, [m.start() for m in re.finditer(r"\[dato:", text)]
+
+
+def found_in(written, **how):
+    text, r, passages = case(written, **how)
+    return codes(text, r, passages)
+
+
+CET1 = "<metric.bank_cet1_ratio@{}>"
+PCET1 = "<printed.cet1_ratio_printed@{}>"
+Q = "<latest.quarter.net_profit_attrib.current>"
+YEAR = "<line.net_profit_attrib@2025>"
+
+CANNOT = [
+    ("break_crossed|basis_mixed", "cet1_same_year",
+     f"La ratio CET1 que calculamos, {CET1.format(2025)}, queda por debajo de la que publica el banco, "
+     f"{PCET1.format(2025)}. <cita:cet1_capital> <cita:cet1_ratio_printed>", {}),
+    ("basis_mixed", "cet1_published_first",
+     f"El banco publica una ratio CET1 del {PCET1.format(2023)}; con sus cifras sale un {CET1.format(2023)}. "
+     "<cita:cet1_capital> <cita:cet1_ratio_printed>", {}),
+    ("basis_mixed", "parent_record",
+     "La LCR de la matriz en 2024, <printed.lcr@2024>, no llegaba a la de 2025, <printed.lcr@2025>. "
+     "<cita:lcr>", {"lcr_2024": {"perimeter": "solo"}}),
+    ("basis_mixed", "parent_typed",
+     f"En la matriz la ratio CET1 es del 15,1 %, frente al {CET1.format(2025)} del grupo. "
+     "<cita:cet1_capital>", {}),
+    ("basis_mixed", "parent_quoted",
+     "El margen de intereses de las cuentas individuales es de <dato:net_interest_income> y el consolidado, "
+     "de <printed.net_interest_income@2025>.", {}),
+    ("basis_mixed", "bad_loans_computed",
+     "La morosidad pasó del <metric.bank_bad_loan_ratio@2024> al <metric.bank_bad_loan_ratio@2025>. "
+     "<cita:bad_loans>",  # the amounts of a year agree on their base (banks plan, ruling 8)
+     {"bad_loans_2024": {"base": "loans"}, "bad_loan_base_2024": {"base": "loans"}}),
+    ("basis_mixed", "bad_loans_printed",
+     "La morosidad que publica el banco, <printed.bad_loan_ratio@2025>, mejora la del año anterior, "
+     "<printed.bad_loan_ratio@2024>. <cita:bad_loan_ratio>",
+     {"bad_loan_ratio_2024": {"base": "loans_and_guarantees"}}),
+    ("basis_mixed", "bad_loans_amounts",
+     "Los dudosos eran <printed.bad_loans@2024> y hoy son <printed.bad_loans@2025>.",
+     {"bad_loans_2024": {"base": "loans"}}),
+    ("period_mixed", "quarter_and_year",
+     f"En el primer trimestre ganó {Q}, frente a {YEAR} en todo 2025.", {}),
+    ("period_mixed", "year_to_date_and_year",
+     f"El beneficio de {YEAR} contrasta con los <latest.ytd.net_profit_attrib.current> de lo que va de año.",
+     {}),
+    ("period_mixed", "quarter_and_twelve_months",
+     f"Los últimos doce meses suman <latest.ltm.net_profit_attrib>; el trimestre, {Q}.", {}),
+    ("price_without_rote", "latest_price_alone", "Hoy se paga <latest.market.price_book> el valor tangible.",
+     {}),
+    ("price_without_rote", "rote_in_another_section",
+     "## 3. Precio\n\nCotiza a <market.price_book> veces su valor tangible.\n\n## 4. Rentabilidad\n\n"
+     "El ROTE fue <metric.bank_rote@2025>.", {}),
+    ("break_crossed", "merger_two_loose_bullets",
+     "- En 2024 los créditos eran <printed.customer_loans@2024>.\n\n"
+     "- En 2025 ya son <printed.customer_loans@2025>.", {"merger": 2025}),
+    ("break_crossed", "merger_two_sentences",
+     "El margen bruto fue de <printed.gross_income@2024> antes de la compra. En 2025 llegó a "
+     "<printed.gross_income@2025>.", {"merger": 2025}),
+    ("break_crossed", "merger_lead_and_list",
+     "La evolución del margen de intereses:\n\n- 2024: <printed.net_interest_income@2024>\n\n"
+     "- 2025: <printed.net_interest_income@2025>", {"merger": 2025}),
+    ("break_crossed", "ifrs9_cost_of_risk",
+     "El coste del riesgo bajó de <metric.bank_cost_of_risk@2017> a <metric.bank_cost_of_risk@2025>.", {}),
+    ("break_crossed", "ifrs9_losses",
+     "Las pérdidas por deterioro fueron <printed.loan_impairment@2017> y ocho años después "
+     "<printed.loan_impairment@2025>.", {}),
+    ("break_crossed", "ifrs17_rote",
+     "El ROTE de 2021, <metric.bank_rote@2021>, era menor que el de 2022, <metric.bank_rote@2022>.",
+     {"insurer": True}),
+    ("break_crossed", "ifrs17_efficiency",
+     "La eficiencia pasó de <metric.bank_efficiency@2021> a <metric.bank_efficiency@2022>. "
+     "<cita:operating_costs>", {"insurer": True}),
+]
+
+GOOD = [
+    ("rote_next_paragraph",
+     "Se paga <market.price_book> el valor contable tangible.\n\nEl ROTE fue <metric.bank_rote@2025>.", {}),
+    ("printed_rote_in_the_section",
+     "## 3. Precio\n\nCotiza a <latest.market.price_book> veces.\n\nEl banco publica un ROTE del "
+     "<printed.rote_printed@2025>. <cita:rote_printed>", {}),
+    ("rules_changed_cet1",
+     f"Las reglas cambiaron en 2025: la ratio CET1 de {CET1.format(2024)} y la de {CET1.format(2025)} no son "
+     "comparables. <cita:cet1_capital>", {}),
+    ("merger_said",
+     "El margen bruto de <printed.gross_income@2024> y el de <printed.gross_income@2025> no se pueden "
+     "comparar: en medio hubo una fusión.", {"merger": 2025}),
+    ("ifrs9_said",
+     "La NIIF 9 cambió el cálculo y el coste del riesgo de <metric.bank_cost_of_risk@2017> no es comparable "
+     "con el de <metric.bank_cost_of_risk@2025>.", {}),
+    ("cet1_across_a_merger",
+     f"La ratio CET1 pasó del {CET1.format(2023)} al {CET1.format(2024)} con la fusión. <cita:cet1_capital>",
+     {"merger": 2024}),
+    ("payout_across_a_merger",
+     "Repartió el <metric.bank_payout@2024> del beneficio en 2024 y el <metric.bank_payout@2025> en 2025.",
+     {"merger": 2025}),
+    ("lcr_across_a_merger", "La LCR bajó de <printed.lcr@2024> a <printed.lcr@2025>. <cita:lcr>",
+     {"merger": 2025}),
+    ("per_share_across_a_merger",
+     "El valor contable tangible por acción subió de <metric.bank_tbv_per_share@2024> a "
+     "<metric.bank_tbv_per_share@2025>.", {"merger": 2025}),
+    ("our_rote_and_theirs",
+     "El ROTE es <metric.bank_rote@2025>; el banco publica <printed.rote_printed@2025> con otra definición. "
+     "<cita:rote_printed>", {}),
+    ("quarter_against_its_own", f"En el trimestre ganó {Q}, frente a "
+     "<latest.quarter.net_profit_attrib.prior> un año antes.", {}),
+    ("twelve_months_against_year",
+     f"En los últimos doce meses ganó <latest.ltm.net_profit_attrib>, contra {YEAR} en 2025.", {}),
+    ("two_balances",
+     "El patrimonio al cierre del trimestre, <latest.balance.equity>, supera el de diciembre, "
+     "<line.total_equity@2025>.", {}),
+    ("parent_with_no_figure",
+     "La matriz cobra de sus filiales los dividendos con los que paga a los accionistas del grupo.", {}),
+    ("same_base",
+     "La morosidad pasó del <printed.bad_loan_ratio@2024> al <printed.bad_loan_ratio@2025>, las dos sobre "
+     "toda la exposición. <cita:bad_loan_ratio>", {}),
+    ("one_figure_of_the_group",
+     "El ROTE del grupo fue <metric.bank_rote@2025>; la matriz no publica el suyo.", {}),
+    ("with_and_without_levies",
+     "Sin tasas la eficiencia es del <metric.bank_efficiency_without_charges@2025>; con ellas, del "
+     "<metric.bank_efficiency@2025>. <cita:operating_costs>", {}),
+    ("ifrs17_without_an_insurer",
+     "El margen bruto subió de <printed.gross_income@2021> a <printed.gross_income@2022>.", {}),
+    ("two_paragraphs_across_a_merger",
+     "En 2024 los créditos eran <printed.customer_loans@2024>.\n\nLa fusión lo cambió todo.\n\nHoy son "
+     "<printed.customer_loans@2025>.", {"merger": 2025}),
+    ("a_list_of_one_year",
+     "- Créditos: <printed.customer_loans@2025>\n\n- Margen de intereses: <printed.net_interest_income@2025>"
+     "\n\n- ROTE: <metric.bank_rote@2025>", {"merger": 2025}),
+]
+
+
+def test_there_are_twenty_of_each():
+    assert (len(CANNOT), len(GOOD)) == (20, 20)
+
+
+@pytest.mark.parametrize(("expected", "written", "how"), [(c, w, h) for c, _, w, h in CANNOT],
+                         ids=[c[1] for c in CANNOT])
+def test_what_cannot_be_compared_is_caught(expected, written, how):
+    found = found_in(written, **how)
+    assert len(found) == 1 and found[0] in expected.split("|"), found
+
+
+@pytest.mark.parametrize(("written", "how"), [c[1:] for c in GOOD], ids=[c[0] for c in GOOD])
+def test_a_good_sentence_passes(written, how):
+    assert found_in(written, **how) == []
+
+
+def test_a_bank_with_an_insurer_inside_alone_has_the_break_of_ifrs17():
+    text = "El ROTE pasó de <metric.bank_rote@2021> a <metric.bank_rote@2022>."
+    assert found_in(text) == []
+    assert found_in(text, insurer=True) == ["break_crossed"]
+    note, r, _ = case(text)
+    r["conditions"] = ["insurer_inside"]
+    assert codes(note, r) == ["break_crossed"]
+
+
+def test_a_report_on_the_new_standard_restates_the_year_it_prints_again():
+    """The two years of gross income read in the 2025 report are both on IFRS 17: ``on_new_basis``. Read
+    each in the report of its year, they are not."""
+    text = "El margen bruto subió de <printed.gross_income@2021> a <printed.gross_income@2022>."
+    note, r, _ = case(text, insurer=True)
+    assert codes(note, r) == []
+    for entry in r["judgements"]["printed_measures"]:
+        entry["pdf_sha256"] = str(entry["fiscal_year"]) * 16
+    assert codes(note, r) == []  # 2022 as first published: both on the old standard
+    for entry in r["judgements"]["printed_measures"]:
+        if entry["fiscal_year"] == 2022:
+            entry["pdf_sha256"] = "2023" * 16  # printed again, restated, in the report of 2023
+    assert codes(note, r) == ["break_crossed"]
+
+
+def test_an_insurance_record_that_says_there_is_none_is_no_insurer_inside():
+    text = "El ROTE pasó de <metric.bank_rote@2021> a <metric.bank_rote@2022>."
+    note, r, _ = case(text, insurer=True)
+    r["judgements"]["printed_measures"][-1]["effect"] = "absent"
+    assert codes(note, r) == []

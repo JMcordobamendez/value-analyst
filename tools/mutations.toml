@@ -47834,7 +47834,7 @@ note = "a verified passage is a citation"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if prices and not any(m[1] == ROTE and _has_value(run, m) for m in held):'
+old = 'if prices and not any(m[1] in RETURNS and _has_value(run, m) for m in held):'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
 note = "price to book without ROTE"
@@ -47842,24 +47842,24 @@ note = "price to book without ROTE"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if prices and not any(m[1] == ROTE and _has_value(run, m) for m in held):'
-new = 'if prices and not any(m[1] == ROTE for m in held):'
+old = 'if prices and not any(m[1] in RETURNS and _has_value(run, m) for m in held):'
+new = 'if prices and not any(m[1] in RETURNS for m in held):'
 tests = ["tests/test_bank_note.py"]
 note = "a ROTE with no value is absent"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'seen.setdefault(_concept_of(m[1]), []).append((int(m[2]), m.start(), m[1]))'
-new = 'seen.setdefault(m[1], []).append((int(m[2]), m.start(), m[1]))'
+old = 'concepts.setdefault(_concept_of(m[1]), []).append(m)'
+new = 'concepts.setdefault(m[1], []).append(m)'
 tests = ["tests/test_bank_note.py"]
 note = "a break is crossed by concept, not by reference"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if cut(concept) and first_year < first <= latest[0]:'
-new = 'if False:'
+old = 'first = company.crossed(concept, yearly) if len(yearly) > 1 else None'
+new = 'first = None'
 tests = ["tests/test_bank_note.py"]
 note = "two years across a break"
 
@@ -47874,31 +47874,127 @@ note = "a merger cuts the totals"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'UNCUT_BY_PERIMETER = PER_SHARE_LINES | {"tbv_growth_with_dividends"}'
-new = 'UNCUT_BY_PERIMETER = PER_SHARE_LINES'
+old = '"tbv_growth_with_dividends", "payout", "cet1_ratio",'
+new = '"payout", "cet1_ratio",'
 tests = ["tests/test_bank_note.py"]
 note = "growth of book value per share is per share"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'for e in events_for(BANK, latest)]'
-new = 'for e in events_for(BANK, 9999)]'
+old = 'self.changes = events_for(BANK, latest, conditions)'
+new = 'self.changes = events_for(BANK, 9999, conditions)'
 tests = ["tests/test_bank_note.py"]
 note = "a change not yet reported cuts nothing"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if visible(m.start(3)):'
-new = 'if True:'
+old = 'anchors = [m for m in ANCHOR.finditer(text) if visible(m.start(3))]'
+new = 'anchors = list(ANCHOR.finditer(text))'
 tests = ["tests/test_bank_note.py"]
 note = "an anchor the reader does not see"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'return lambda concept: bool(moved & {concept, *BUILT_ON.get(concept, ())})'
-new = 'return lambda concept: concept in moved'
+old = 'names = {concept, *BUILT_ON.get(concept, ())}'
+new = 'names = {concept}'
 tests = ["tests/test_bank_note.py"]
 note = "a ratio moves with the lines it is built on"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if NOT_COMPARABLE.search(said):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a paragraph that says they are not comparable"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if concept == "cet1_ratio" and len(printed) > 1:'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "our CET1 ratio beside the printed one"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if other := sorted({k for k in BASES if len({q[k] for q in given if k in q}) > 1}):'
+new = 'if other := []:'
+tests = ["tests/test_bank_note.py"]
+note = "two bases of one concept"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if len({period for m in found if (period := _period_of(m))}) > 1:'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a quarter beside a year"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)):'
+new = 'if True:'
+tests = ["tests/test_bank_note.py"]
+note = "parent against group in words"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if inside and len(inside) + quoted + len(TYPED.findall(sentence)) >= 2:'
+new = 'if inside:'
+tests = ["tests/test_bank_note.py"]
+note = "one figure compares nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if out and (continued or (item and (in_list or text[:out[-1][1]].rstrip().endswith(":")))):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a list is compared as one"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'heads = [0, *(m.start() for m in SECTION.finditer(text) if visible(m.start())), len(text)]'
+new = 'heads = [0, len(text)]'
+tests = ["tests/test_bank_note.py"]
+note = "the return is in the section of the price"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'conditions.add("insurer_inside")'
+new = 'pass'
+tests = ["tests/test_bank_note.py"]
+note = "an insurer inside has its break"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'conditions = set(run.get("conditions", ()))'
+new = 'conditions = set()'
+tests = ["tests/test_bank_note.py"]
+note = "the conditions of the run"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'begun = self.begun.get(records[0]["pdf_sha256"]) if records else None'
+new = 'begun = None'
+tests = ["tests/test_bank_note.py"]
+note = "the standard of the report a figure comes from"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if concept not in UNCUT_BY_PERIMETER:'
+new = 'if concept not in PER_SHARE_LINES:'
+tests = ["tests/test_bank_note.py"]
+note = "a merger cuts no ratio at a date"

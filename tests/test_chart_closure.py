@@ -175,7 +175,8 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # breaks.py names the lines each accounting standard moves, only to cut a series there.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
+              "banknote.py")  # banknote.py names the lines a ratio is built on, only to cut it with them
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {
