@@ -47749,3 +47749,59 @@ old = "width < WIDE or"
 new = "width <= 0 or"
 tests = ["tests/test_image_table.py"]
 note = "a rule over a picture refuses it"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|(?:al )?(?:inicio|principio) del?|début d[eu']\""
+new = "r\"\""
+tests = ["tests/test_image_forty.py"]
+note = "«al inicio del ejercicio», «début de période»: the opening balance is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|restated|retraitée?s?|reexpresad[oa]s?\""
+new = "r\"\""
+tests = ["tests/test_image_forty.py"]
+note = "a restated column is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "objetivo|objectif|previst[oa]s?|prévisionnel\\w*)\\b\""
+new = "objetivo)\\b\""
+tests = ["tests/test_image_forty.py"]
+note = "a target or a forecast in French or Spanish is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "\\bpro[\\s-]*forma\\b|"
+new = ""
+tests = ["tests/test_image_forty.py"]
+note = "a pro forma figure is what the company reported"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "\\bplan\\s*'?(?:19|20)\\d\\d\\b|"
+new = ""
+tests = ["tests/test_image_forty.py"]
+note = "a plan of a year is what the company reported"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "|\\bpf\\s*'?(?:(?:19|20)\\d\\d|\\d\\d)\\b\")"
+new = "\")"
+tests = ["tests/test_image_forty.py"]
+note = "«PF 2025» is what the company reported"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if NOT_REPORTED.search(said):"
+new = "if NOT_REPORTED.search(said) and what == \"column\":"
+tests = ["tests/test_image_forty.py"]
+note = "a title, a unit or a row may say pro forma"
