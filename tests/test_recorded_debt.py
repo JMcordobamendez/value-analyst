@@ -193,6 +193,7 @@ def test_the_net_debt_of_an_interim_balance_is_a_gap_for_these_kinds(entries):
 NAMES_TAGGED_DEBT = {
     "metrics/blocks.py": "the one reader of the debt: it asks the kind first",
     "metrics/graham.py": "the long-term debt of Graham, which asks the kind first",
+    "metrics/parts.py": "the debt of a subsidiary of the sum of the parts",
     "latest.py": "the interim balance sheet, whose debt is read by blocks with the kind",
     "debtsigns.py": "ingestion: the signs of debt no line reads",
     "derive.py": "ingestion: builds st_debt from its components",
