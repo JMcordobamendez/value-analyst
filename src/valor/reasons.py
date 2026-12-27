@@ -383,10 +383,15 @@ FAMILIES: tuple[Family, ...] = (
     _gap("part_leases_not_tagged", "faltan los pasivos por arrendamiento sin etiquetar: con su importe "
          "anotado de su página se calculan", "faltan los arrendamientos"),
     _gap("total_leases_at_most_decides", "los arrendamientos no tienen importe propio y, según lo que sean, "
-         "el resultado cambia", "arrendamientos sin importe"),
+         "cambia que se pueda dar un descuento o no"),
+    _gap("part_leases_below_subsidiaries", "la línea que contiene los arrendamientos del grupo es menor que "
+         "los arrendamientos de sus filiales: los dos datos no encajan", "arrendamientos que no encajan"),
+    _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
+         "falta una cifra de una filial"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
          "falta el fondo de comercio del grupo"),
-    _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y hay minoritarios",
+    _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "
+         "llevar dentro minoritarios",
          "falta el patrimonio de los propietarios"),
     _gap("part_minorities_unknown", "no se sabe qué parte del patrimonio es de los minoritarios",
          "faltan los minoritarios"),
@@ -548,6 +553,7 @@ DERIVED_NAMES_ES = {
     "net_profit_ltm": "Beneficio neto de los últimos doce meses",
     "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
     # the sum of the parts
+    "part_adjusted": "Resultado ajustado", "parts_adjusted": "Resultado ajustado del resto",
     "part_debt": "Deuda financiera", "part_leases": "Arrendamientos", "part_net_debt": "Deuda neta",
     "part_equity": "Patrimonio de los propietarios", "part_minorities": "Minoritarios",
     "part_value": "Valor de la parte", "part_book": "Importe en libros de la parte",
@@ -711,6 +717,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
+        inner, _, name = code.partition(":")[2].partition("||")
+        text, years = cell_text(inner, nested=True, dated=dated)
+        return f"en la filial «{name}», {text}", years
     if code.startswith("insufficient_history:"):
         rest = code.split(":", 1)[1]
         for pattern, template in _HISTORY:

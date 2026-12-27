@@ -392,15 +392,11 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
         'anotado de su página se calculan'
     ),
-    'total_leases_at_most_decides': (
-        'los arrendamientos no tienen importe propio y, según lo que sean, '
-        'el resultado cambia'
-    ),
     'part_goodwill_not_known': (
         'no se sabe cuánto fondo de comercio de la filial lleva el grupo'
     ),
     'part_equity_not_tagged': (
-        'el patrimonio de los propietarios no está etiquetado y hay minoritarios'
+        'el patrimonio de los propietarios no está etiquetado y el total puede llevar dentro minoritarios'
     ),
     'part_minorities_unknown': (
         'no se sabe qué parte del patrimonio es de los minoritarios'
@@ -420,6 +416,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'part_sum_not_positive': (
         'no aplicable: la suma de las partes es cero o negativa'
+    ),
+    'part_leases_below_subsidiaries': (
+        'la línea que contiene los arrendamientos del grupo es menor que los arrendamientos de sus '
+        'filiales: los dos datos no encajan'
+    ),
+    'part_of_subsidiary:': (
+        'falta una cifra de la deuda neta de una filial'
     ),
     'part_rest_not_small': (
         'el resto del grupo pesa demasiado para dar un descuento'

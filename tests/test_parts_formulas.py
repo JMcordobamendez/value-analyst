@@ -9,16 +9,21 @@ from valor.calc import Grid
 from valor.fx import FxBook
 from valor.metrics import parts
 from valor.model import Fact, Source, Status
-from valor.reasons import RAW_CODE, cell_sentence
+from valor.realestate import Kind
+from valor.reasons import RAW_CODE, cell_sentence, explain
 
 NONE = FxBook({})
 USD = FxBook({"USD": [(date(2025, 12, 31), Decimal("1.25"))]})
 
 
-def grid(company="lei:G", printed=None, source=Source.ESEF_XBRL, status=Status.OFFICIAL, **lines):
-    return Grid([Fact(company, line, 2025, "2025-12-31", source, status, value=Decimal(v))
-                 for line, v in lines.items() if v is not None],
-                printed=None if printed is None else {2025: printed})
+def grid(company="lei:G", printed=None, source=Source.ESEF_XBRL, status=Status.OFFICIAL, kind=None,
+         unread=(), **lines):
+    """``unread``: lines of a year read from a PDF that printed a row nobody read."""
+    facts = [Fact(company, line, 2025, "2025-12-31", source, status, value=Decimal(v))
+             for line, v in lines.items() if v is not None]
+    facts += [Fact(company, line, 2025, "2025-12-31", Source.PDF, Status.MISSING, reason="not_read_in_pdf")
+              for line in unread]
+    return Grid(facts, printed=None if printed is None else {2025: printed}, kind=kind)
 
 
 def printed_grid(recorded, **lines):
@@ -98,7 +103,8 @@ def test_prosegur_2025_as_the_spec_prints_it_end_to_end():
     assert [(millions(p["book"]["value"]), millions(p["value"]["value"])) for p in block["parts"]] == [
         ("143.2", "762.0"), ("172.8", "172.8"), ("49.4", "67.8")]
     assert str(row(block, "times").quantize(Decimal("0.1"))) == "10.0"
-    assert millions(Decimal(block["adjusted"]["value"])) == "118.5"
+    assert millions(block["adjusted"]["value"]["value"]) == "118.5"
+    assert block["adjusted"]["value"]["mark"] == "P½J"
     assert block["adjusted"]["name"] == "EBITA ajustado"
     # the rest is 79 % of the sum: no discount, and said why
     assert round(row(block, "book_rest") / row(block, "sum") * 100) == 79
@@ -408,6 +414,31 @@ def test_recorded_debt_and_leases_take_the_place_of_the_lines_nobody_tagged():
     assert row(block, "debt_minorities") == 285
 
 
+@pytest.mark.parametrize(("lines", "said"), [
+    (dict(st_debt=None), "falta parte de la deuda"), (dict(lease_current=None), "faltan los arrendamientos"),
+    (dict(cash=None), "Efectivo")])
+def test_a_gap_of_the_net_debt_of_a_subsidiary_says_of_which(lines, said):
+    records = entries()
+    records[1]["name"] = "Sub (Cash) Group"
+    block = world(records=records, sub=lines)
+    for name in ("debt_minorities", "paid", "book_rest", "discount"):
+        sentence = cell_sentence(why(block, name))
+        assert "en la filial «Sub (Cash) Group», " in sentence and said in sentence, sentence
+        assert "motivo del motor" not in sentence and not RAW_CODE.search(sentence), sentence
+    assert "filial" not in cell_sentence(why(world(group=lines), "paid"))
+
+
+def test_a_property_company_as_subsidiary_gives_its_recorded_debt_or_none():
+    kind = Kind("property_owner", None, None, {}, None)
+    block = parts.compute(grid(**GROUP), 2025, entries(), {"lei:S": grid("lei:S", kind=kind, **SUB)}, USD,
+                          "EUR")
+    assert "total_debt_not_recorded" in why(block, "paid")  # its tagged lines are not read
+    record = {"total_debt": {"value": "90", "effect": None, "id": 1}}
+    block = parts.compute(grid(**GROUP), 2025, entries(),
+                          {"lei:S": grid("lei:S", kind=kind, printed=record, **SUB)}, USD, "EUR")
+    assert row(block, "debt_minorities") == 285 + 80 - 90
+
+
 # ---- equity and minorities --------------------------------------------------------------------
 
 
@@ -429,15 +460,60 @@ def test_the_equity_taken_from_the_total_carries_its_own_judgement():
     assert from_total and found.value == 500 and found.mark == "✓J"
 
 
-@pytest.mark.parametrize(("total", "gap"), [(1000, False), (400, True)])
-def test_an_equity_from_the_total_and_a_subsidiary_that_is_not_whole(total, gap):
-    # no minority line in the group, yet 20 % of the subsidiary is of others: M is -25
-    block = world(group={"equity_attrib": None, "minorities_bs": None, "total_equity": total})
-    assert block["equity_from_total"]
-    if gap:
-        assert why(block, "paid") == why(block, "book_rest") == "rest_minorities_too_large"
-    else:
-        assert row(block, "debt_minorities") == 280 - 25
+TOTAL_ONLY = {"equity_attrib": None, "minorities_bs": None, "total_equity": 1000}
+NONE_OF_OTHERS = {"minorities_bs": 0, "total_equity": 100}
+
+
+def whole(share="1", *more):
+    return [part("Group", 1150, own=True),
+            part("Sub", 200, held="consolidated", share=share, sub="lei:S", ident=2,
+                 created_by_group="The group created it"), *more]
+
+
+def kept(share, sub="lei:T"):
+    return part("Kept", method="book", held="consolidated", share=share, sub=sub, ident=9, carrying=40)
+
+
+@pytest.mark.parametrize("case", [
+    dict(records=whole("0.8"), sub=NONE_OF_OTHERS),  # a fifth of the subsidiary is of others
+    dict(records=whole("0.999"), sub=NONE_OF_OTHERS),
+    dict(records=whole(), sub={"minorities_bs": 5}),  # the subsidiary's own minorities
+    dict(records=whole(), sub={"minorities_bs": None, "total_equity": None}),  # that cannot be told
+    dict(records=whole("1", kept("0.5")), sub=NONE_OF_OTHERS),  # a subsidiary kept at book
+    dict(records=whole("1", kept("1", "lei:unknown")), sub=NONE_OF_OTHERS)])
+def test_a_total_equity_with_others_inside_it_is_not_that_of_the_owners(case):
+    subs = {"lei:S": grid("lei:S", **SUB | case["sub"]), "lei:T": grid("lei:T", **SECOND)}
+    block = parts.compute(grid(**GROUP | TOTAL_ONLY), 2025, case["records"], subs, NONE, "EUR")
+    assert not block["equity_from_total"]
+    for name in ("debt_minorities", "paid", "book_rest", "times", "sum", "discount"):
+        assert why(block, name), name
+    assert "part_equity_not_tagged" in why(block, "sum")
+    assert "part_minorities_unknown" in why(block, "debt_minorities")
+    assert not block["shows_discount"] and row(block, "cap") == 1150
+    assert row(block, "parts_value") is not None and row(block, "parts_book") is not None
+
+
+def test_a_total_equity_over_whole_subsidiaries_with_no_others_is_taken():
+    subs = {"lei:S": grid("lei:S", **SUB | NONE_OF_OTHERS), "lei:T": grid("lei:T", **SECOND)}
+    block = parts.compute(grid(**GROUP | TOTAL_ONLY), 2025, whole("1", kept("1")), subs, NONE, "EUR")
+    assert block["equity_from_total"] and row(block, "sum") == 1000 + 200 - 100
+    assert row(block, "debt_minorities") == 280
+
+
+def test_the_gap_of_the_equity_does_not_say_that_there_are_minorities():
+    sentence = explain("part_equity_not_tagged")
+    assert "puede llevar" in sentence and "hay minoritarios" not in sentence
+
+
+@pytest.mark.parametrize("case", [{"minorities_bs": None, "equity_attrib": None}, {}])
+def test_minorities_tagged_in_another_year_only_are_minorities_too(case):
+    lines = dict(total_equity=500, cash=0, st_debt=0, lt_debt=0, lease_current=0, lease_noncurrent=0, ebit=1)
+    facts = [Fact("lei:G", line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(v))
+             for line, v in lines.items()]
+    facts.append(Fact("lei:G", "minorities_bs", 2024, "2024-12-31", Source.ESEF_XBRL, Status.OFFICIAL,
+                      value=Decimal(30)))
+    block = parts.compute(Grid(facts), 2025, [part("P", 100, carrying=100)], {}, NONE, "EUR")
+    assert "part_equity_not_tagged" in why(block, "sum") and not block["equity_from_total"]
 
 
 def test_a_subsidiary_with_the_total_equity_only_is_taken_with_a_judgement():
@@ -501,14 +577,17 @@ NO_LEASES = {"lease_current": None, "lease_noncurrent": None}
 
 
 def shift(group, sub):
-    """What the net debt outside moves when the leases of the group (50) or of the subsidiary (10) are left
-    out."""
-    return (0 if group is None else -50) + (0 if sub is None else 10)
+    """What the net debt outside moves against the tagged case (285). With the group's leases unknown none is
+    counted outside: -40, its 50 less the 10 of the subsidiary. With only the subsidiary's, its 10 stay."""
+    if group is not None:
+        return -40
+    return 0 if sub is None else 10
 
 
 def at_most_world(*, rest=0, group=None, sub=None):
-    """The group above with those leases unknown, and an equity that leaves a book value of the rest of
-    ``rest`` with them counted as zero: the sum is 1115 + rest - shift, and the limit 5 % of it."""
+    """The group above with those leases unknown (``group``, ``sub``: the line that holds them), and an equity
+    that leaves a book value of the rest of ``rest`` with them counted as zero: the sum is 1115 + rest -
+    shift, and the limit 5 % of it."""
     return world(group=(NO_LEASES if group is not None else {})
                  | {"equity_attrib": 1000 + rest - shift(group, sub)},
                  sub=NO_LEASES if sub is not None else {},
@@ -517,11 +596,14 @@ def at_most_world(*, rest=0, group=None, sub=None):
 
 
 @pytest.mark.parametrize(("case", "gap"), [
-    (dict(group=55), False), (dict(group=60), True),  # the upper end
-    (dict(sub=55), False), (dict(sub=60), True),  # the lower end
-    (dict(group=55, sub=55), False), (dict(group=55, sub=60), True), (dict(group=60, sub=55), True),
+    # the group's: outside lies from 0 to its line less the 10 the subsidiary tags
+    (dict(group=65), False), (dict(group=75), True),
+    (dict(sub=55), False), (dict(sub=60), True),  # the subsidiary's: outside may be its line lower
+    # both: from 0 to the group's line, the subsidiary's widens nothing
+    (dict(group=55, sub=55), False), (dict(group=55, sub=60), False), (dict(group=60, sub=55), True),
     (dict(rest=100, sub=35), False), (dict(rest=100, sub=50), True),  # large whatever they are, or not
-    (dict(rest=-100, group=40), False), (dict(rest=-100, group=50), True)])
+    (dict(rest=100, group=500), False),
+    (dict(rest=-100, group=50), False), (dict(rest=-100, group=60), True)])
 def test_the_two_ends_of_the_unknown_leases_must_decide_the_same(case, gap):
     block = at_most_world(**case)
     # the sum holds no debt: the record never moves it
@@ -535,7 +617,65 @@ def test_the_two_ends_of_the_unknown_leases_must_decide_the_same(case, gap):
         assert why(block, name) == "total_leases_at_most_decides"
     assert why(block, "discount") == "total_leases_at_most_decides" and not block["shows_discount"]
     assert "total_leases_at_most_decides" in why(block, "times")
-    assert cell_sentence(why(block, "paid")) == "arrendamientos sin importe"
+    assert "descuento" in cell_sentence(why(block, "paid"))
+
+
+@pytest.mark.parametrize("sub", [None, 7])
+def test_leases_of_a_subsidiary_are_never_taken_off_a_line_of_unknown_content(sub):
+    # by hand: (400 of debt - 100 of cash) less (80 - 20) of the subsidiary = 240, and 5 of minorities
+    block = at_most_world(group=55, sub=sub)
+    assert row(block, "debt_minorities") == 245
+    assert row(block, "paid") == 1150 + 245 - 1400
+
+
+@pytest.mark.parametrize(("line", "gap"), [(10, False), (9, True)])
+def test_a_line_of_the_group_below_the_leases_of_its_subsidiaries_does_not_fit(line, gap):
+    block = at_most_world(group=line)
+    if not gap:
+        assert row(block, "debt_minorities") == 245
+        return
+    for name in OF_THE_DEBT:
+        assert "part_leases_below_subsidiaries" in why(block, name), name
+        assert "no encajan" in cell_sentence(why(block, name))
+    assert row(block, "sum") is not None and not block["shows_discount"]
+
+
+@pytest.mark.parametrize(("line", "gap"), [(15, False), (14, True)])
+def test_the_line_of_the_group_holds_the_leases_of_every_subsidiary(line, gap):
+    records = [*entries(), part("Second", 70, held="consolidated", share="1", sub="lei:T", ident=4,
+                                created_by_group="The group created it")]
+    subs = {"lei:S": grid("lei:S", **SUB),
+            "lei:T": grid("lei:T", **SECOND | dict(lease_current=3, lease_noncurrent=2))}
+    block = parts.compute(grid(printed=at_most(line), **GROUP | NO_LEASES), 2025, records, subs, USD, "EUR")
+    assert (row(block, "debt_minorities") is None) is gap
+
+
+def test_a_line_that_does_not_fit_leaves_a_debt_that_is_missing_with_its_own_reason():
+    block = world(group=NO_LEASES | {"st_debt": None}, group_printed=at_most(5))
+    assert "part_debt_not_tagged:st_debt" in why(block, "paid")
+
+
+@pytest.mark.parametrize("equity", [0, -10])
+def test_over_a_sum_of_zero_or_less_an_unknown_lease_decides_nothing(equity):
+    # book value of the rest: -2, and up to 3 with the leases; there is no discount to give either way
+    owner = dict(equity_attrib=equity, minorities_bs=0, total_equity=equity, cash=0, st_debt=0,
+                 lt_debt=98 - equity, ebit=1)
+    records = [part("Own", 40, own=True), part("P", 100, carrying=100, ident=2)]
+    block = parts.compute(printed_grid(at_most(5), **owner), 2025, records, {}, NONE, "EUR")
+    assert row(block, "sum") == equity and row(block, "book_rest") == -2
+    assert row(block, "paid") is not None
+    assert why(block, "discount") == "part_sum_not_positive" and not block["shows_discount"]
+
+
+def test_an_at_most_record_stands_in_a_year_whose_pdf_did_not_read_the_lease_lines():
+    owner = {k: v for k, v in GROUP.items() if k not in NO_LEASES}
+    g = grid(printed=at_most(55), unread=("lease_current", "lease_noncurrent"), **owner)
+    block = parts.compute(g, 2025, entries(), {"lei:S": grid("lei:S", **SUB)}, USD, "EUR")
+    assert row(block, "debt_minorities") == 245 and "J" in block["rows"]["debt_minorities"]["mark"]
+    # one line read: the report prints an amount, and the other is a gap as ever
+    g = grid(printed=at_most(55), unread=("lease_noncurrent",), lease_current=10, **owner)
+    block = parts.compute(g, 2025, entries(), {"lei:S": grid("lei:S", **SUB)}, USD, "EUR")
+    assert "not_read_in_pdf" in why(block, "paid")
 
 
 @pytest.mark.parametrize("who", ["group", "sub"])
@@ -570,6 +710,24 @@ def test_a_figure_with_no_rate_is_named_for_what_it_is():
     assert "parts_cap(" in why(own, "paid")
     assert "«Capitalización al cierre»" in cell_sentence(why(own, "paid"))
     assert "«Valor de la parte»" in cell_sentence(why(world(fx=NONE), "sum"))
+
+
+KRONOR = FxBook({"USD": [(date(2025, 12, 31), Decimal("1.25"))],
+                 "SEK": [(date(2025, 12, 31), Decimal("10"))]})
+
+
+def test_accounts_in_kronor_take_the_rates_of_both_currencies():
+    records = [part("Own", 125, own=True, currency="USD"), part("P", 100, carrying=80, ident=2),
+               part("Q", 7, carrying=1, ident=3, currency="SEK")]
+    block = parts.compute(grid(**OWNER), 2025, records, {}, KRONOR, "SEK")
+    assert row(block, "cap") == 1000
+    assert [p["value"]["value"] for p in block["parts"]] == [1000, 7]
+
+
+def test_a_missing_rate_of_the_currency_of_the_accounts_is_named():
+    records = [part("P", 125, carrying=80, currency="USD")]
+    block = parts.compute(grid(**OWNER), 2025, records, {}, USD, "SEK")
+    assert "fx_unavailable:SEK" in why(block, "parts_value")
 
 
 def test_something_taken_off_the_carrying_amount():
@@ -610,12 +768,31 @@ def adjusted(own=("EBITA", 90), sub=("EBITA", 25)):
 
 
 def test_the_adjusted_profit_of_the_rest_is_of_one_name_in_every_company():
-    assert adjusted() == {"name": "EBITA", "value": "65"}
+    found = adjusted()
+    assert found["name"] == "EBITA" and found["value"]["value"] == 65
     assert adjusted(sub=("EBITDA", 25)) is None
     assert adjusted(sub=None) is None
     assert adjusted(own=None) is None
     assert world(records=entries(own=None))["adjusted"] is None
     assert world()["adjusted"] is None
+
+
+def test_the_adjusted_profit_is_a_cell_marked_as_copied():
+    value = adjusted()["value"]
+    assert value["mark"] == "P½J" and value["status"] == "pdf_checked_partial"
+    assert value["notes"] == ["group_part"] or tuple(value["notes"]) == ("group_part",)
+
+
+def test_a_subsidiary_kept_at_book_needs_no_adjusted_profit():
+    records = entries()
+    for index, value in ((0, 90), (1, 25)):
+        records[index] |= {"adjusted_name": "EBITA",
+                           "amounts": records[index]["amounts"] | {"adjusted": str(value)}}
+    records.append(part("Kept", method="book", held="consolidated", share="1", sub="lei:T", ident=9,
+                        carrying=40))
+    subs = {"lei:S": grid("lei:S", **SUB), "lei:T": grid("lei:T", **SECOND)}
+    block = parts.compute(grid(**GROUP), 2025, records, subs, USD, "EUR")
+    assert block["adjusted"]["value"]["value"] == 65
 
 
 # ---- the marks --------------------------------------------------------------------------------
@@ -656,5 +833,5 @@ def test_a_weak_figure_of_a_report_stays_weak_in_the_result():
 
 
 def test_a_zero_of_an_at_most_record_is_marked_as_a_judgement():
-    block = at_most_world(group=1)
+    block = at_most_world(group=11)
     assert "J" in block["rows"]["paid"]["mark"] and "printed_measure" in block["rows"]["paid"]["notes"]

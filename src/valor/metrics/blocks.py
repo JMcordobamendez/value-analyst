@@ -37,7 +37,7 @@ from valor.debtsigns import (
     load_current,
     load_split,
 )
-from valor.model import NOT_TAGGED, Flag, Status
+from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
 
 _LEASE_LINES = LEASE_LINES
@@ -360,6 +360,18 @@ def _leases_untagged(g: Grid, y: int) -> bool:
     return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
 
 
+def at_most_line(g: Grid, y: int) -> Decimal | None:
+    """The amount of the line that holds the leases, from an ``--at-most`` record, in a year where such a
+    record stands: neither lease line has a figure of its own, untagged or not read in its PDF. With one,
+    the report does print an amount, and the record says nothing."""
+    entry = g.recorded(TOTAL_LEASES, y)
+    if entry is None or "at_most" not in entry:
+        return None
+    if any(g.v(line, y).reason not in (NOT_TAGGED, NOT_READ_IN_PDF) for line in _LEASE_LINES):
+        return None
+    return Decimal(entry["at_most"])
+
+
 def leases_inside_debt(g: Grid, y: int) -> bool:
     """The debt of the year holds the finance leases. Never with a recorded total, which is financial debt
     without lease liabilities (``printed_measures.toml``); without one, what the tags say."""
@@ -432,7 +444,7 @@ def leases(g: Grid, y: int) -> Val:
         return missing(f"leases@{y}", "no_balance_sheet_figures")
     if (unread := unread_leases(g, y)) is not None:
         return unread
-    if entry is not None and _leases_untagged(g, y):  # an at-most record: there are leases, not how much
+    if at_most_line(g, y) is not None:  # there are leases, not how much
         return missing(f"leases@{y}", TOTAL_LEASES_NO_AMOUNT)
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
     if leases_inside_debt(g, y):

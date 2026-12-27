@@ -21,9 +21,9 @@ from valor.debtsigns import LEASE_KEY
 from valor.fx import FxBook
 from valor.interrogation import _listed
 from valor.metrics import market as mk
-from valor.metrics.blocks import leases
+from valor.metrics.blocks import TOTAL_LEASES_NO_AMOUNT, leases
 from valor.metrics.real_estate import recorded_figures
-from valor.model import Source
+from valor.model import Fact, Source, Status
 from valor.printed import PrintedMeasureError, add_printed_measure, catalogue, cross_checks
 from valor.reasons import cell_sentence
 from valor.references import RefError, resolve
@@ -118,6 +118,16 @@ def test_leases_do_not_read_an_at_most_record():
     held = {**entry("total_leases", 2025, value="0"), "at_most": "314000000"}
     g = grid([held], lease_current=[1], lease_noncurrent=[2])
     assert leases(g, 2025).value == 3
+
+
+def test_an_at_most_record_stands_for_lease_lines_a_pdf_did_not_read():
+    held = {**entry("total_leases", 2025, value="0"), "at_most": "314000000"}
+    unread = [Fact("lei:x", line, 2025, "2025-12-31", Source.PDF, Status.MISSING, reason="not_read_in_pdf")
+              for line in ("lease_current", "lease_noncurrent")]
+    g = Grid([*facts_of({"revenue": [1], "total_assets": [1]}, years=(2025,)), *unread],
+             printed=printed(held))
+    found = leases(g, 2025)
+    assert found.value is None and found.reason == TOTAL_LEASES_NO_AMOUNT
 
 
 def test_an_sec_filer_records_no_total_leases(store, pdf):

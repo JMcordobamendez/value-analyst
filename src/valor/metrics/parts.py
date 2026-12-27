@@ -18,7 +18,7 @@ from valor.fx import FxBook, convert
 from valor.metrics.blocks import (
     TOTAL_DEBT,
     TOTAL_LEASES,
-    _leases_untagged,
+    at_most_line,
     financial_debt,
     leases,
     liquid,
@@ -48,7 +48,7 @@ def _sum(name: str, values: Sequence[Val]) -> Val:
 def _debt(g: Grid, y: int) -> Val:
     """The financial debt; unlike the other figures of the engine, half of it untagged is a gap."""
     found = financial_debt(g, y)
-    if found.value is None or g.recorded(TOTAL_DEBT, y) is not None or g.real_estate:
+    if found.value is None or g.recorded(TOTAL_DEBT, y) is not None:
         return found
     for line in ("st_debt", "lt_debt"):
         if g.v(line, y).reason == NOT_TAGGED:
@@ -56,22 +56,12 @@ def _debt(g: Grid, y: int) -> Val:
     return found
 
 
-def _bound(g: Grid, y: int) -> Decimal:
-    """The line of an ``--at-most`` record that counts as zero in this year; 0 without one. Such a record says
-    that the report prints no amount of its own: with a lease line tagged it does, and the record says
-    nothing."""
-    entry = g.recorded(TOTAL_LEASES, y)
-    if entry is None or "at_most" not in entry or not _leases_untagged(g, y):
-        return ZERO
-    return Decimal(entry["at_most"])
-
-
 def _leases(g: Grid, y: int) -> Val:
     """The lease liabilities: the recorded total; else both tagged lines. A line nobody tagged and nobody
-    recorded is a gap. An ``--at-most`` record gives its zero only with neither line tagged (``_bound``), and
+    recorded is a gap. An ``--at-most`` record gives its zero only where it stands (``at_most_line``), and
     ``compute`` takes it back where the line it names would decide."""
     entry = g.recorded(TOTAL_LEASES, y)
-    if entry is not None and ("at_most" not in entry or _leases_untagged(g, y)):
+    if entry is not None and ("at_most" not in entry or at_most_line(g, y) is not None):
         return replace(recorded(g, TOTAL_LEASES, y, ""), name=f"part_leases@{y}")
     for line in ("lease_current", "lease_noncurrent"):
         if g.v(line, y).reason == NOT_TAGGED:
@@ -82,6 +72,13 @@ def _leases(g: Grid, y: int) -> Val:
 def _net_debt(g: Grid, y: int) -> Val:
     return calc(f"part_net_debt@{y}", lambda debt, lease, cash: debt + lease - cash,
                 _debt(g, y), _leases(g, y), liquid(g, y))
+
+
+def _of_subsidiary(found: Val, name: str) -> Val:
+    """The same figure, whose gap says which subsidiary it is of."""
+    if found.value is not None:
+        return found
+    return replace(found, reason=f"part_of_subsidiary:{found.reason}||{name}")
 
 
 def _equity(g: Grid, y: int) -> tuple[Val, bool]:
@@ -109,6 +106,19 @@ def _minority(g: Grid, y: int, from_total: bool) -> Val:
     if others.value is not None:
         return calc(name, lambda found: found, others)
     return calc(name, lambda total, own: total - own, g.v("total_equity", y), g.v("equity_attrib", y))
+
+
+def _others_in_subsidiaries(year: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid], y: int) -> bool:
+    """Whether a consolidated subsidiary of the year, kept at book or not, has owners other than the group:
+    it is not owned whole, or it has minorities of its own, or none of this can be told."""
+    for entry in year:
+        if entry["own"] or entry["held"] != "consolidated":
+            continue
+        sub = subs.get(entry["from_company"])
+        if (sub is None or Decimal(entry["amounts"]["share"]) < 1
+                or _minority(sub, y, _equity(sub, y)[1]).value != 0):
+            return True
+    return False
 
 
 # ---- the records -----------------------------------------------------------------------------
@@ -171,15 +181,16 @@ def _discount(cap: Val, total: Val, book_rest: Val) -> Val:
 
 
 def _adjusted(own: Mapping[str, Any] | None, consolidated: Sequence[Mapping[str, Any]]) -> dict | None:
-    """The adjusted profit of the rest, when the group and every subsidiary taken out print the same one."""
+    """The adjusted profit of the rest, when the group and every subsidiary taken out print the same one:
+    its name and its figure, marked as copied."""
     if own is None or "adjusted" not in own["amounts"]:
         return None
     name = own["adjusted_name"]
     if any("adjusted" not in e["amounts"] or e["adjusted_name"] != name for e in consolidated):
         return None
-    value = Decimal(own["amounts"]["adjusted"]) - sum((Decimal(e["amounts"]["adjusted"])
-                                                      for e in consolidated), ZERO)
-    return {"name": name, "value": format(value, "f")}
+    printed = [_read("part_adjusted", Decimal(e["amounts"]["adjusted"])) for e in (own, *consolidated)]
+    value = calc("parts_adjusted", lambda of_all, *inside: of_all - sum(inside, ZERO), *printed)
+    return {"name": name, "value": value.as_dict()}
 
 
 def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid], fx: FxBook,
@@ -193,8 +204,13 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     end = date.fromisoformat(g.period_end(y))
     own = next((e for e in year if e["own"]), None)
     equity, from_total = _equity(g, y)
+    if from_total and _others_in_subsidiaries(year, subs, y):
+        # their minorities are inside that total and the group tags none: neither figure is known
+        equity, from_total = missing(f"part_equity@{y}", f"part_equity_not_tagged@{y}"), False
     debt, minority, profit = _net_debt(g, y), _minority(g, y, from_total), g.v("ebit", y)
-    low, high = ZERO, _bound(g, y)  # how far the rest may be below or above, by the leases nobody printed
+    unprinted = at_most_line(g, y)  # the group's line, when its leases are unknown and count as zero
+    low, high = ZERO, ZERO  # how far the rest may be below or above, by the leases nobody printed
+    inside_leases = ZERO  # what the subsidiaries tag or record as theirs
     values, books, rows = [], [], []
     for entry in valued:
         amounts = entry["amounts"]
@@ -204,12 +220,18 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             share = _read("part_share", Decimal(amounts["share"]))
             sub_equity, sub_total = _equity(sub, y)
             book = _consolidated_book(entry, share, sub, sub_equity, y)
-            debt = calc("part_debt_outside", lambda group, inside: group - inside, debt, _net_debt(sub, y))
+            lease = _leases(sub, y)
+            inside_leases += lease.value or ZERO
+            low += at_most_line(sub, y) or ZERO
+            # with the group's leases unknown none is counted outside: the subsidiary's are not taken off
+            added = ZERO if unprinted is None else Decimal(1)
+            debt = calc("part_debt_outside",
+                        lambda group, inside, theirs, added=added: group - inside + added * theirs,
+                        debt, _of_subsidiary(_net_debt(sub, y), entry["name"]), lease)
             minority = calc("part_minorities_outside",
                             lambda group, inside, eq, owned: group - inside - (1 - owned) * eq,
                             minority, _minority(sub, y, sub_total), sub_equity, share)
             profit = calc("part_rest_profit", lambda group, inside: group - inside, profit, sub.v("ebit", y))
-            low += _bound(sub, y)
         else:
             less = Decimal(amounts.get("less", "0"))
             book = _read("part_book", Decimal(amounts["carrying"]) - less)
@@ -220,6 +242,12 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
                      "price_currency": entry["currency"], "value": value.as_dict(), "book": book.as_dict(),
                      "other_class": bool(entry.get("other_class"))})
 
+    if unprinted is not None:
+        # outside they lie between 0 and the group's line less what the subsidiaries give as theirs
+        low, high = ZERO, unprinted - inside_leases
+        if high < 0 and debt.value is not None:
+            debt = missing("part_debt_outside", "part_leases_below_subsidiaries")
+
     parts_value, parts_book = _sum("parts_value", values), _sum("parts_book", books)
     cap = (missing("parts_cap", "part_own_value_missing") if own is None
            else _converted("parts_cap", own, currency, end, fx))
@@ -229,8 +257,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     book_rest = calc("parts_book_rest", lambda e, o, b: e + o - b, equity, outside, parts_book)
 
     found = _minorities(g, y)
-    # with no minority line in any year (``from_total``) the total equity is still what M is set against
-    whole = g.v("total_equity", y).value if found is None else found[1]
+    whole = None if found is None else found[1]
     if minority.value and (whole is None or whole <= 0 or abs(minority.value) > MINORITY_LIMIT * whole):
         why = equity.reason if whole is None else "rest_minorities_too_large"
         paid, book_rest = missing("parts_paid", why), missing("parts_book_rest", why)
