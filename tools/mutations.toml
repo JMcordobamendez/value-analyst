@@ -53745,16 +53745,16 @@ note = "a kept insurer that turns out a bank is refused too"
 [[mutation]]
 task = "ins-rr-2"
 file = "src/valor/esef/scope.py"
-old = "value * whole >= assets[unit] * part"
-new = "value * whole > assets[unit] * part"
+old = "value * whole >= total * part"
+new = "value * whole > total * part"
 tests = ["tests/test_insurer_fetch.py"]
 note = "five per cent is not small"
 
 [[mutation]]
 task = "ins-rr-2"
 file = "src/valor/esef/scope.py"
-old = "unit not in assets or "
-new = "unit in assets and "
+old = "total is None or "
+new = "total is not None and "
 tests = ["tests/test_insurer_fetch.py"]
 note = "with no total of assets nothing is small"
 
@@ -56256,3 +56256,59 @@ old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
 new = "else \"\"))"
 tests = ["tests/test_report_image.py"]
 note = "the range of a footnote has no scale"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''("assets", assets.get(unit)) if start is None else'''
+new = '''("assets", assets.get(unit)) if True else'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a figure of the year is measured by the sales, not by the assets"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''"under" if of == "assets" else "under_of_sales"'''
+new = '''"under"'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "revenue and results have their own limit, a tenth of the sales"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/data/financial_concepts.toml"
+old = '''under_of_sales = [1, 10]'''
+new = '''under_of_sales = [1, 5]'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "from a tenth of the sales on it is refused"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''sales.get((unit, start)))'''
+new = '''max(sales.values(), default=None))'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the sales are those of the same period"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''for concept in reversed(_SALES):'''
+new = '''for concept in _SALES[:1]:'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the revenue from customers counts where no total is tagged"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''found[key] = max(abs(f.value), found.get(key, Decimal(0)))'''
+new = '''found[key] = max(f.value, found.get(key, Decimal(0)))'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a result or an expense below zero is measured by its size"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/reasons.py"
+old = '''"sales": "de las ventas"}'''
+new = '''"sales": "del activo"}'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the note says what a figure was measured by"

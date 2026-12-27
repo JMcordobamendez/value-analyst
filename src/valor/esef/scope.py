@@ -73,10 +73,18 @@ def _latest_balance(facts: list[RawFact]) -> list[RawFact]:
     return [f for f in facts if f.end == latest]
 
 
-def small_activity(facts: Iterable[RawFact], kind: str) -> list[tuple[str, Decimal, str, Decimal]] | None:
-    """(concept, amount, unit, per cent of Assets) of each tag of ``kind`` (bank, insurer) at the latest
-    balance sheet, when every one is under the share of ``[small_activity]``; ``None`` when one is not, when
-    there is no total of assets in its unit, or when a bank's tags include customers' deposits."""
+# all the sales of a filing: the total, and where none is tagged that of the contracts with customers
+_SALES = ("ifrs-full:Revenue", "ifrs-full:RevenueFromContractsWithCustomers")
+
+
+def small_activity(facts: Iterable[RawFact], kind: str
+                   ) -> list[tuple[str, Decimal, str, Decimal, str]] | None:
+    """(concept, amount, unit, per cent, of what) of each tag of ``kind`` (bank, insurer) at the latest
+    balance sheet, when every one is under its share of ``[small_activity]``; ``None`` when one is not, when
+    there is nothing to measure it by, or when a bank's tags include customers' deposits. A balance is
+    measured by the total of assets in its unit (``"assets"``); a figure of the year, revenue or result, by
+    all the sales of the same period and unit (``"sales"``): beside the assets of a life insurer its whole
+    revenue looks small."""
     table = _table()
     facts = [f for f in _latest_balance(list(facts)) if f.value != 0]
     names = list(table[kind]["concepts"])
@@ -90,18 +98,26 @@ def small_activity(facts: Iterable[RawFact], kind: str) -> list[tuple[str, Decim
     for f in facts:
         if f.concept == "ifrs-full:Assets" and f.start is None and f.value > 0:
             assets[f.unit] = max(f.value, assets.get(f.unit, f.value))
-    found: dict[tuple[str, str], Decimal] = {}
+    sales: dict[tuple, Decimal] = {}
+    for concept in reversed(_SALES):  # the total is read last, and stands where both are tagged
+        of_concept: dict[tuple, Decimal] = {}
+        for f in facts:
+            if f.concept == concept and f.start is not None and f.value > 0:
+                of_concept[f.unit, f.start] = max(f.value, of_concept.get((f.unit, f.start), f.value))
+        sales.update(of_concept)
+    found: dict[tuple, Decimal] = {}
     for f in facts:
         if f.concept.removeprefix("ifrs-full:") in names:
-            key = (f.concept, f.unit)
+            key = (f.concept, f.unit, f.start)
             found[key] = max(abs(f.value), found.get(key, Decimal(0)))
-    part, whole = table["small_activity"]["under"]
     out = []
-    for (concept, unit), value in sorted(found.items()):
-        if unit not in assets or value * whole >= assets[unit] * part:  # exact: no rounding at the limit
+    for (concept, unit, start), value in sorted(found.items(), key=lambda item: str(item[0])):
+        of, total = ("assets", assets.get(unit)) if start is None else ("sales", sales.get((unit, start)))
+        part, whole = table["small_activity"]["under" if of == "assets" else "under_of_sales"]
+        if total is None or value * whole >= total * part:  # exact: no rounding at the limit
             return None
-        out.append((concept, value, unit,
-                    (value * 100 / assets[unit]).quantize(Decimal("0.1"), rounding=ROUND_DOWN)))
+        out.append((concept, value, unit, (value * 100 / total).quantize(Decimal("0.1"), rounding=ROUND_DOWN),
+                    of))
     return out
 
 

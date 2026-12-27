@@ -199,7 +199,8 @@ def test_under_five_per_cent_of_the_assets_is_a_small_activity(facts, small):
 
 
 def test_it_says_which_tag_and_how_much():
-    assert small_activity([ASSETS, raw(BANK_TAG, 49)], "bank") == [(BANK_TAG, 49, "EUR", Decimal("4.9"))]
+    assert small_activity([ASSETS, raw(BANK_TAG, 49)], "bank") == [
+        (BANK_TAG, 49, "EUR", Decimal("4.9"), "assets")]
     large = [raw("ifrs-full:Assets", 100_000), raw(BANK_TAG, 4_999)]
     assert small_activity(large, "bank")[0][3] == Decimal("4.9")  # cut, never rounded up to the limit
 
@@ -306,3 +307,78 @@ def test_a_captive_is_not_small_while_what_its_contracts_owe_is_large(capsys, tm
         tag(CAPTIVE, 2 * M), tag("ifrs-full:InsuranceContractsThatAreLiabilities", 300 * M)]))
     code, out = fetch(capsys, tmp_path, "general")
     assert (code, out["error"]) == (3, "out_of_scope"), out
+
+
+# ---------------------------------------------------------------- a captive is measured by its sales
+
+OWN_LIABILITIES = "ejm:InsuranceContractLiabilities"  # a tag of the company's own: the engine reads none
+
+
+def flows(value, concept=filed.REVENUE):
+    start, end = year(2025)
+    return fact(concept, value, end, start=start)
+
+
+def company(root, *extra, revenue=300, assets=1000, sales=True):
+    body = statements(2025, revenue=revenue, assets=assets, extra=list(extra))
+    register(root, [f for f in body if sales or f["dimensions"]["concept"] != "ifrs-full:Revenue"])
+    return root
+
+
+def refused_for_good(capsys, root):
+    """Refused with and without the answer, with no command that would let it in, and nothing stored."""
+    for kind in (None, "general"):
+        code, out = fetch(capsys, root, kind)
+        assert (code, out["error"]) == (3, "out_of_scope"), out
+        assert "--kind" not in out["message"], out["message"]
+    assert detail(root) is None
+
+
+def test_a_life_insurer_with_its_liabilities_under_a_tag_of_its_own_is_no_ordinary_company(capsys, tmp_path):
+    root = company(tmp_path, tag(OWN_LIABILITIES, 80_000 * M), flows(4_000 * M), revenue=4_000,
+                   assets=100_000)
+    refused_for_good(capsys, root)
+
+
+@pytest.mark.parametrize("liabilities", [OWN_LIABILITIES, CAPTIVE])
+@pytest.mark.parametrize(("revenue", "enters"), [(29 * M, True), (30 * M, False)])
+def test_insurance_under_a_tenth_of_the_sales_is_a_captive_whatever_tags_its_liabilities(
+        capsys, tmp_path, liabilities, revenue, enters):
+    root = company(tmp_path, tag(liabilities, 2 * M), flows(revenue))
+    if not enters:
+        return refused_for_good(capsys, root)
+    code, out = fetch(capsys, root, "general")
+    assert code == 0, out
+    said = detail(root)["sector"]["note"]
+    assert filed.REVENUE in said and "9,6 % de las ventas" in said, said
+
+
+@pytest.mark.parametrize("concept", [filed.RESULT, filed.EXPENSES])
+@pytest.mark.parametrize("value", [30 * M, -30 * M])
+def test_the_results_and_expenses_of_insurance_are_measured_by_the_sales_too(capsys, tmp_path, concept,
+                                                                             value):
+    refused_for_good(capsys, company(tmp_path, flows(value, concept)))
+
+
+def test_insurance_revenue_with_no_sales_to_measure_it_by_is_refused(capsys, tmp_path):
+    refused_for_good(capsys, company(tmp_path, flows(M), sales=False))
+
+
+def test_the_sales_of_another_period_measure_nothing(capsys, tmp_path):
+    start, _ = year(2025)
+    part = fact(filed.REVENUE, M, date(2025, 12, 31), start=start.replace(month=7))
+    refused_for_good(capsys, company(tmp_path, part))
+
+
+def test_the_sales_of_contracts_with_customers_count_where_no_total_is_tagged(capsys, tmp_path):
+    start, end = year(2025)
+    sales = fact("ifrs-full:RevenueFromContractsWithCustomers", 300 * M, end, start=start)
+    code, out = fetch(capsys, company(tmp_path, sales, flows(M), sales=False), "general")
+    assert code == 0, out
+
+
+def test_a_balance_of_insurance_is_still_measured_by_the_assets(capsys, tmp_path):
+    """49 M are 16 % of the sales and under 5 % of the assets: a balance is no flow."""
+    code, out = fetch(capsys, company(tmp_path, tag(CAPTIVE, 49 * M)), "general")
+    assert code == 0, out
+    assert "4,9 % del activo" in detail(tmp_path)["sector"]["note"]

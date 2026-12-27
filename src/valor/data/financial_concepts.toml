@@ -36,7 +36,9 @@ concepts = ["InsuranceContractsThatAreLiabilities"]
 at_least = [1, 10]
 
 # A small activity beside the rest. A judgement, with its reason: a person has named the kind of the company
-# and said why, and an activity under 5 % of the total assets cannot move the figures of the whole much.
+# and said why, and an activity under 5 % of the total assets, with its revenue and results under 10 % of all
+# the sales, cannot move the figures of the whole much. A figure of the year is measured by the sales and
+# never by the assets: all the revenue of a life insurer is a few per cent of what it holds.
 # It lets through, only for that person's answer, a company named an insurer whose filing carries a tag of
 # a bank that is no customers' deposit, and a company named general whose filing carries a tag of an
 # insurer. The names of the shares above are measured too, so that none that is large passes as small. The
@@ -44,3 +46,4 @@ at_least = [1, 10]
 # has 6 % in deposits). Each tag is measured on its own.
 [small_activity]
 under = [1, 20]
+under_of_sales = [1, 10]
