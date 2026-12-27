@@ -47993,3 +47993,43 @@ old = '               bases=g.bases(measure, y))'
 new = '               )'
 tests = ["tests/test_cuts.py"]
 note = "a recorded figure that a standard moves carries no standard"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if _is_hybrid(total.value - attrib.value, hybrid):'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "the hybrid capital is read as minorities nobody tagged"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if _is_hybrid(total.value - attrib.value, hybrid):'
+new = 'if hybrid.value is not None:'
+tests = ["tests/test_equity.py"]
+note = "any difference is taken for the hybrid"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if untagged in (NOT_TAGGED, NO_FILING_FOR_YEAR):'
+new = 'if untagged == NOT_TAGGED:'
+tests = ["tests/test_equity.py"]
+note = "a year from the report of the next one is left a gap"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'return abs(difference - hybrid.value) <= 3 * tolerance(difference, hybrid.value)'
+new = 'return same_value(difference, hybrid.value)'
+tests = ["tests/test_equity.py"]
+note = "the rounding of the three figures"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'return calc(name, lambda whole, _: whole, total, hybrid)  # no minorities: the hybrid'
+new = 'return calc(name, lambda whole, held: whole - held, total, hybrid)'
+tests = ["tests/test_equity.py"]
+note = "the hybrid is taken off twice"
