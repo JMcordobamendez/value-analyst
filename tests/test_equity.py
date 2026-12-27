@@ -5,14 +5,16 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 import pytest
-from esef_support import LEI, fact
+from esef_support import LEI, fact, filing_item, page, statements, xbrl_json
 from metric_support import C, facts_of
 from realestate_support import entry, printed
 from test_kind_cli import run
-from test_realestate import END, property_company
+from test_realestate import END, REGISTER, property_company
 
 from valor import kinds
 from valor.calc import Grid
+from valor.esef.client import URL_FILINGS
+from valor.http import seed_cache
 from valor.metrics import equity
 from valor.metrics import market as mk
 from valor.model import Flag, Status
@@ -187,6 +189,7 @@ def test_every_gap_of_the_module_has_its_words():
     heads = {family.prefix for family in FAMILIES}
     codes = [equity.HYBRID_CAPITAL_GAP, equity.HYBRID_COUPON_GAP, equity.SHARES_GAP, equity.DIVIDENDS_GAP,
              equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS, equity.CONFLICT_GAP, equity.NEGATIVE_COUPON_GAP,
+             equity.DISPUTED_GAP, equity.FROM_TAG, equity.OVER_PARTS, equity.MINORITIES_GAP,
              *equity.ONE_LINE.values()]
     assert set(codes) <= heads
 
@@ -208,3 +211,46 @@ def test_the_total_of_the_intangibles_is_kept_for_a_financial_company_alone(caps
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
     assert kept()["intangibles_total"] == {"2025": {INTANGIBLES_TOTAL: "103200000"}}
     assert equity.grid_raw(kept()) == kept()["intangibles_total"]
+
+
+def test_a_total_two_versions_of_one_report_disagree_on_is_no_figure(capsys, tmp_path, monkeypatch):
+    cache, items = tmp_path / "cache", [filing_item(END, variant=v) for v in (0, 1)]
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    for item, total in zip(items, (300_000_000, 900_000_000), strict=True):
+        extra = [fact(INTANGIBLES_TOTAL, total, END)]
+        body = xbrl_json(statements(2025, revenue=100, assets=1000, extra=extra))
+        seed_cache(cache, REGISTER + item["attributes"]["json_url"], body, "2026-10-31")
+    monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        detail = store.company(f"lei:{LEI}").detail
+    finally:
+        store.close()
+    found = equity.intangibles(Grid([], raw=equity.grid_raw(detail)), YEAR)
+    assert (found.value, found.reason) == (None, "intangibles_total_disputed")
+
+
+@pytest.mark.parametrize(("attrib", "expected"), [
+    (5500, None),  # the accounts show minorities that no tag gives
+    (6000, D(6000)), (C(None), D(6000))])  # no other owner, or no owners' equity to set against the total
+def test_minorities_untagged_are_no_zero_when_the_owners_equity_is_not_the_total(attrib, expected):
+    g = grid(lines={"minorities_bs": [C(None)], "equity_attrib": [attrib]})
+    found = equity.owners_equity(g, YEAR)
+    assert found.value == expected
+    if expected is None:
+        assert found.reason == "minorities_not_tagged"
+
+
+@pytest.mark.parametrize(("total", "said_too"), [
+    (500, ("intangibles_total_over_parts",)), (50, ())])
+def test_a_total_far_over_the_sum_of_its_two_parts_is_taken_and_said(total, said_too):
+    g = grid(lines={"goodwill": [35], "other_intangibles": [15]}, total=total)
+    found = equity.intangibles(g, YEAR)
+    assert (found.value, found.notes) == (D(total), said_too)
+
+
+def test_the_payout_says_when_its_dividend_comes_from_the_tag():
+    tagged = equity.payout(grid(kind="insurer", without=("dividends_paid",)), YEAR)
+    assert tagged.value is not None and "payout_dividends_from_tag" in tagged.notes
+    assert "payout_dividends_from_tag" not in equity.payout(grid(kind="insurer"), YEAR).notes

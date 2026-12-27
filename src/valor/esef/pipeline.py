@@ -133,6 +133,12 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
     return out
 
 
+def _disputed(chosen: dict[date, YearChoice]) -> set[tuple[str, str, str]]:
+    """(filing, concept, closing day) of every balance a report's twin gives with another value."""
+    return {(c.row.filing_id, d["concept"], d["end"]) for c in chosen.values() for d in c.disagreements
+            if d["start"] is None}
+
+
 def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]], int]],
                chosen: dict[date, YearChoice], unreadable: list[str]
                ) -> tuple[list[Fact], list[int], list[str]]:
@@ -317,7 +323,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     # a bank and an insurer are valued on their tangible equity, at every close that has figures
     intangibles = (stakes.balance_signs(raw, result.currency,
                                         {date.fromisoformat(f.period_end) for f in facts},
-                                        (stakes.INTANGIBLES_TOTAL,), zeros=True)
+                                        (stakes.INTANGIBLES_TOTAL,), zeros=True,
+                                        disputed=_disputed(chosen))
                    if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})
     if moved is not None:
         # a candidate of ``also`` alone leaves the kind taken: only the second business is open

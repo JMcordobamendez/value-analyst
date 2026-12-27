@@ -14,6 +14,7 @@ from functools import partial
 from typing import Any
 
 from valor import discontinued
+from valor.breaks import report_years
 from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
 from valor.metrics import blocks, capex, contrast, equity, ffo, growth, ratios, real_estate, returns
@@ -223,6 +224,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
              standard=company.accounting_standard,
              possible_adjustments=(company.detail or {}).get("possible_adjustments"),
              kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
+             reports=report_years(company.detail),
              raw=equity.grid_raw(company.detail))
     stored = g.years  # the windows, means, counts and stability look at all of them
     if not stored:

@@ -8,7 +8,7 @@ here: its changes are those of ``basis`` and ``readings``, which flag and do not
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,19 +30,23 @@ class Break:
     condition: str | None = None  # a fact about the company without which it does not move
 
 
+# what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
+_ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
+_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+
 _IFRS17_INSURER = (
     "insurance_revenue", "insurance_service_expenses", "insurance_service_result", "reinsurance_result",
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield")
+    "investment_yield", *_ON_EQUITY, *_ON_PROFIT)
 
 BREAKS: dict[str, tuple[Break, ...]] = {
     BANK: (
         Break("ifrs9", 2018, 2018, ("loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio",
                                     "coverage_printed", "cost_of_risk")),
         Break("ifrs17", 2022, 2023, ("gross_income", "operating_costs", "efficiency", "equity_attrib",
-                                     "total_equity"), condition="insurer_inside"),
+                                     "total_equity", *_ON_EQUITY), condition="insurer_inside"),
         Break("crr3", 2025, 2025, ("risk_weighted_assets", "cet1_ratio_printed", "cet1_ratio", "rwa_density",
                                    "cet1_headroom")),
         Break("ifrs18", 2026, 2027, ("net_interest_income", "gross_income", "operating_costs",
@@ -65,11 +69,31 @@ PLANNED = frozenset({
     "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
     "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
     "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
-    "solvency_requirement", "own_funds"})
+    "solvency_requirement", "own_funds",
+    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
+# every name a cut may be asked about besides the chart lines and the printed measures
+NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
 
 
-def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:
-    """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis."""
-    return [{"id": b.id, "first_fiscal_year": b.first_fiscal_year, "lines": list(b.lines), "cut": True}
+def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
+    """Filing -> the fiscal year of the report it is, from the detail of a company."""
+    reports = ((detail or {}).get("esef") or {}).get("reports") or {}
+    return {entry["filing"]: int(year) for year, entry in reports.items()}
+
+
+def _first_new(b: Break, read: Mapping[int, Collection[int]]) -> int:
+    """The first year whose stored figure is on the new basis: ``first_fiscal_year``, unless its figures
+    come only from reports written before the adoption (the report that restates it is not stored)."""
+    year = b.first_fiscal_year
+    while year in read and max(read[year]) < b.adopted_year:
+        year += 1
+    return year
+
+
+def events_for(kind: str, latest_year: int, conditions: Collection[str] = (),
+               read: Mapping[int, Collection[int]] | None = None) -> list[dict[str, Any]]:
+    """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis.
+    ``read``: fiscal year -> the years of the reports its figures come from, where that is known."""
+    return [{"id": b.id, "first_fiscal_year": _first_new(b, read or {}), "lines": list(b.lines), "cut": True}
             for b in BREAKS.get(kind, ())
             if latest_year >= b.adopted_year and (b.condition is None or b.condition in conditions)]
