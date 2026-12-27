@@ -24,6 +24,7 @@ from valor.model import (
     RESTATED_BASIS,
     Status,
 )
+from valor.numbers import same_value
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
 from valor.splits import is_jump
@@ -171,12 +172,16 @@ def diluted_shares_growth(g: Grid, y: int) -> Val:
 
 def distributions(g: Grid, y: int) -> Val:
     """What the shareholders received: the recorded figure; without it the dividends paid, unless the filer
-    also tags another distribution, which would be left out."""
+    also tags another distribution, which would be left out, or may have had minorities in the year or at
+    the close before, whose dividends the tagged cash includes."""
     name = f"distributions@{y}"
     if g.recorded("shareholder_distributions", y) is not None:
         return replace(_measure(g, "shareholder_distributions", y), name=name)
     if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):
         return missing(name, f"other_distributions_tagged:{OTHER_DISTRIBUTIONS.split(':')[-1]}")
+    before = _minorities(g, y - 1)
+    if not no_minorities(g, y) or (before is not None and before[0] > 0):
+        return missing(name, "dividends_may_hold_minorities")
     return calc(name, lambda paid: -paid, g.v("dividends_paid", y))
 
 
@@ -300,6 +305,21 @@ def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
     return others, total
 
 
+def no_minorities(g: Grid, y: int) -> bool:
+    """Whether the accounts show that nobody but the parent has a share: a balance with none, or, where its
+    lines do not say, a consolidated profit tagged the same as the attributable one. Two profits apart by
+    more than rounding are a share of others whatever the close says: they may have been bought out. With no
+    two profits to compare, minorities at the close before leave it unknown."""
+    whole, own = g.v("net_profit", y).value, g.v("net_profit_attrib", y).value
+    tagged = whole is not None and own is not None
+    if tagged and not same_value(whole, own):
+        return False
+    held, before = _minorities(g, y), _minorities(g, y - 1)
+    if not tagged and before is not None and before[0]:
+        return False
+    return tagged if held is None else not held[0]
+
+
 def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
     """Too large to leave their property inside that of the shares: over ``MINORITY_LIMIT`` of the total
     equity, or with no total equity to set them against."""
@@ -420,6 +440,8 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """The ``real_estate`` block of ``valor metrics``: the yearly series and, for the last year, what needs
     today's price, the kind, the restated balances and the results and cash that the fixed sentences of the
     report name."""
+    from valor.metrics import ffo  # it reads the helpers of this module: imported here, not at the top
+
     last = shown[-1]
     evidence, cash, liquid = g.kind.evidence, g.v(blocks.CASH, last), blocks.liquid(g, last)
     discount = price_discount(g, last, m)
@@ -434,7 +456,8 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
             "liquid_investments": liquid.value is not None and liquid.value != cash.value,
             "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
             "market": {"price_nav": price_nav(g, last, m).as_dict(),
-                       "operating_yield": operating_yield(g, last, m).as_dict()}}
+                       "operating_yield": operating_yield(g, last, m).as_dict()},
+            "ffo": ffo.block(g, shown, m)}
 
 
 def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],

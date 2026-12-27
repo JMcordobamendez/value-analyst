@@ -378,9 +378,18 @@ plan:
   skill para y lo dice, y no la importa como PDF.
 - **Al fusionar:** una empresa europea guardada antes no tiene tipo (una mixta sigue como general, sin aviso); volver a
   hacer `valor fetch` de cada una antes de sacar sus tablas.
-- Fase 2: propietarios de EE. UU. (REIT): FFO sobre líneas etiquetadas, preferentes y vencimientos.
+- Fase 2: propietarios de EE. UU. (REIT). El FFO de las europeas ya se calcula (2026-12-27, spec
+  `2026-12-27-ffo-design.md`); para ellas falta sumar la amortización de los inmuebles, leer de las etiquetas las
+  plusvalías y los deterioros, restar los dividendos preferentes, tratar las unidades de la sociedad operativa y los
+  vencimientos.
 - Fase 3: promotoras puras (EE. UU. y Europa): interés capitalizado, ciclo de más de doce años y filial hipotecaria.
 - Fase 4: comparación entre empresas del mismo tipo y la misma base de valoración.
+
+Aparcado del FFO (2026-12-27):
+
+- El par `trading_sales` / `trading_cost` cabría en una sola medida con partes de signo contrario en `printed.py`;
+  después de juntar `feat/sotp`, que cambia ese fichero, y entonces repasar los pasajes del anexo.
+- El impuesto del cupón de los híbridos queda fuera (Castellum abona 72 millones de coronas al año en patrimonio).
 
 Aparcado de la revisión de la primera página (2026-12-22):
 
@@ -530,6 +539,12 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   orden `valor` lee la ruta que se le dé (cerrarlo es de la fase 2); la carrera de un enlace simbólico en la
   raíz del servidor MCP (fase 2).
 - **Sin lectura humana independiente:** la comparación a ciegas de Pluxee no se hizo (sección 4).
+
+## Límites conocidos del FFO (2026-12-27)
+
+- **Sin beneficio atribuido no hay FFO.** Un emisor que solo etiqueta el beneficio consolidado y el patrimonio total
+  no puede tener FFO: ninguna respuesta de la guía aporta `net_profit_attrib`, y el consolidado solo vale por él cuando
+  el balance muestra que no hay socios minoritarios. Arreglarlo pide una medida copiada para ese beneficio.
 
 ## Límites conocidos del Plan 8
 
