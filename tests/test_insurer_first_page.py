@@ -50,7 +50,7 @@ def test_the_sentences_are_there_only_when_true():
     for absent in (report.OLD_STANDARD_SENTENCE, report.MINORITIES_SENTENCE, "nivel de confianza",
                    "medidas transitorias", "impuestos diferidos"):
         assert absent not in text, absent
-    # a year of underwriting loss whose cost is still below zero; the record, equal to the tag, proves the sign
+    # a year of underwriting loss with a cost below zero; the record, equal to the tag, proves the sign
     extra = [record("insurance_finance_result", 2025, 200, rates="excluded"),
              record("reinsurance_result", 2025, -20)]
     found = analysis(entries=records(extra=extra),
