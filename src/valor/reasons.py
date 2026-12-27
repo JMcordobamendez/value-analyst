@@ -395,6 +395,18 @@ FAMILIES: tuple[Family, ...] = (
          "etiqueta con el signo contrario"),
     _gap("bank_business_for_sale", "hay un negocio en venta o interrumpido: la renta del que sigue no se "
          "pone sobre saldos que lo incluyen", "hay negocio en venta"),
+    _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
+         "hay un cargo sin lugar"),
+    _gap("charge_bound_unknown",
+         "los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se "
+         "sabe si la ratio sería mayor o menor", "falta un cargo y no se sabe hacia dónde mueve la ratio"),
+    _gap("charges_over_costs",
+         "los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo "
+         "anotado", "los cargos anotados superan a los gastos"),
+    _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
+    _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
+    _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
+          "ratio"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",

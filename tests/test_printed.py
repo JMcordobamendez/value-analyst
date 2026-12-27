@@ -147,11 +147,10 @@ GROUPS = {
               "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
               "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"]}
 # read by a later task of the banks plan (the check, the block or the tables of a bank)
-READ_LATER = {"regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base",
-              "bad_loan_ratio", "credit_provisions", "coverage_printed", "refinanced_loans",
-              "foreclosed_net", "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed",
-              "cet1_requirement", "lcr", "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value",
-              "bond_hedges"}
+READ_LATER = {"rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio",
+              "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net",
+              "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr",
+              "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}

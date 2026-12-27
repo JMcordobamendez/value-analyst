@@ -48360,3 +48360,107 @@ old = '''_gap("bank_tag_missing:deposits",'''
 new = '''_gap("bank_tag_missing:deposits_x",'''
 tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
 note = 'no one is told to record the deposits'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")'
+new = 'CHARGED_TO_RATIO = ("in_income", "separate")'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy booked as tax is a cost'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'lambda costs, gross, _: div(costs + added, gross + income, "gross_income"),'
+new = 'lambda costs, gross, _: div(costs + added, gross, "gross_income"),'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy netted in income is added back to it'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})'
+new = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown", "in_costs"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy already in the costs does not make the ratio a floor'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income"})'
+new = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income", "in_tax"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy in the tax does not make the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO or "unknown" in by_place else []'
+new = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO else []'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an amount with no line says at least'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '*([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else [])'
+new = '*[]'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy with no amount makes the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in by_place:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced levy with no amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in unquantified:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'return None if entry is None or blocks.unqualified(g, entry) else entry'
+new = 'return entry'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a record without its perimeter is not read for its places'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''value.value > 1 and netted:'''
+new = '''value.value > 10 and netted:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'over 100 per cent a netted levy bounds nothing'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''MAY_BE_NETTED = frozenset({"in_income", "unknown"})'''
+new = '''MAY_BE_NETTED = frozenset({"in_income"})'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a levy with no line may be netted'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''netted = unquantified & MAY_BE_NETTED or "unknown" in by_place'''
+new = '''netted = unquantified & MAY_BE_NETTED'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an amount with no line may be netted too'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''inside >= costs.value > 0:'''
+new = '''inside < 0:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'levies over the costs give no negative ratio'

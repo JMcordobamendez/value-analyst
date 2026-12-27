@@ -16,6 +16,7 @@ ACCEPTANCE = {
     "tbv_per_share": ("6.18", "6.72", 1, 2), "rote": ("17.4", "18.1", 100, 1),
     "return_on_assets": ("0.78", "0.83", 100, 2), "asset_leverage": ("22.2", "21.8", 1, 1),
     "net_interest_on_assets": ("1.94", "1.77", 100, 2), "cost_of_risk": ("0.47", "0.40", 100, 2),
+    "efficiency": ("38.4", "36.2", 100, 1), "efficiency_without_charges": ("35.1", "36.0", 100, 1),
     "loans_to_deposits": ("89", "84", 100, 0), "payout": ("50", "49", 100, 0),
     "tbv_growth_with_dividends": (None, "18.0", 100, 1),
 }
@@ -36,7 +37,9 @@ def test_the_figures_of_the_acceptance_case(name):
 
 
 @pytest.mark.parametrize(("gone", "gap", "blocked"), [
-    ("customer_loans", "customer_loans_not_answered", ("cost_of_risk", "loans_to_deposits"))])
+    ("customer_loans", "customer_loans_not_answered", ("cost_of_risk", "loans_to_deposits")),
+    ("regulatory_charges", "measure_not_recorded:regulatory_charges",
+     ("efficiency", "efficiency_without_charges"))])
 def test_a_missing_record_is_a_gap(gone, gap, blocked):
     g = bank_grid(entries=records(without=(gone,)))
     for name in blocked:

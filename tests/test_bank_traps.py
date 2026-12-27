@@ -146,6 +146,64 @@ def test_own_funds_are_not_the_owners_equity():
     assert equity.owners_equity(g, 2025).reason == equity.MINORITIES_GAP
 
 
+def with_charges(*parts, year=2025, **said):
+    """The bank with the levies of ``year`` replaced."""
+    return bank_grid(entries=[*records(without=(("regulatory_charges", year),)),
+                              record("regulatory_charges", year, parts=list(parts), **said)])
+
+
+# place of a charge with no amount: does the ratio with charges say «at least», the one without «at most»
+@pytest.mark.parametrize(("place", "least", "most"), [
+    ("in_income", True, True), ("in_costs", False, True), ("separate", True, False), ("in_tax", True, False),
+    ("in_equity", False, False)])
+def test_a_charge_with_no_amount_says_which_way_each_ratio_can_move(place, least, most):
+    g = with_charges(("4,335", "in_costs"), (None, place))
+    assert (bank.AT_LEAST in bank.efficiency(g, 2025).notes) is least
+    assert (bank.AT_MOST in bank.efficiency_without_charges(g, 2025).notes) is most
+
+
+@pytest.mark.parametrize("amount", ["1,000", None])
+def test_a_charge_with_no_place_is_told_and_leaves_the_ratio_without_charges_open(amount):
+    g = with_charges(("4,335", "in_income"), (amount, "unknown"))
+    got = bank.efficiency(g, 2025)
+    assert got.value == bank.efficiency(with_charges(("4,335", "in_income")), 2025).value
+    assert bank.AT_LEAST in got.notes
+    assert (bank.TOLD_APART in got.notes) is (amount is not None)
+    assert bank.efficiency_without_charges(g, 2025).reason == "charge_place_unknown"
+
+
+def test_a_total_of_levies_with_a_place_outside_the_ratio_is_told_and_not_added():
+    g = with_charges(("4,335", "in_income"), ("1,000", "in_equity"))
+    alone = with_charges(("4,335", "in_income"))
+    assert bank.efficiency(g, 2025).value == bank.efficiency(alone, 2025).value
+    notes = bank.efficiency(g, 2025).notes
+    assert bank.TOLD_APART in notes and bank.AT_LEAST not in notes
+
+
+@pytest.mark.parametrize("place", ["separate", "in_tax"])
+def test_a_levy_outside_gross_income_is_added_to_the_costs(place):
+    apart, inside = with_charges(("10,000", place)), with_charges(("10,000", "in_costs"))
+    assert bank.efficiency(apart, 2025).value > bank.efficiency(inside, 2025).value
+    costs_without = bank.efficiency_without_charges
+    assert costs_without(inside, 2025).value < costs_without(apart, 2025).value
+
+
+def test_a_year_of_levies_recorded_as_none_adds_nothing():
+    entries = [*records(without=(("regulatory_charges", 2025),)),
+               record("regulatory_charges", 2025, absent=True)]
+    g = bank_grid(entries=entries)
+    assert bank.efficiency(g, 2025).value == bank.efficiency_without_charges(g, 2025).value
+
+
+def test_levies_recorded_without_their_perimeter_are_not_read():
+    g = bank_grid(entries=[*records(without=(("regulatory_charges", 2025),)),
+                           record("regulatory_charges", 2025, parts=[("1,000", "unknown")], group=False)])
+    for formula in (bank.efficiency, bank.efficiency_without_charges):
+        got = formula(g, 2025)
+        assert got.value is None and "record_without_qualifier:perimeter" in got.reason, got
+        assert not got.notes, got
+
+
 @pytest.mark.parametrize("concept", ["AdministrativeExpense", "DepreciationAndAmortisationExpense"])
 def test_a_tagged_cost_below_zero_is_a_gap_not_a_wider_margin(concept):
     """Some file their expenses with a minus: added up as they come, the margin before losses would grow."""
@@ -219,3 +277,35 @@ def test_nobody_is_told_to_record_the_deposits():
     said = explain(bank.loans_to_deposits(bank_grid(raw=tagged(DepositsFromCustomers=(None, None, None))),
                                           2025).reason.partition("(")[2])
     assert "depósitos" in said and "no hay forma de copiarlos" in said, said
+
+
+def over_the_margin(*parts):
+    """Costs of 1,099 millions over a gross income of 1,000: a ratio over 100 %."""
+    return bank_grid(entries=[*records(without=(("regulatory_charges", 2025),)),
+                              record("regulatory_charges", 2025, parts=list(parts))],
+                     raw=tagged(GrossProfit=(None, 2_901_478, 1_000_000)))
+
+
+@pytest.mark.parametrize("missing_part", [(None, "in_income"), (None, "unknown"), ("1,000", "unknown")])
+def test_with_costs_over_the_margin_a_levy_netted_in_income_bounds_nothing(missing_part):
+    """(c + L) / (g + L) falls when c > g: «al menos» would be on the wrong side."""
+    g = over_the_margin(("4,335", "in_costs"), missing_part)
+    got = bank.efficiency(g, 2025)
+    assert (got.value, got.reason) == (None, "charge_bound_unknown")
+
+
+@pytest.mark.parametrize("place", ["separate", "in_tax"])
+def test_with_costs_over_the_margin_a_levy_added_to_the_costs_is_still_a_floor(place):
+    got = bank.efficiency(over_the_margin(("4,335", "in_costs"), (None, place)), 2025)
+    assert got.value > 1 and bank.AT_LEAST in got.notes
+
+
+def test_with_costs_over_the_margin_and_every_amount_the_ratio_stands():
+    got = bank.efficiency(over_the_margin(("4,335", "in_income")), 2025)
+    assert got.value > 1 and not {bank.AT_LEAST, bank.AT_MOST} & set(got.notes)
+
+
+def test_levies_over_the_costs_they_are_said_to_be_in_give_no_negative_ratio():
+    g = with_charges(("2,000,000", "in_costs"))
+    got = bank.efficiency_without_charges(g, 2025)
+    assert (got.value, got.reason) == (None, "charges_over_costs")

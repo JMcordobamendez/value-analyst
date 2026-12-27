@@ -102,11 +102,13 @@ def unicaja():
 EXPECTED = {
     ing: {"rote": ("0.130", "0.001"), "return_on_assets": ("0.0061", "0.001"),
           "asset_leverage": ("21.4", "0.1"), "net_interest_on_assets": ("0.0142", "0.001"),
+          "efficiency": ("0.546", "0.001"), "efficiency_without_charges": ("0.509", "0.001"),
           "cost_of_risk": ("0.0019", "0.0001"), "loans_to_deposits": ("1.00", "0.005"),
           "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005")},
     unicaja: {"rote": ("0.096", "0.001"), "return_on_assets": ("0.0061", "0.001"),
               "asset_leverage": ("15.6", "0.1"), "net_interest_on_assets": ("0.0153", "0.001"),
-              "cost_of_risk": ("0.0026", "0.0001"), "loans_to_deposits": ("0.64", "0.005"),
+              "efficiency": ("0.465", "0.001"), "cost_of_risk": ("0.0026", "0.0001"),
+              "loans_to_deposits": ("0.64", "0.005"),
               "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005")},
 }
 
@@ -117,3 +119,48 @@ def test_the_figures_of_the_acceptance_case(make, name):
     value, tolerance = EXPECTED[make][name]
     got = bank.SERIES[name](make(), 2025)
     assert got.value is not None and abs(got.value - D(value)) <= D(tolerance), got
+
+
+@pytest.mark.parametrize(("year", "at_least"), [(2025, "0.4653"), (2024, "0.4669")])
+def test_a_levy_with_an_amount_and_no_line_is_told_and_not_added(year, at_least):
+    """Unicaja's tax on deposits (22,716 and 21,352, p. 559) is in no line of the accounts."""
+    g = unicaja()
+    got = bank.efficiency(g, year)
+    assert abs(got.value - D(at_least)) <= D("0.00005"), got
+    assert {bank.AT_LEAST, bank.TOLD_APART} <= set(got.notes)
+    without = bank.efficiency_without_charges(g, year)
+    assert (without.value, without.reason) == (None, "charge_place_unknown")
+
+
+def only_the_ratio(costs, gross, charges, scale):
+    """A bank of which only what the efficiency needs is known; ``charges`` is (2024 parts, 2025 parts)."""
+    entries = [*money("operating_costs", costs, scale), *money("gross_income", gross, scale),
+               *(record("regulatory_charges", year, parts=parts) for year, parts in zip(PAIR, charges,
+                                                                                       strict=True))]
+    return grid({}, {}, entries, scale)
+
+
+def sabadell():
+    """Millions, from its tagged notes (spec of banks): the old levy in other operating expenses in 2024, part
+    of the new one in the income tax in 2025."""
+    return only_the_ratio((2_262, 2_288), (4_958, 4_896), (
+        [("24,700", "in_income"), ("38,000", "in_income"), ("191,900", "in_income")],
+        [("29,600", "in_income"), ("40,000", "in_income"), ("123,000", "in_tax")]), 1000)
+
+
+def finecobank():
+    """Thousands (Accounts and Reports 2025): revenues and costs of the reclassified statement (p. 18), the
+    contributions to the funds (p. 79) and the one taken straight to equity in 2025 (p. 70)."""
+    return only_the_ratio((331_998, 356_272), (1_316_475, 1_316_500), (
+        [("36,600", "separate")], [("4,100", "separate"), ("8,400", "in_equity")]), 1)
+
+
+# the spec prints Sabadell's to a hundredth of a point (from unrounded millions) and FinecoBank's to a tenth
+@pytest.mark.parametrize(("make", "year", "with_charges", "without", "tolerance"), [
+    (sabadell, 2024, "0.4828", "0.4340", "0.0001"), (sabadell, 2025, "0.4996", "0.4608", "0.0001"),
+    (finecobank, 2024, "0.280", "0.252", "0.0005"), (finecobank, 2025, "0.274", "0.271", "0.0005")])
+def test_the_levies_of_other_banks(make, year, with_charges, without, tolerance):
+    g = make()
+    for formula, expected in ((bank.efficiency, with_charges), (bank.efficiency_without_charges, without)):
+        got = formula(g, year).value
+        assert abs(got - D(expected)) <= D(tolerance), (year, got)
