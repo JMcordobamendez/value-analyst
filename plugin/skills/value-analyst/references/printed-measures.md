@@ -187,6 +187,29 @@ that it adds is `--effect lowers`.
    `--reason` and in the note.
 5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
 
+## Shared by banks and insurers
+
+A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
+takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
+
+- `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
+  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+- `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
+  One booked as a liability is `--absent` here.
+- `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
+  added, as the page charges it. It counts also when the principal is a liability. Record it with `--effect raises` and its
+  amount; with none, `--absent`. A coupon recorded with `--effect lowers` leaves the PER and the payout as a gap.
+- `share_repurchases`: what was paid in the year under a programme whose stated purpose is to reduce capital or to return
+  cash to shareholders. Out: shares to deliver to staff, a liquidity contract, trading. Of a programme that mixes both,
+  record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
+  in the note. The name of a programme decides nothing.
+- `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
+  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
+- `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
+  When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
+  tagged accounts differ.
+
 ## A bank's figures
 
 Every one of them takes `--perimeter group`:
