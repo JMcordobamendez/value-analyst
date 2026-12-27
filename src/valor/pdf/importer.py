@@ -50,12 +50,24 @@ ESEF_COUNTRIES = frozenset({
 SUPPORTED_SEATS = ESEF_COUNTRIES | {"CH"}
 # seats of companies listed in London and in Hong Kong: the seat decides nothing
 OFFSHORE_SEATS = frozenset({"JE", "GG", "IM", "BM", "KY"})
+# the places whose exchange an English report names «<place> Stock Exchange»
+_PLACES = ("london|london and hong kong|irish|copenhagen|stockholm|helsinki|oslo|italian|milan|lisbon|prague|"
+           "budapest|bucharest|warsaw|vienna|athens|luxembourg|frankfurt|berlin|munich|stuttgart|hamburg|"
+           "düsseldorf|madrid|barcelona|bilbao|valencia|spanish|paris|brussels|amsterdam|ljubljana|zagreb|"
+           "bratislava|bulgarian|cyprus|malta|swiss")
+_SPANISH = "madrid|barcelona|bilbao|valencia"
 EUROPEAN_MARKET = re.compile(
-    r"(?i)\b(?:london stock exchange|alternative investment market|aim market|euronext|borsa italiana|"
-    r"frankfurt stock exchange|frankfurter wertpapierbörse|deutsche börse|xetra|six swiss exchange|"
-    r"bolsas? de madrid|nasdaq (?:stockholm|copenhagen|helsinki|iceland|nordic)|oslo børs|"
-    r"oslo stock exchange|warsaw stock exchange|vienna stock exchange|wiener börse|"
-    r"athens (?:stock )?exchange|luxembourg stock exchange)\b")
+    rf"(?i)\b(?:(?:{_PLACES}) stock exchanges?|stock exchanges? of (?:london|{_SPANISH})|"
+    rf"bolsas? (?:de valores )?de (?:{_SPANISH})|bolsas y mercados españoles|"
+    r"bourse de (?:paris|bruxelles|luxembourg)|börse frankfurt|frankfurter wertpapierbörse|deutsche börse|"
+    r"wiener börse|oslo børs|athens exchange|borsa italiana|euronext|xetra|alternative investment market|"
+    r"six swiss exchange|(?-i:Swiss Exchange)|"  # «the Swiss exchange rate» is no market
+    r"nasdaq (?:omx )?(?:stockholm|copenhagen|helsinki|iceland|nordic|baltic|tallinn|riga|vilnius|"
+    r"first north)|"
+    # AIM and SIX are words as well: in capitals only, and alone only as where something is traded
+    r"(?-i:AIM) market|(?:on|to) (?-i:AIM)|(?-i:(?:on|to) (?:the )?SIX))\b")
+# what the European Union and the press write for the ISO codes of Great Britain and Greece
+COUNTRY_ALIASES = {"UK": "GB", "EL": "GR"}
 LISTED = "where the shares are listed"
 STANDARDS = ("ifrs-full", "us-gaap")  # the mappings the engine has
 # the order of the states, best first: a change towards the front is an upgrade
@@ -94,6 +106,9 @@ def _listed(source: Path, quote: str, page: int) -> dict[str, object]:
     """The passage of the report that names a European market, as stored."""
     try:
         check_quotes([quote], LISTED)
+    except PageQuoteError as exc:  # a quotation badly made: it says nothing of the seat
+        raise PdfImportError(exc.code, str(exc)) from exc
+    try:
         check_on_page(source, page, [quote], LISTED)
     except PageQuoteError as exc:
         raise PdfImportError("pdf_country_not_supported", str(exc)) from exc
@@ -126,9 +141,19 @@ def _company_for(store: Store, ref: str, header: dict, no_esef: bool, source: Pa
         raise PdfImportError("report_of_another_company",
                              f"{ref} is {named.company_id}, whose ISIN is {named.isin or 'not stored'}, and "
                              f"the report is of {isin}{again}")
-    country = header["country"].strip().upper()
+    typed = header["country"].strip().upper()
+    country = COUNTRY_ALIASES.get(typed, typed)
+    if not re.fullmatch(r"[A-Z]{2}", country):
+        raise CandidateError("candidates_shape", "company: the country must be the two-letter ISO code (CH, "
+                                                 f"GB), not {header['country']!r}")
     offshore = country in OFFSHORE_SEATS or (country not in SUPPORTED_SEATS and isin[:2] in OFFSHORE_SEATS)
     if not no_esef and (country in ESEF_COUNTRIES or isin[:2] in ESEF_COUNTRIES or offshore):
+        if offshore:
+            raise PdfImportError("esef_not_fetched",
+                                 f"{header['name']} ({country}) has an offshore seat, which says nothing of "
+                                 f"its market: run `valor fetch {isin}` first; only if that answers "
+                                 "not_indexed, import with --no-esef and with --listed-quote and "
+                                 "--listed-page, the passage of the report that names the European market")
         raise PdfImportError("esef_not_fetched",
                              f"{header['name']} ({country}) is an issuer of the ESEF regime: run `valor "
                              f"fetch {isin}` before, so that its PDF years hang from the ESEF company (a "

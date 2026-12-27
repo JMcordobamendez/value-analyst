@@ -41468,8 +41468,8 @@ note = "a line break inside the name of a market hides it"
 [[mutation]]
 task = "sotp-4"
 file = "src/valor/pdf/importer.py"
-old = "nasdaq (?:stockholm|copenhagen|helsinki|iceland|nordic)"
-new = "nasdaq"
+old = "r\"nasdaq (?:omx )?(?:stockholm|"
+new = "r\"nasdaq|nasdaq (?:omx )?(?:stockholm|"
 tests = ["tests/test_pdf_country.py"]
 note = "a listing on the American Nasdaq passes as European"
 
@@ -41508,8 +41508,8 @@ note = "a file is asked to be put right before its country is refused"
 [[mutation]]
 task = "sotp-4"
 file = "src/valor/pdf/importer.py"
-old = "country = header[\"country\"].strip().upper()"
-new = "country = header[\"country\"]"
+old = "typed = header[\"country\"].strip().upper()"
+new = "typed = header[\"country\"]"
 tests = ["tests/test_pdf_country.py"]
 note = "a country typed in small letters is another country"
 
@@ -41544,3 +41544,235 @@ old = "choice=choice, listed=listed))"
 new = "choice=choice, listed=None))"
 tests = ["tests/test_pdf_country.py"]
 note = "the passage never reaches the engine"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "\"UK\": \"GB\", "
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "Great Britain typed UK is another country"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = ", \"EL\": \"GR\""
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "Greece typed EL is another country"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "    detail = {\"source\": Source.PDF.value, \"country\": country,"
+new = "    detail = {\"source\": Source.PDF.value, \"country\": typed,"
+tests = ["tests/test_pdf_country.py"]
+note = "the code of the Union is stored as typed"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "if not re.fullmatch(r\"[A-Z]{2}\", country):"
+new = "if False:"
+tests = ["tests/test_pdf_country.py"]
+note = "a country written whole is refused as a country of elsewhere"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "raise PdfImportError(exc.code, str(exc)) from exc"
+new = "raise PdfImportError(\"pdf_country_not_supported\", str(exc)) from exc"
+tests = ["tests/test_pdf_country.py"]
+note = "a quotation badly made is taken for a refusal of the seat"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "        if offshore:\n            raise PdfImportError(\"esef_not_fetched\","
+new = "        if False:\n            raise PdfImportError(\"esef_not_fetched\","
+tests = ["tests/test_pdf_country.py"]
+note = "an offshore seat is told it is of the ESEF regime"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "        if offshore:\n            raise PdfImportError(\"esef_not_fetched\","
+new = "        if True:\n            raise PdfImportError(\"esef_not_fetched\","
+tests = ["tests/test_pdf_country.py"]
+note = "an issuer of the regime is told to give a passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "{\"quote\": passage, \"page\": page}"
+new = "{\"quote\": passage, \"page\": 1}"
+tests = ["tests/test_pdf_country.py"]
+note = "the page stored is not the one of the passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(?-i:AIM) market|"
+new = "aim market|"
+tests = ["tests/test_pdf_country.py"]
+note = "«we aim market leadership» passes"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(?:on|to) (?-i:AIM)|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "«admitted to trading on AIM» is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(?:on|to) (?-i:AIM)"
+new = "(?:on|to) aim"
+tests = ["tests/test_pdf_country.py"]
+note = "«to aim» in small letters passes"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(?-i:(?:on|to) (?:the )?SIX)"
+new = "(?:on|to) (?:the )?six"
+tests = ["tests/test_pdf_country.py"]
+note = "«on six continents» passes"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "|(?-i:(?:on|to) (?:the )?SIX)"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "«listed on SIX» is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(?-i:Swiss Exchange)"
+new = "swiss exchange"
+tests = ["tests/test_pdf_country.py"]
+note = "«the Swiss exchange rate» passes"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "six swiss exchange|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "SIX Swiss Exchange in capitals is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "stock exchanges?|"
+new = "stock exchange|"
+tests = ["tests/test_pdf_country.py"]
+note = "several exchanges in the plural are no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "london|london and hong kong|"
+new = "london|"
+tests = ["tests/test_pdf_country.py"]
+note = "«London and Hong Kong Stock Exchanges» is lost"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "\"london|london and hong kong|irish|"
+new = "\"london|london and hong kong|"
+tests = ["tests/test_pdf_country.py"]
+note = "the Irish Stock Exchange is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "stock exchanges? of (?:london|{_SPANISH})|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "«Stock Exchanges of Madrid» is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "bolsas? (?:de valores )?de (?:{_SPANISH})"
+new = "bolsas? de (?:madrid)"
+tests = ["tests/test_pdf_country.py"]
+note = "only the Bolsa de Madrid is left of the Spanish ones"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "bolsas y mercados españoles|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "Bolsas y Mercados Españoles is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "bourse de (?:paris|bruxelles|luxembourg)|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "a Bourse in French is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "börse frankfurt|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "the Börse Frankfurt is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "nasdaq (?:omx )?"
+new = "nasdaq "
+tests = ["tests/test_pdf_country.py"]
+note = "Nasdaq OMX is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "tallinn|riga|vilnius|"
+new = ""
+tests = ["tests/test_pdf_country.py"]
+note = "the Baltic exchanges of Nasdaq are no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "\"first north)|\""
+new = "\"first south)|\""
+tests = ["tests/test_pdf_country.py"]
+note = "Nasdaq First North is no market"
+
+[[mutation]]
+task = "sotp-4"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "Only if the fetch\n  answers `not_indexed`, import it with"
+new = "Import it with"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide imports an offshore seat before fetching it"
+
+[[mutation]]
+task = "sotp-4"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "not bonds or other securities, nor a listing that has ended"
+new = "or any other security"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide takes a bond or an ended listing for the passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "After a refusal,\n  never change `company.country` to make the report go in."
+new = ""
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide lets the country be changed to get a report in"

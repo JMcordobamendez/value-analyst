@@ -419,3 +419,20 @@ def test_the_guide_says_how_a_session_declares_a_carve_out_and_when_combined_pag
 def test_the_prospectus_rule_of_the_import_order_agrees_with_the_carve_out_one():
     rule = " ".join(bullet("A prospectus (`kind` is `prospectus`)").split())
     assert "`carve_out` `true` only for the pre-listing combined statements of a spun-off company" in rule
+
+
+def test_an_offshore_seat_is_fetched_before_it_is_imported_with_its_passage():
+    seat = bullet("Jersey, Guernsey")
+    assert seat.index("Fetch") < seat.index("`not_indexed`") < seat.index("--listed-quote")
+    assert re.search(r"(?i)only if the fetch answers `not_indexed`", seat)
+
+
+def test_the_passage_of_an_offshore_seat_says_where_the_shares_are_listed_today():
+    seat = bullet("Jersey, Guernsey")
+    assert "the **shares** are listed **today**" in seat
+    assert re.search(r"not bonds", seat) and "nor a listing that has ended" in seat
+
+
+def test_the_country_of_the_header_is_never_changed_to_get_a_report_in():
+    found = bullet("The engine refuses any other seat")
+    assert re.search(r"(?i)after a refusal, never change `company.country`", found)

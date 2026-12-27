@@ -24,10 +24,16 @@ you never make one pass.
   (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC
   registrant.
 - The engine refuses any other seat (`pdf_country_not_supported`) when the company is new; one already
-  stored goes on. Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies listed in
-  London and in Hong Kong: import them with
-  `--no-esef --listed-quote "<passage>" --listed-page <N>`, the passage that names a European market and its
-  page of the PDF.
+  stored goes on. `company.country` is the two-letter ISO code of the issuer's country. After a refusal,
+  never change `company.country` to make the report go in.
+- Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies listed in London and in Hong
+  Kong: the seat decides nothing. Fetch such a company first, as step 2 of the workflow says, like one of
+  the European Union (the next item, its exception for a property company included). Only if the fetch
+  answers `not_indexed`, import it with
+  `valor pdf-import <company> "<candidates file>" --no-esef --listed-quote "<passage>" --listed-page <N>`.
+  The passage is the one of the report that says that the **shares** are listed **today** on a European
+  market, with its page of the PDF: not bonds or other securities, nor a listing that has ended. The engine
+  reads only the name of the market in it.
 - A company of the European Union (or Norway, Iceland, Liechtenstein, Great Britain) is fetched before, as
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
