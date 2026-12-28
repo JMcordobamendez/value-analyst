@@ -251,7 +251,8 @@ def _redo(entry: Mapping[str, Any], year: int) -> str:
     """The two commands that record the loans of a close again: a record is not changed in place."""
     return (f"`valor printed-measure <empresa> remove {entry.get('id', '<id>')}` y después `valor "
             f"printed-measure <empresa> --measure customer_loans --fiscal-year {year} --perimeter group "
-            "--pdf <pdf> --page <N> --value <cifra> --scale <escala> --quote \"<fila>\" --reason \"<por qué>\" "
+            "--pdf <pdf> --page <N> --value <cifra> --scale <escala> --quote \"<fila>\" "
+            "--reason \"<por qué>\" "
             "--definition \"<pasaje>\" --definition-page <N>`")
 
 
