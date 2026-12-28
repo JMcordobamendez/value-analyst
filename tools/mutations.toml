@@ -59176,3 +59176,11 @@ old = "raw=equity.grid_raw(company.detail))"
 new = "raw=None)"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "analyse drops the raw figures"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/data/printed_measures.toml"
+old = "scope = \"in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure\""
+new = "scope = \"in profit and loss\""
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the scope no longer says which sign is which"
