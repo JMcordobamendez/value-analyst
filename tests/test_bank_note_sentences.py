@@ -231,6 +231,8 @@ PASSES = {
                               "compra.", {"merger": 2025}),
     "not_strictly_comparable": (f"Los créditos pasaron de {loans(2024)} a {loans()}, que no son estrictamente "
                                 "comparables.", {"merger": 2025}),
+    "not_comparable_in_the_subjunctive": (f"Los créditos pasaron de {loans(2024)} a {loans()}; la compra hace que "
+                                          "las dos cifras no sean comparables.", {"merger": 2025}),
     "roce_is_no_measure": ("El ROCE no es una medida útil para un banco.", {}),
     "roce_makes_no_sense": ("El ROCE carece de sentido en un banco.", {}),
     "once_more_equity": ("El banco cotiza en Madrid y una vez más aumentó su patrimonio neto.", {}),
@@ -248,6 +250,10 @@ REFUSED = {
                                  f"{cet1()}. {cita('cet1_capital')}", "basis_mixed"),
     "bank_alone": (f"El banco en solitario tiene una morosidad del {BL} y el grupo, del {BL}. "
                    f"{cita('bad_loan_ratio')}", "basis_mixed"),
+    "unlike_that_of_the_group": (f"La matriz presume de un CET1 del {cet1()}, muy distinto del que tiene el "
+                                 f"grupo consolidado. {cita('cet1_capital')}", "basis_mixed"),
+    "unlike_the_parents": (f"El CET1 del grupo es del {cet1()}, distinto de la matriz. {cita('cet1_capital')}",
+                           "basis_mixed"),
     "against_the_banking_sector": (f"Su ROTE, del {rote()}, supera al del sector bancario.",
                                    "figure_without_basis"),
     "levies_beside_the_printed_definition": (f"La eficiencia fue del {efficiency(2024)}. "

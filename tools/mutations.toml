@@ -55317,3 +55317,19 @@ old = '''r"\b(?:debt securities|bonds?|titoli|'''
 new = '''r"\b(?:debt securities|titoli|'''
 tests = ["tests/test_bank_marks.py"]
 note = "bonds are debt securities"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|sean?|fueran?)'''
+new = ''')'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = '''not comparable, in the subjunctive'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"|\bdistint[oa]s?\s+(?:del?|al)\s+'''
+new = '''r"|(?!x)x'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = '''unlike the group or the parent is a comparison'''
