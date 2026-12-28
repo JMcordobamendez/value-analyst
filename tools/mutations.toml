@@ -53279,16 +53279,16 @@ note = "a kept insurer that turns out a bank is refused too"
 [[mutation]]
 task = "ins-rr-2"
 file = "src/valor/esef/scope.py"
-old = "value * whole >= assets[unit] * part"
-new = "value * whole > assets[unit] * part"
+old = "abs(value) * whole < total * part"
+new = "abs(value) * whole <= total * part"
 tests = ["tests/test_insurer_fetch.py"]
 note = "five per cent is not small"
 
 [[mutation]]
 task = "ins-rr-2"
 file = "src/valor/esef/scope.py"
-old = "unit not in assets or "
-new = "unit in assets and "
+old = "total is not None and abs"
+new = "total is None or abs"
 tests = ["tests/test_insurer_fetch.py"]
 note = "with no total of assets nothing is small"
 
@@ -59134,3 +59134,115 @@ old = 'known = has_value(due) and has_value(total)'
 new = 'known = due and total'
 tests = ["tests/test_marks_seen.py"]
 note = "a debt that was left out breaks the key figures"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''("assets", assets.get(unit)) if start is None else'''
+new = '''("assets", assets.get(unit)) if True else'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a figure of the year is measured by the sales, not by the assets"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/data/financial_concepts.toml"
+old = '''under_of_sales = [1, 10]'''
+new = '''under_of_sales = [1, 5]'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "from a tenth of the sales on it is refused"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''sales.get((unit, start)))'''
+new = '''max(sales.values(), default=None))'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the sales are those of the same period"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''for concept in reversed(_SALES):'''
+new = '''for concept in _SALES[:1]:'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the revenue from customers counts where no total is tagged"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/esef/scope.py"
+old = '''found[key] = max(abs(f.value), found.get(key, Decimal(0)))'''
+new = '''found[key] = max(f.value, found.get(key, Decimal(0)))'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a result or an expense below zero is measured by its size"
+
+[[mutation]]
+task = "share-1"
+file = "src/valor/reasons.py"
+old = '''"sales": "de las ventas"}'''
+new = '''"sales": "del activo"}'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the note says what a figure was measured by"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''if not tagged.intersection(_INSURANCE_LIABILITIES):'''
+new = '''if False:'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a captive states a balance of insurance under an IFRS name"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''if _RESULT in tagged and not tagged.intersection((_PREMIUMS, _EXPENSES)):'''
+new = '''if False:'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the result alone, a margin, lets nobody through"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/data/financial_concepts.toml"
+old = '''under_of_insurance_balance = [1, 10]'''
+new = '''under_of_insurance_balance = [1, 20]'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "a balance of insurance is small under a tenth of the assets"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''if found and not (kind == "insurer" and _expenses_in_passing(facts, table)):'''
+new = '''if found:'''
+tests = ["tests/test_esef_scope.py"]
+note = "the expenses of a captive alone name no insurer"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''return bool(held) and all(f.concept == _EXPENSES and f.start is not None'''
+new = '''return bool(held) and all(f.start is not None'''
+tests = ["tests/test_esef_scope.py"]
+note = "only the expenses are passed by"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''and _under(f.value, sales.get((f.unit, f.start)), limit) for f in held)'''
+new = '''for f in held)'''
+tests = ["tests/test_esef_scope.py"]
+note = "large expenses name an insurer"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/esef/scope.py"
+old = '''names = [f"ifrs-full:{c}" for c in table["insurer"]["concepts"]] + share'''
+new = '''names = [f"ifrs-full:{c}" for c in table["insurer"]["concepts"]]'''
+tests = ["tests/test_esef_scope.py"]
+note = "beside a balance the expenses are not alone"
+
+[[mutation]]
+task = "share-2"
+file = "src/valor/reasons.py"
+old = '''"insurer": "10 % del activo"'''
+new = '''"insurer": "5 % del activo"'''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the note says the limit it applied"

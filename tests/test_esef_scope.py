@@ -264,6 +264,24 @@ def test_the_frozen_companies_are_answered_as_before(name):
         assert financial_kind(read_report(body.read_bytes(), filing_id=body.name).facts) is None
 
 
-@pytest.mark.parametrize("concept", ["InsuranceServiceExpensesFromInsuranceContractsIssued"])
-def test_the_expenses_of_insurance_alone_name_an_insurer(concept):
-    assert financial_kind([*BASE, f(f"ifrs-full:{concept}", 5)])[0] == "insurer"
+SPENT = "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued"
+YEAR_START = date(2025, 1, 1)
+
+
+def test_the_revenue_of_insurance_alone_and_small_still_names_an_insurer():
+    assert financial_kind([*BASE, f("ifrs-full:InsuranceRevenue", 5, start=YEAR_START)])[0] == "insurer"
+
+
+@pytest.mark.parametrize("value", [5, 29, -29])
+def test_the_expenses_of_insurance_alone_and_small_beside_the_sales_name_nobody(value):
+    assert financial_kind([*BASE, f(SPENT, value, start=YEAR_START)]) is None
+
+
+@pytest.mark.parametrize("facts", [
+    [*BASE, f(SPENT, 30, start=YEAR_START)], [*BASE, f(SPENT, -30, start=YEAR_START)],
+    [total(1000), f(SPENT, 5, start=YEAR_START)],  # no sales: nothing says it is small
+    [*BASE, f(SPENT, 5, start=date(2025, 7, 1))],  # no sales of its period
+    [*BASE, f(SPENT, 5, start=YEAR_START), f(INSURANCE_HELD, 5)],  # not alone
+], ids=["large", "large below zero", "no sales", "other period", "beside a balance"])
+def test_the_expenses_of_insurance_large_or_in_company_name_an_insurer(facts):
+    assert financial_kind(facts)[0] == "insurer"

@@ -946,13 +946,19 @@ _SMALL_ACTIVITY = {
     "insurer": ("las aseguradoras", "una empresa general")}
 
 
+_SMALL_BALANCE = {"bank": "5 % del activo", "insurer": "10 % del activo"}
+
+
 def small_activity_sentence(kind: str, tags: list) -> str:
     """``tags`` are those of ``esef.scope.small_activity``: (concept, amount, unit, per cent of Assets)."""
     who, said = _SMALL_ACTIVITY[kind]
-    listed = "; ".join(f"{concept} ({_spanish_amount(value)} {unit}, {str(share).replace('.', ',')} % del "
-                       "activo)" for concept, value, unit, share in tags)
-    return (f"El informe etiqueta {listed}, que aquí solo etiquetan {who}. Cada una queda por debajo del 5 % "
-            f"del activo y una persona ha dicho que la empresa es {said}: se sigue adelante.")
+    of_what = {"assets": "del activo", "sales": "de las ventas"}
+    listed = "; ".join(f"{concept} ({_spanish_amount(value)} {unit}, {str(share).replace('.', ',')} % "
+                       f"{of_what[of]})" for concept, value, unit, share, of in tags)
+    limits = {"assets": _SMALL_BALANCE[kind], "sales": "10 % de las ventas"}
+    under = " o del ".join(limits[of] for of in limits if any(tag[4] == of for tag in tags))
+    return (f"El informe etiqueta {listed}, que aquí solo etiquetan {who}. Cada una queda por debajo del "
+            f"{under} y una persona ha dicho que la empresa es {said}: se sigue adelante.")
 
 
 def _spanish_amount(value) -> str:
