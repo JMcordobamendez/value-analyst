@@ -91,7 +91,7 @@ INSURER_RULE_OUT = RuleOut(frozenset({
 
 
 # banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and
-# interest is the cost of sales. ``roe``, the revenue growth and the goodwill ratios still say something.
+# interest is the cost of sales. ``roe`` and the goodwill ratios still say something.
 BANK_RULE_OUT = RuleOut(frozenset({
     "roce", "roic", "roic_with_leases", "gross_margin", "ebit_margin", "net_margin",
     "net_profit_attrib_margin",
@@ -110,7 +110,10 @@ BANK_RULE_OUT = RuleOut(frozenset({
     # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
     # the coupon of the AT1
     "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
-    "payout", "dps_over_eps"}),
+    "payout", "dps_over_eps",
+    # no sales: what a filing tags as revenue is not what a bank earns, so its growth says nothing
+    "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
+    "falling_revenue_years"}),
     reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)
 
 

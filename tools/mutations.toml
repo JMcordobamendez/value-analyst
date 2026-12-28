@@ -60249,3 +60249,12 @@ old = '''if not has_text and (blank := NOT_PRINTED_PAGE.fullmatch(pdf_text.page_
 new = '''if not has_text and (blank := None):'''
 tests = ["tests/test_bank_cli.py"]
 note = "a blank page says to print its block"
+
+[[mutation]]
+task = "bank-sales-growth"
+file = "src/valor/kinds.py"
+old = '''    # no sales: what a filing tags as revenue is not what a bank earns, so its growth says nothing
+    "revenue_yoy",'''
+new = '''    # no sales: what a filing tags as revenue is not what a bank earns, so its growth says nothing'''
+tests = ["tests/test_bank_report.py"]
+note = "a bank shows no growth of sales"

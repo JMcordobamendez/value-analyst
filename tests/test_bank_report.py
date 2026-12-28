@@ -376,3 +376,15 @@ def test_the_ficha_of_a_bank_takes_nothing_from_an_enterprise_value_it_does_not_
     for kind in (BANK, Kind("insurer", None, None, {}, None)):
         assert "ev_cash" not in report.without_tagged_identity(identity, kind), kind.kind
     assert "ev_cash" in report.without_tagged_identity(identity, Kind("general", None, None, {}, None))
+
+
+def test_a_bank_that_tags_its_revenue_shows_no_growth_of_sales():
+    firm, facts = company(), lines(revenue=(900_000, 1_000_000, 1_100_000))
+    analysis, checked = answers(firm, chart_lines=facts)
+    growth = analysis["series"]["growth"]
+    for name in ("revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10"):
+        assert {cell["reason"] for cell in growth[name].values()} == {"bank_rule"}, name
+    table = report.report_tables(analysis, ACCOUNTS, checked, {"available": False, "reason": "x"},
+                                 None)["metrics_growth"]
+    assert not [row for row in rows(table) if row.startswith("Ventas")], table
+    assert "Ventas, variación anual" in table  # named among what does not apply to a bank
