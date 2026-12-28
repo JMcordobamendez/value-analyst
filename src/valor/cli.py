@@ -659,7 +659,8 @@ KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHE
 def _check_bank(ctx: Context, company: Company) -> list[str]:
     """What a candidate bank still has to answer: the four figures and the two closings (``valor.bank``)."""
     try:
-        return bank.check(_bank_grid(ctx, company), _looked_at(company))
+        asked = bank.check(_bank_grid(ctx, company), _looked_at(company))
+        return [phrase.replace("<empresa>", company.company_id) for phrase in asked]
     except bank.Refused as exc:
         raise CliError(exc.code, str(exc)) from exc
 
@@ -698,7 +699,7 @@ def _checked_words(args: argparse.Namespace) -> tuple[str, set[str]] | None:
     if len(words.split()) < CHECKED_WORDS:
         raise CliError("usage", f"--checked says what was looked at and why it is right, in at least "
                                 f"{CHECKED_WORDS} words")
-    ids = {one for one in re.split(r"[\s,\[\]]+", args.lift or "") if one}
+    ids = {one for one in re.split(r"[\s,\[\]]+", " ".join(args.lift or [])) if one}
     if not ids:
         raise CliError("usage", "--checked takes --lift with the ids of what was looked at, as the check "
                                 "prints them")
@@ -3045,7 +3046,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
     s.add_argument("--checked", help="ESEF only, with --kind bank: what was looked at of the figures its "
                                      "check asks about, and why they are right")
-    s.add_argument("--lift", help="with --checked: the ids of what was looked at, as the check prints them")
+    s.add_argument("--lift", action="append",
+                   help="with --checked: the ids of what was looked at, as the check prints them")
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
