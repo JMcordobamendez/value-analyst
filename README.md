@@ -280,3 +280,13 @@ El resto de comandos, el servidor MCP de solo lectura y los límites conocidos e
 | [`docs/decisions/`](docs/decisions/README.md) | Por qué se decidió cada cosa (en inglés) |
 | [`docs/PENDIENTES.md`](docs/PENDIENTES.md) | Lo que falta |
 | `tests/` | Las pruebas; se pasan con `.venv/bin/python -m pytest -q` tras `pip install -e '.[dev]'` |
+
+## Licencia
+
+El código y la documentación propios llevan licencia [MIT](LICENSE). Quedan fuera, porque son de otros:
+
+- **Las letras** de `src/valor/data/fonts/`, cada una con su licencia al lado.
+- **Las cuentas de empresas** guardadas en `tests/golden/`: son copias de documentos públicos que se usan para las
+  pruebas, y sus derechos son de quien los publicó.
+- **Las dependencias**, cada una con la suya. Ojo con PyMuPDF, que es AGPL: si distribuyes el programa junto con ella,
+  mira antes sus condiciones.
