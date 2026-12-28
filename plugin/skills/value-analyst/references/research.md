@@ -102,6 +102,8 @@ The keys and their values (`valor.judgements.KEYS`):
 - `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto` (a property owner) and `promotora.ciclo`,
   `promotora.suelo`, `promotora.caja` (a developer; a company that does both takes the six): `favorable`,
   `desfavorable`, `mixta`, `no_lo_se`.
+- A bank: `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos`
+  (`estables`, `mixtos`, `volatiles`, `no_lo_se`).
 - `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. It judges how
   far the outside values can be relied on: who gave each one (a market price, an independent appraiser, the
   company itself), when, and what the closing lines of the table leave out. Never whether the price paid for the
@@ -110,6 +112,10 @@ The keys and their values (`valor.judgements.KEYS`):
   desigual». When every value is declared by the company,
   `favorable` also carries «según la empresa». With parts,
   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
+- `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos` (`estables`,
+  `mixtos`, `volatiles`, `no_lo_se`): the two of a bank's note and of no other.
+- `seguros.reservas` (an insurer): `prudentes`, `justas`, `insuficientes`, `no_lo_se`. In the note, «reservas
+  prudentes» goes with this judgement and its sources, with a figure that shows it, or as a doubt.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 

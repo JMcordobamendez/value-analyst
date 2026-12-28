@@ -24,6 +24,8 @@ FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI, 
 def candidate(request, capsys, tmp_path, monkeypatch):
     """(data directory, kind) of a company a person has just named."""
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    for written in list(cli.KIND_CHECKS):  # the door alone, as for a kind whose check is not written
+        monkeypatch.delitem(cli.KIND_CHECKS, written)
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", request.param, "--kind-reason", "p. 12")
     assert code == 0, out
@@ -31,8 +33,9 @@ def candidate(request, capsys, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("command", FIGURES, ids=lambda command: command[0])
-def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command):
+def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command, monkeypatch):
     root, kind = candidate
+    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # a kind with no check of its own yet
     code, out = run(capsys, root, *command)
     assert (code, out["error"]) == (1, f"{kind}_check_pending"), out
     found = kinds.spec(kind)

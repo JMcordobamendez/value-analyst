@@ -15,10 +15,12 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
-from valor import reasons
+from valor import docmarks, reasons
 from valor.calc import missing
 from valor.marks import split_mark
+from valor.metrics.equity import ONLY_DIVIDENDS
 from valor.model import Status
+from valor.printed import qualifier_defs, qualifiers_es
 from valor.reasons import year_ranges
 
 FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
@@ -137,6 +139,7 @@ class Choice:
     footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
     ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range of the cell shown
     short: str = ""  # the row in a few words, for the line of quality marks: no comma and no semicolon
+    then: tuple[str, dict[str, Any], str] | None = None  # (text with {x}, a second cell, its format)
 
 
 def has_value(cell: dict[str, Any] | None) -> bool:
@@ -238,7 +241,8 @@ MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
 # price over net asset value, and the two dates it may set against each other
 PER_SHARE_PRICE_NOTE = "calculado con el precio y el valor neto de los activos por acción a {nav_date}"
 # arithmetic only: the engine does not know why the two count different shares
-TOTAL_NOTE = ("; con el valor neto total saldría {other}: ese total equivale a {implied} M de acciones y la "
+TOTAL_QUOTED = "con el valor neto total saldría"
+TOTAL_NOTE = ("; " + TOTAL_QUOTED + " {other}: ese total equivale a {implied} M de acciones y la "
               "capitalización usa {used} M{dated}")
 NEW_SHARES_CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena es la del total"
 UNUSED_NOTE = "el valor por acción registrado no se usa: {causes}"
@@ -276,6 +280,12 @@ def shares_growth_label(cells: Iterable[dict[str, Any] | None]) -> str:
 
 def _recorded(analysis: dict[str, Any], measure: str, year: str) -> dict[str, Any] | None:
     return ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
+
+
+def _mark_footnotes(*cells: dict[str, Any] | None) -> tuple[tuple[str, tuple[int, ...]], ...]:
+    """What a footnote that quotes these figures says of the documents they were copied from."""
+    return tuple(reasons.cell_text(code) for cell in cells if cell for code in cell.get("notes", ())
+                 if code.startswith(docmarks.NOTE))
 
 
 def _said(label: str, short: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -> Choice:
@@ -362,7 +372,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     cost = _recorded(analysis, "average_debt_cost", last)
     due = _recorded(analysis, "debt_due_3y", last)
     total = _recorded(analysis, "total_debt", last)
-    due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
+    known = has_value(due) and has_value(total)
+    due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if known else []
     rows = [
         _said(label, "Precio / valor neto", "times_two", price_nav,
               *([MINORITIES_NOTE] if all_holders else []),
@@ -414,7 +425,12 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
                     *([FFO_LIKE_EPRA_NOTE] if beside else [])]
         # said whenever there is an FFO: a negative one has no multiple, and then its amount is all there is
         rows.insert(1, Choice("Precio / FFO, calculado", "times", block["ffo"]["market"]["price_ffo"],
-                              tuple((note, ()) for note in said), short="Precio / FFO"))
+                              (*((note, ()) for note in said),
+                               *(_mark_footnotes(epra) if said and has_value(epra) else ())),
+                              short="Precio / FFO"))
+    if nav and per_share and TOTAL_QUOTED in "".join(text for text, _ in rows[0].footnotes):
+        rows[0] = replace(rows[0], footnotes=(*rows[0].footnotes,
+                                              *_mark_footnotes(_recorded(analysis, "nav", last))))
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""
@@ -431,8 +447,147 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
+def _percent(value: str, places: int = 1) -> str:
+    return f"{Decimal(value) * 100:.{places}f}".replace(".", ",") + " %"
+
+
+# the lines of the income statement an insurer does not have: named here only to be left out
+SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
+
+
+def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
+    """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
+    one, never a subsidiary."""
+    said = qualifiers_es({"measure": measure, "qualifiers": given})
+    solo = qualifier_defs()["perimeter"].choices["solo"]
+    return said.replace(solo, f"{solo}, de {analysis['company']}")
+
+
+def _said_so(analysis: dict[str, Any], measure: str, year: str) -> str:
+    """The qualifiers of a record as they are printed, in brackets; nothing without a record."""
+    given = analysis["insurer"]["qualifiers"].get(measure, {}).get(year) or {}
+    said = basis_es(analysis, measure, given) if given else ""
+    return f" ({said})" if said else ""
+
+
+# said after a figure on the equity of an insurer when there is hybrid capital to leave out
+WITHOUT_HYBRID = " (sin el capital híbrido)"
+
+
+def without_hybrid(analysis: dict[str, Any], years: Iterable[str]) -> str:
+    """``WITHOUT_HYBRID`` when the hybrid capital recorded for any of ``years`` is not zero."""
+    cells = (analysis.get("recorded") or {}).get("hybrid_capital") or {}
+    amounts = ((cells.get(year) or {}).get("value") for year in years)
+    return WITHOUT_HYBRID if any(Decimal(str(amount or 0)) != 0 for amount in amounts) else ""
+
+
+def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+                 ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
+    """The first page of an insurer (spec of insurers, D): every row there, whatever is missing."""
+    block, last = analysis["insurer"], str(analysis["latest_balance"]["fiscal_year"])
+
+    def cell(name: str) -> dict[str, Any] | None:
+        return block["series"][name].get(last)
+
+    span, price = block["span"], block["price"]
+    if span["worst_year"] is not None:
+        span_label = (f"Margen técnico medio de {span['first']}–{span['last']} (el peor año, "
+                      f"{span['worst_year']}: {_percent(span['worst']['value'])})")
+    else:
+        span_label = "Margen técnico medio de los años comparables, y el peor"
+    payout = cell("insurer_payout")
+    only = payout is not None and ONLY_DIVIDENDS in payout.get("notes", ())
+    rows = [
+        Choice("Precio / valor contable" + without_hybrid(analysis, [last]), "times", price["price_book"],
+               short="precio / valor contable"),
+        Choice("Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last]),
+               "pct", cell("insurer_roe"), short="ROE"),
+        Choice("PER, con el beneficio tras el cupón", "times", price["per"], short="PER"),
+        Choice("Margen técnico, neto de reaseguro", "pct", cell("underwriting_margin"),
+               short="margen técnico"),
+    ]
+    after = cell("underwriting_margin_after_other")
+    if after is not None and after.get("reason") != "non_attributable_absent":
+        rows.append(Choice("Margen técnico, tras los gastos de asegurar de fuera del servicio", "pct", after,
+                           short="margen tras otros gastos"))
+    rows += [
+        Choice(span_label, "pct", span["margin"], short="margen de los años comparables"),
+        Choice("Ratio combinado, según la empresa" + _said_so(analysis, "combined_ratio", last), "pct",
+               cell("combined_ratio"), short="ratio combinado"),
+        Choice("Coste del dinero de los asegurados", "pct", cell("float_cost"), short="coste del dinero"),
+        Choice("Siniestros de años anteriores: cambio de la estimación, en puntos de los ingresos"
+               + _said_so(analysis, "past_claims_estimate", last), "pct", cell("past_claims_points"),
+               short="siniestros de años anteriores"),
+        Choice("Rentabilidad de las inversiones", "pct", cell("investment_yield"), short="inversiones"),
+        Choice("Ratio de solvencia" + _said_so(analysis, "solvency_ratio", last), "pct",
+               cell("solvency_ratio"), short="solvencia"),
+        Choice("Pagado en el año / beneficio" + (" (solo dividendos)" if only else ""), "pct", payout,
+               short="reparto"),
+        Choice("Acciones en circulación, variación anual", "pct", cell("shares_outstanding_growth"),
+               short="acciones"),
+    ]
+    return rows
+
+
+# what the printed bases are called, and the two readings of an LCR (``data/printed_measures.toml``)
+BASE_NAMES = {"loans": "sobre los préstamos", "loans_and_guarantees": "sobre préstamos y garantías",
+              "all_exposures": "sobre toda la exposición"}
+RULES_NAMES = {"transitional": "reglas transitorias", "full": "reglas completas"}
+AVERAGE_NAMES = {"closing": "al cierre", "twelve_months": "media de doce meses"}
+def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+              ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
+    """The first page of a bank (banks design, E): thirteen rows, every one there whatever is missing."""
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    block = analysis["bank"]
+    series, facts = block["series"], block["sentences"]
+
+    def cell(name: str, year: str = last) -> dict[str, Any]:
+        return series[name][year]
+
+    def row(label: str, short: str, kind: str, figure: dict[str, Any], **more: Any) -> Choice:
+        return Choice(label, kind, figure, short=short, **more)
+
+    def said(table: dict[str, str], key: str) -> str:
+        return f" ({table[facts[key]]})" if facts[key] in table else ""
+
+    # the worst year goes in the name of the row, as in an insurer: the headline of its card is one figure
+    found, worst = block["worst_cost_of_risk"], ""
+    if found["year"]:
+        since = f"desde {found['since']}" if found["since"] else "de la serie"
+        if found["years"] == "1":
+            label = f"un solo año comparable {since}"
+        else:
+            label = f"peor de {found['years']} años {since}"
+        worst = (f" ({label}: {found['year']}, "
+                 f"{_percent(series['cost_of_risk'][found['year']]['value'], 2)})")
+    capital = [w for w in (RULES_NAMES.get(facts["rules"]), facts["capital_date"]) if w]
+    return [
+        row("Precio / valor contable tangible", "precio / valor tangible", "times_two",
+            block["market"]["price_tbv"]),
+        row("ROTE, tras el cupón de los AT1", "ROTE", "pct", cell("rote")),
+        row("…de dónde sale: rentabilidad de los activos × apalancamiento", "activos por apalancamiento",
+            "pct_two", cell("return_on_assets"), then=(" × {x}", cell("asset_leverage"), "times")),
+        row("PER, con el beneficio del accionista", "PER", "times", block["market"]["per"]),
+        row("Margen de intereses / activos medios", "margen de intereses", "pct_two",
+            cell("net_interest_on_assets")),
+        row("Eficiencia, con tasas y fondos de garantía", "eficiencia", "pct", cell("efficiency")),
+        row(f"Coste del riesgo{worst}", "coste del riesgo", "pct_two", cell("cost_of_risk")),
+        row(f"Morosidad, según el banco{said(BASE_NAMES, 'base')}", "morosidad", "pct_two",
+            cell("bad_loan_ratio")),
+        row("CET1 y margen sobre lo exigido" + (f" ({', '.join(capital)})" if capital else ""), "CET1",
+            "pct", cell("cet1_ratio"), then=("; margen {x}", cell("cet1_headroom"), "points")),
+        row(f"Liquidez: LCR{said(AVERAGE_NAMES, 'average')} y créditos / depósitos", "liquidez", "pct",
+            cell("lcr"), then=(" y {x}", cell("loans_to_deposits"), "pct")),
+        row("Ganancia (+) o pérdida (−) latente en bonos / CET1", "bonos / CET1", "pct", cell("bond_gap")),
+        row("Valor contable tangible por acción más dividendos", "valor tangible más dividendos", "pct",
+            cell("tbv_growth_with_dividends")),
+        row("Pagado en el año / beneficio", "pagado / beneficio", "pct", cell("payout")),
+    ]
+
+
 # a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
-FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows}
+FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows, "bank": bank_rows,
+                                                        "insurer": insurer_rows}
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,

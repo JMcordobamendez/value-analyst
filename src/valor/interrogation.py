@@ -1011,7 +1011,7 @@ ENGINE_QUERY = "consulta del motor guardada con el informe"
 STATISTICS = {"stdev": "desviación típica", "min": "mínimo", "max": "máximo"}
 GRAHAM_COUNTS = {"passed": "Criterios de Graham cumplidos", "covered": "Criterios de Graham evaluados",
                  "failed": "Criterios de Graham incumplidos", "unknown": "Criterios de Graham sin dato",
-                 "of": "Criterios de Graham"}
+                 "of": "Criterios de Graham", "not_applicable": "Criterios de Graham no aplicables"}
 PERIODS = {"quarter": "último trimestre", "ytd": "acumulado del año"}
 SIDES = {"current": "actual", "prior": "año anterior", "change": "variación"}
 LAST_TWELVE = "(últimos doce meses)"

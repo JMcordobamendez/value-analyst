@@ -36,6 +36,7 @@ from test_sec_ifrs import rows_for
 from test_sec_ifrs import run as sec_run
 
 from valor import breaks, cli, kinds, metrics
+from valor import insurer as insurer_filed
 from valor.calc import Grid, Val, calc, div
 from valor.chart import load_chart
 from valor.config import load_config
@@ -300,6 +301,8 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
     monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
+    # an insurer's fetch drops the figures of the old standard; the cut is asked of a series that has them
+    monkeypatch.setattr(insurer_filed, "clean", lambda reports: [f for r in reports for f in r.facts])
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
     store = Store(tmp_path / "valor.sqlite")
     try:

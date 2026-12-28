@@ -30,6 +30,8 @@ The rules, numbered as the spec numbers them:
 6. anything else fails;
 7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
    allow what it states (``judgements``; Plan 4).
+8. what the note of a financial company may not say, by the kind of the run: a bank's (``banknote``), an
+   insurer's (``insurernote``), and an anchor of a figure ruled out for a bank.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from valor import banknote, insurernote, kinds
 from valor.citations import (
     CITA,
     QUOTE,
@@ -53,6 +56,7 @@ from valor.citations import (
     split_cita,
     verify,
 )
+from valor.documents import normalise_for_match
 from valor.judgements import PARTS_KEYS, tiers_of
 from valor.judgements import check as check_judgements
 from valor.language import not_spanish
@@ -62,6 +66,7 @@ from valor.printlook import ROW_NUMBERS
 from valor.printrefs import labels_of
 from valor.printview import View, numeric
 from valor.references import CURRENT
+from valor.runfile import judgements_of
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
 from valor.tokens import (
     MARKS,
@@ -75,6 +80,8 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+# rule 8: one module for each kind of financial company
+RULE_OF_KIND = {kinds.BANK: banknote, kinds.INSURER: insurernote}
 PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
 FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
@@ -259,6 +266,10 @@ def _shown(entry: dict[str, Any], cell: dict[str, Any], text: str) -> tuple[str 
     except ValueError:
         return f"{token.text!r} is not written the way the engine writes a number", token, tiny
     net = entry["kind"].startswith("net_") and Decimal(cell["value"]) < 0
+    if bound := cell.get("bound"):  # «al menos»: the number is never read without it
+        if prefix != bound and not prefix.startswith(f"{bound} "):
+            return f"expected {bound!r} before the number", token, tiny
+        prefix = prefix.removeprefix(bound).lstrip()
     if prefix != (NET_PREFIX if net else ""):
         return f"unexpected text {prefix!r} before the number", token, tiny
     rest = text[token.end:].lstrip()
@@ -309,6 +320,9 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} in this run")
     cell = entry["values"][key]
+    if cell["value"] is None and cell.get("reason") == "bank_rule":
+        return Finding(8, "metric_ruled_out", line, token_text,
+                       f"{ref_id} means nothing for a bank: it is ruled out, not missing")
     if cell["value"] is None:
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} ({cell['reason']})")
@@ -343,6 +357,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
     _parts_heading(live, run, result)
+    _of_its_kind(live, run, result, passages)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -466,6 +481,17 @@ YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word l
              "(see tokens.FOLLOWERS)")
 
 
+def _of_its_kind(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
+    """Rule 8: what the note of a financial company may not say, by the module of its kind; it blanks
+    nothing."""
+    module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))
+    if module is None:
+        return
+    for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):
+        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
+
+
 def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
           clauses: list[tuple[int, int]]) -> None:
     """Every numeric token of the printed view: whose it is, or what frees it, or a finding."""
@@ -480,7 +506,9 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
         for url in URL.finditer(body, a, b):
             claims += 1
             owner[url.start():url.end()] = [claims] * (url.end() - url.start())
-    allowed = _Spans((a, b) for a, b, _ in allowed_spans(body) + _machine_ids(body, run))
+    kind = (run.get("kind") or {}).get("kind") or "general"
+    allowed = _Spans((a, b) for a, b, _ in allowed_spans(body, kind)
+                     + _machine_ids(body, run))
     covered = _Spans(clauses)
     for token in numeric_tokens(body):
         digits = [i for i in range(token.start, token.end) if _prints_digits(body[i])]
@@ -678,6 +706,33 @@ def _sign_before(text: str, start: int) -> str:
     return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]
 
 
+# the judgements of a run whose records quote a page of a PDF
+RECORDS_WITH_QUOTES = ("printed_measures", "group_parts", "own_cash", "share_counts")
+
+
+def _recorded_quotes(run: dict[str, Any]) -> dict[str, set[tuple[int, str]]]:
+    """For each document, the pages and words of the quotations its records in the run were made with: a
+    record admits a shorter quotation than a note, and the note may repeat it as it is."""
+    found: dict[str, set[tuple[int, str]]] = {}
+    judged = judgements_of(run)
+    for record in (r for kind in RECORDS_WITH_QUOTES for r in judged.get(kind, ())):
+        later = record.get("later") or {}
+        printed = record.get("printed")  # of an own cash, the figure as printed: a string
+        pages = [*(p.get("page") for p in (printed if isinstance(printed, list) else ())),
+                 *(p.get("page") for p in (record.get("figures") or {}).values()),
+                 *(record.get(key) for key in ("pdf_page", "treasury_page", "definition_page",
+                                               "other_class_page", "created_by_group_page", "group_page")),
+                 later.get("page")]
+        quotes = [(page, quote) for page in pages for quote in record.get("quotes") or ()]
+        quotes.append((later.get("quote_page"), later.get("quote")))
+        if lender := record.get("lender_passage"):
+            found.setdefault(lender["pdf_sha256"], set()).add(
+                (lender["page"], normalise_for_match(lender["quote"])))
+        found.setdefault(record.get("pdf_sha256"), set()).update(
+            (page, normalise_for_match(quote)) for page, quote in quotes if page and quote)
+    return found
+
+
 def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
     """Rule 3: each quotation with its ``[cita: ...]`` is in the cited page or section of the stored text.
     A quotation that is verified, and long enough, is blanked with its marker: the numbers inside it need
@@ -685,6 +740,7 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     marker is blanked, so that the failure is reported once. A comment hides what is in it, written
     inside a code span or not: the printer drops the comments of the whole note first."""
     sources = sources_of(run)
+    recorded = _recorded_quotes(run)
     text = live.live()
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
@@ -709,7 +765,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if source is None:
             report("citation_unknown_document", m.start(), m["cita"],
                    f"{document or '(nothing)'!r} is neither a document nor a snapshot of this run")
-        elif problem := verify(m["quote"][1:-1], source, locator, cache):
+        elif problem := verify(m["quote"][1:-1], source, locator, cache,
+                               recorded=recorded.get(document, ())):
             report(problem[0], m.start(), m["cita"], problem[1])
         else:
             counts["citations_verified"] += 1

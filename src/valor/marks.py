@@ -22,7 +22,9 @@ LEGEND = {
           "compare, or an interim report)",
     "P¹": "PDF figure read once: no later report confirms it yet",
     "E": "estimate",
-    "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
+    "J": "judgement (override or judged mapping)",
+    "I": "read in a picture of the report by two blind automatic readers: there is no text to check it with",
+    "R": "restated by a later filing",
     "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
     "N": "not re-reported, under this line's concepts, by the latest filing that presents this year: "
          "it may now sit inside another line, or be tagged under another concept",
@@ -42,6 +44,7 @@ LEGEND_ES = {
           "o informe intermedio)",
     "P¹": "cifra de PDF leída una sola vez: ningún informe posterior la confirma todavía",
     "E": "estimación", "J": "juicio (override o mapeo por criterio)",
+    "I": "leída en una imagen del informe por dos lectores automáticos; no hay texto con que comprobarla",
     "R": "reexpresada por un informe posterior", "G": "puerta de minoritarios sin comprobar",
     "S": "base por acción de una reexpresión desconocida",
     "N": "no vuelta a informar, con los conceptos de esta línea, por el último informe que presenta "
@@ -51,6 +54,9 @@ LEGEND_ES = {
          "no de un año independiente",
     NO_VALUE: "sin valor (el motivo, en la nota al pie)",
 }
+
+# The whole legend a version-1 run prints: the marks there were then. No such run has a later one.
+LEGEND_ES_V1 = {k: v for k, v in LEGEND_ES.items() if k != "I"}
 
 # The legend of a version-2 run (Plan 8): the same, with the hand-given figure in the mark of a figure
 # checked in part. The old legend stays as it was: the PDFs already printed are checked against it.
@@ -84,13 +90,13 @@ def caveats(fact: Fact) -> frozenset[str]:
 PDF_MARK = {Status.PDF_CHECKED: "P", Status.PDF_CHECKED_PARTIAL: "P½", Status.PDF_SINGLE: "P¹"}
 
 # The letters after the base, in this order (the order the legend prints them): E estimate · J
-# judgement · R restated · G minorities gate not checked · S per-share basis unknown · N not in the
-# latest presentation · M average across a basis break · C carve-out.
-_SUFFIX = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.RESTATED, "R"),
+# judgement · I read in a picture · R restated · G minorities gate not checked · S per-share basis
+# unknown · N not in the latest presentation · M average across a basis break · C carve-out.
+_SUFFIX = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.IMAGE, "I"), (Flag.RESTATED, "R"),
            (GATE_UNCHECKED, "G"), (BASIS_UNKNOWN, "S"), (Flag.NOT_IN_LATEST_PRESENTATION, "N"),
            (Flag.BASIS_BREAK, "M"), (Flag.CARVE_OUT, "C"))
 # One mark apart: ``Q!`` and ``✓!`` carry their bang, ``P½`` and ``P¹`` their second character.
-_MARK_PART = re.compile(r"Q!?|✓!?|P[½¹]?|—|[EJRGSNMC]")
+_MARK_PART = re.compile(r"Q!?|✓!?|P[½¹]?|—|[EJIRGSNMC]")
 
 
 def mark_of(value: Decimal | None, status: Status, flags: Collection[str]) -> str:
@@ -133,7 +139,7 @@ def legend(marks: Iterable[str]) -> str:
 
 # A word of a table row that is a mark whole: a base (✓ · ✓! · P · P½ · P¹ · Q · Q! and, after a Q, the state
 # of a PDF figure) and then the letters of its flags, or the dash of no value. A lone letter is no mark.
-CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")
+CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJIRGSNMC]*|—")
 _CELL_WORDS = re.compile(r"[|\s]+")
 _FOOTNOTE_REF = re.compile(r"\[\d+\]")
 # The line under the key figures that keeps the marks their cells do not print: «labels, mark; labels, mark»

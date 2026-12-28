@@ -15,11 +15,14 @@ import hashlib
 import json
 import re
 from bisect import bisect_left, bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from valor.citations import CITA, split_cita
+from valor.imagemeasure import recheck
 from valor.interrogation import RecordError, audited_path, check_record, load_record, record_path
 from valor.judgements import (
     FISHER_POINTS,
@@ -72,7 +75,7 @@ _MONEY = (r"(?:€|\$|£|(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|HKD|JPY|PLN)\b|euros?\b|
           r"|peniques\b|coronas?\b(?:\s+(?:suecas|noruegas|danesas)\b)?|francos?\b(?:\s+suizos\b)?"
           r"|c[ée]ntimos?\b)")
 _AMOUNT = rf"(?:[€$£] ?)?{_NUM}"
-_MARK = r"(?:✓!?|(?-i:[QPEJRGSNMC]{1,3}[½¹]?!?)(?![A-Za-zÁÉÍÓÚáéíóú]))"  # what the engine puts after it
+_MARK = r"(?:✓!?|(?-i:[QPEJIRGSNMC]{1,3}[½¹]?!?)(?![A-Za-zÁÉÍÓÚáéíóú]))"  # what the engine puts after it
 _SHARE = r"(?:acci[óo]n|t[íi]tulo)"
 _AFTER = rf"(?: ?(?:{_MONEY}|{_MARK}|netos?\b|brutos?\b|de\s+valor\b|y\s+pico\b|o\s+m[áa]s\b)){{0,4}}"
 _PER = (rf"(?:(?:\s{{0,4}}/\s{{0,4}}|\s+(?:por|cada|en\s+cada)\s+(?:cada\s+)?){_SHARE}\b"
@@ -382,9 +385,11 @@ def _interrogation_holds(note: Path, text: str, run: dict[str, Any], record_file
             result.add("interrogation_not_held", f"{p.where}: {p.message}", cause=p.code)
 
 
-def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any]) -> Delivery:
+def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any],
+                   tagged: Callable[[str, int], Decimal | None] | None = None) -> Delivery:
     """Everything a delivered analysis needs, from what the steps left beside the note (``text``: the
-    note, read by the command with LF line ends)."""
+    note, read by the command with LF line ends). ``tagged``: the accounts of the store today, which a
+    figure read in a picture is tied to."""
     from valor.pdfmap import is_valor_pdf, note_hash_of
 
     result = Delivery()
@@ -405,6 +410,13 @@ def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any]) -
             first = checked["external_unregistered"][0]
             result.add("external_without_tier", "an external figure cites a URL no snapshot of the run "
                        f"holds, so it has no tier: {first} (`valor snapshot` it)")
+    for entry in (run.get("judgements") or {}).get("printed_measures", []):
+        if entry.get("image"):  # the PDF, the picture, the returns and the arithmetic, again
+            for code, message in recheck(entry, tagged):
+                result.add(code, message)
+            if tagged is None and entry["image"]["anchor"] is not None:
+                result.add("image_anchor_not_checked", f"printed measure {entry['id']} was tied to the "
+                           "accounts and there is no database to check the tie against them as they are now")
     written = run.get("interrogation") or {}
     record = record_path(note)
     if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):

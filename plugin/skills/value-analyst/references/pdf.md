@@ -39,7 +39,10 @@ you never make one pass.
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
   has no ESEF report at all: only then import it with
   `valor pdf-import <company> "<candidates file>" --no-esef`. **Not so a property company** (a SOCIMI, an
-  owner or a developer): with no ESEF report it is out of scope in this phase: stop and tell Josemi.
+  owner or a developer): with no ESEF report it is out of scope in this phase: stop and tell Josemi. **Nor a
+  bank or an insurer**: with no ESEF report it is out of scope, stop and tell Josemi. `valor pdf-import` answers
+  `financial_company_not_by_pdf` when what is stored says it is one, or the labels of the pages say there is
+  insurance inside.
 - The report comes from the investor-relations website of the company or from its country's officially
   appointed mechanism (CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
   Unternehmensregister), never from a third party. If you find it in neither, ask Josemi: there is no other
@@ -55,6 +58,29 @@ ask Josemi for the file: it is final, never work round it (another address, anot
 gives you a path on disk; use it as the `path`. `pdf_too_large`, `pdf_not_a_pdf` and `pdf_offline` are said
 to Josemi as they are. A page of the PDF with no text layer (`text_layer_pages` below `pages`) is a scan:
 the engine cannot check a figure read on it.
+
+Two more commands are about a PDF whose figures are recorded with `valor printed-measure`. Where a register gives
+only the tagged page of a report, `valor register-print <address> --close <YYYY-MM-DD> --lei <LEI>` prints it to a
+PDF. A PDF that holds only the parent company's accounts, or that a later version replaced, is marked with
+`valor pdf-mark <pdf> parent` or `valor pdf-mark <pdf> replaced`: `to_record_again` lists the records to make again.
+
+**A register's tagged page printed by valor** (the CNMV's) has a page for every block of the web page, so its
+page numbers are the numbers of the blocks. Look at what it says before you take a figure:
+
+- A block **not read** is a page that only says so: take and quote nothing from it, and say which it is.
+- The reader does **not read what a picture or a drawing shows** (a table as an image or as outlines looks
+  like a logo): look at the pages it counts as having one.
+- It does not see text printed over other text, nor a figure that is wrong where it is written. Without tagged
+  facts the close, the company and the perimeter come from the words printed.
+- **The perimeter not known is not the group.** It is read only from the tags or from the title of a statement
+  with its date: «Grupo …» or «y sociedades dependientes» are in the notes of the parent's own accounts too,
+  and a report may hold both (the parent's statements in an annex). Ask for the passage that says whose
+  accounts they are; with none, say that it is not known.
+- A whole report takes minutes and, at 80 MB, about 1.5 GB of memory to print. Print only the blocks needed
+  with `valor register-print … --blocks 12,144-146`: the other pages only say «bloque N: no impreso», so page
+  and block stay one number; a figure in a block not printed is read in another PDF that prints it, and what was
+  recorded from the first keeps it. `--find "<words>"` (given again, every one must be held) lists the blocks
+  with a line of each and makes no PDF.
 
 ## 3. Find the statements
 

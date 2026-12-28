@@ -76,6 +76,7 @@ class YearChoice:
     twins: list[str] = field(default_factory=list)  # filing ids
     # (concept, start, end, unit) the twins report with another value: {key..., "values": {id: [..]}}
     disagreements: list[dict[str, Any]] = field(default_factory=list)
+    others: list[EsefReport] = field(default_factory=list)  # the twins' own reports
 
 
 class ClientError(ValueError):
@@ -213,6 +214,7 @@ def choose_reports(read: Iterable[tuple[FilingRow, EsefReport]], lei: str
         mine = standard_values(report)
         for twin_row, twin in group[:-1]:
             choice.twins.append(twin_row.filing_id)
+            choice.others.append(twin)
             theirs = standard_values(twin)
             for key in sorted(set(mine) & set(theirs), key=str):
                 if mine[key] != theirs[key]:

@@ -31,7 +31,7 @@ from valor.report import SOURCE_KIND
 from valor.runfile import web_address
 
 NAME_MIN, NAME_MAX = 3, 60
-MARK = r"(?:✓!?|Q!?(?:P[½¹]?)?|P[½¹]?)[EJRGSNMC]*(?![\w½¹])"  # the marks the engine puts after a figure
+MARK = r"(?:✓!?|Q!?(?:P[½¹]?)?|P[½¹]?)[EJIRGSNMC]*(?![\w½¹])"  # the marks the engine puts after a figure
 FORBIDDEN = re.compile(r"[\[\]«»<>|⟦⟧{}`*_\\✓½¹]")
 # «45 M EUR P», «3,5 P»: a figure (it has decimals, thousands or a unit) with a mark right behind it, which
 # would pass for a checked one. A bare whole number does not: «Cuentas 2025 PGC» is a name.
@@ -58,13 +58,15 @@ SUBJECTS = {
     "direccion.vision": "Visión", "direccion.alineamiento": "Alineamiento con el accionista",
     "direccion.capital": "Asignación de capital", "inmuebles.valoracion": "Valoración de los inmuebles",
     "inmuebles.deuda": "Deuda de los inmuebles", "inmuebles.reparto": "Reparto al accionista",
+    "banca.provisiones": "Provisiones", "banca.depositos": "Depósitos",
     "promotora.ciclo": "Ciclo", "promotora.suelo": "Suelo", "promotora.caja": "Caja de la promoción",
+    "seguros.reservas": "Reservas",
     "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
     "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
     "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
     "limite.financiera_cautiva": "Financiera cautiva",
     "partes.valoracion": "Fiabilidad de los valores de las partes"}
-VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
+VALUES = {"volatiles": "volátiles", "no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
           "slow_grower": "crecimiento lento", "stalwart": "crecimiento estable",
           "fast_grower": "crecimiento rápido", "cyclical": "cíclica",
           "turnaround": "en recuperación", "asset_play": "activos ocultos"}

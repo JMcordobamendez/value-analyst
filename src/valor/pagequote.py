@@ -10,7 +10,7 @@ from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
 
-from valor.citations import ELLIPSIS, occurs, spaced_percent
+from valor.citations import ELLIPSIS, on_page, spaced_percent
 from valor.documents import normalise_for_match
 from valor.pdf import text as pdf_text
 from valor.pdf.text import Row
@@ -49,6 +49,8 @@ FOLD = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4", "'"),
 LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")
 FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")
 JOINED = "\u2063"  # an invisible separator the normalisation leaves alone
+COLUMN = "|"  # what stands between two figures the page prints a column apart: they are two
+COLUMN_GAP = 1.0  # times the height of the words: no space of thousands, stretched or not, is that wide
 # a typed figure with a mark that may be of thousands or of decimals: 42.462, 42,462, 4.967.543
 GUESSED = re.compile(r"[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+|,[0-9]{3})")
 
@@ -134,9 +136,11 @@ def _marked_page(rows: Sequence[Row]) -> str:
         text = ""
         for n, word in enumerate(row.words):
             if n:
-                gap = word.x0 - row.words[n - 1].x1
-                grouped = (0 <= gap < pdf_text.JOIN_GAP_EM * row.height
-                           and LAST_GROUP.search(row.words[n - 1].text) and FIRST_GROUP.match(word.text))
+                before = row.words[n - 1]
+                gap = word.x0 - before.x1
+                grouped = (0 <= gap < pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)
+                           and pdf_text._same_row(before, word)
+                           and LAST_GROUP.search(before.text) and FIRST_GROUP.match(word.text))
                 text += JOINED if grouped else " "
             text += word.text
         out.append(text)
@@ -147,6 +151,24 @@ def grouped_row(row: Row) -> str:
     """The text of a row with a no-break space, and no plain one, between the words of one figure that the
     page groups with spaces."""
     return _marked_page([row]).replace(JOINED, "\u00a0")
+
+
+def parted_columns(pdf: Path, page: int, quote: str) -> str:
+    """The quotation with ``COLUMN`` for each plain space between two figures that the page prints
+    ``COLUMN_GAP`` apart wherever it prints them side by side: «796 877» of two columns is not 796877. Where
+    the page does not say so for certain, the space stays and the two may be one figure."""
+    apart: dict[tuple[str, str], bool] = {}
+    for row in pdf_text.rows(pdf, page):
+        for left, right in pairwise(row.words):
+            pair = (fold(left.text), fold(right.text))
+            height = max(left.y1 - left.y0, right.y1 - right.y0)
+            apart[pair] = apart.get(pair, True) and right.x0 - left.x1 >= COLUMN_GAP * height
+    words = quote.split(" ")
+    out = words[0]
+    for left, right in pairwise(words):
+        figures = left[-1:].isdigit() and right[:1].isdigit()
+        out += (COLUMN if figures and apart.get((fold(left), fold(right))) else " ") + right
+    return out
 
 
 def _whole_figures(quote: str, marked: str) -> bool:
@@ -169,6 +191,10 @@ def _whole_figures(quote: str, marked: str) -> bool:
     return pattern.search(marked) is not None
 
 
+# the one line ``register-print --blocks`` gives a block not asked for (``pdf.register.NOT_PRINTED``)
+NOT_PRINTED_PAGE = re.compile(r"bloque (\d+): no impreso")
+
+
 def check_quotes(quotes: Sequence[str], what: str, limit: int = MAX_QUOTES) -> None:
     """The form of the quotations of ``what``: how many, whole, and words as well as numbers."""
     if not 1 <= len(quotes) <= limit:
@@ -185,17 +211,21 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
     """The page has a text layer and each quotation is on it, cutting no figure."""
     try:
         has_text = pdf_text.has_text_layer(pdf, page)
-        text = pdf_text.page_text(pdf, page) if has_text else ""
     except (pdf_text.TextError, IndexError, ValueError) as exc:
         raise PageQuoteError("page_unreadable",
                              f"page {page} of {pdf.name} cannot be read: {exc}") from exc
+    if not has_text and (blank := NOT_PRINTED_PAGE.fullmatch(pdf_text.page_text(pdf, page).strip())):
+        raise PageQuoteError("page_no_text_layer", f"page {page} of {pdf.name} is a block that was not "
+                             f"printed: print block {blank[1]} (register-print --blocks) and quote it in "
+                             "that PDF")
     if not has_text:
         raise PageQuoteError("page_no_text_layer", f"page {page} of {pdf.name} has no text layer: a "
                              f"scanned page cannot back {backs}")
-    haystack = normalise_for_match(text)
-    marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))
+    stored = pdf_text.stored_text(pdf, page)
+    marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(
+        [pdf_text.Row(0, 0, tuple(pdf_text.words(pdf, page)))])))
     for quote in quotes:
-        if not occurs([normalise_for_match(quote)], haystack):
+        if not on_page(quote, stored):
             raise PageQuoteError("page_quote_not_on_page", f"{quote!r} is not on page {page} of "
                                  f"{pdf.name}: {pdf_text.quote_as_printed(pdf, page)}")
         if not _whole_figures(quote, marked):
@@ -219,5 +249,7 @@ def check_quoted(printed: str, quotes: Sequence[str], page: int | None = None,
                              f"{printed} is not printed in any quotation{where} as a whole figure ({printed} "
                              "inside 1,548 or 548.3 does not count, nor part of a figure grouped with a "
                              "plain space): quote the sentence or the row of the page that gives it, and "
-                             "type a no-break space (U+00A0) where the page groups a figure with spaces"
+                             "type a no-break space (U+00A0) where the page groups a figure with spaces; "
+                             "where the figure after it is of another column, cut the quotation after "
+                             "the figure"
                              f"{why() if why else ''}")

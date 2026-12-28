@@ -25,6 +25,83 @@ help = "what the figure leaves out, in one line"
 kind = "text"
 label_es = "excluye: {value}"
 
+[[qualifier]]
+id = "reinsurance"
+help = "net, costs, gross or unknown: how the reinsurance is in the figure"
+kind = "choice"
+label_es = "{value}"
+choices = { net = "neto de reaseguro en los dos lados", costs = "reaseguro solo en los costes", gross = "bruto de reaseguro", unknown = "reaseguro: no se sabe" }
+
+[[qualifier]]
+id = "discounted"
+help = "yes, no or unknown: whether the claims are discounted"
+kind = "choice"
+label_es = "{value}"
+choices = { yes = "con descuento", no = "sin descuento", unknown = "descuento: no se sabe" }
+
+[[qualifier]]
+id = "accounts"
+help = "ifrs17, ifrs4 or local: the accounts the figure is built on"
+kind = "choice"
+label_es = "{value}"
+choices = { ifrs17 = "cuentas NIIF 17", ifrs4 = "norma antigua (NIIF 4)", local = "norma local" }
+
+[[qualifier]]
+id = "denominator"
+help = "accounts, own or unknown: what the ratio is divided by"
+kind = "choice"
+label_es = "{value}"
+choices = { accounts = "dividido por los ingresos de las cuentas", own = "denominador propio", unknown = "denominador: no se sabe" }
+
+[[qualifier]]
+id = "other_expenses"
+help = "in, out or unknown: the costs outside the service result"
+kind = "choice"
+label_es = "{value}"
+choices = { in = "con los otros gastos", out = "sin los otros gastos", unknown = "otros gastos: no se sabe" }
+
+[[qualifier]]
+id = "reinsurers_part"
+help = "not_given or sign_unproved: why a figure is before reinsurance"
+kind = "choice"
+label_es = "{value}"
+choices = { not_given = "la empresa no da la parte del reaseguro", sign_unproved = "los signos de la tabla de reaseguro no se pueden comprobar" }
+
+[[qualifier]]
+id = "model"
+help = "standard, standard_usp, partial or internal: the model of the requirement"
+kind = "choice"
+label_es = "{value}"
+choices = { standard = "fórmula estándar", standard_usp = "fórmula estándar con parámetros propios", partial = "modelo interno parcial", internal = "modelo interno" }
+
+[[qualifier]]
+id = "rates"
+help = "excluded or joined: whether the line holds the effect of a change of rates"
+kind = "choice"
+label_es = "{value}"
+choices = { excluded = "solo intereses", joined = "intereses y cambios de tipos juntos" }
+
+[[qualifier]]
+id = "base"
+help = "loans, loans_and_guarantees or all_exposures: what the bad loans are divided by"
+kind = "choice"
+label_es = "{value}"
+choices = { loans = "sobre los préstamos", loans_and_guarantees = "sobre préstamos y garantías", all_exposures = "sobre toda la exposición" }
+
+[[qualifier]]
+id = "rules"
+help = "transitional or full: the capital rules the figure applies"
+kind = "choice"
+label_es = "{value}"
+choices = { transitional = "reglas transitorias", full = "reglas completas" }
+
+[[qualifier]]
+id = "average"
+help = "closing or twelve_months: the date or the average the LCR is of"
+kind = "choice"
+label_es = "{value}"
+choices = { closing = "al cierre", twelve_months = "media de doce meses" }
+
 [[measure]]
 id = "total_debt"
 label_es = "Deuda financiera total"
@@ -308,6 +385,23 @@ needs_definition = false
 effect = false
 read_by = "table price_discount"
 scope = "investment property at fair value of the non-controlling interests, as printed"
+image = true
+# read in a picture, the row or the column says whose it is and what it is (``imagecheck.check_names``): a
+# word ending in * also matches its longer forms
+image_needs = [
+    ["non controlling", "noncontrolling", "minority", "minorities", "minoritar*", "minoritair*",
+     "socios externos", "participaciones no dominantes", "ne donnant pas le controle", "minderheit*",
+     "nicht beherrschend*"],
+    ["investment property", "investment properties", "inversiones inmobiliarias", "inversion inmobiliaria",
+     "immeubles de placement", "immeuble de placement", "als finanzinvestition gehaltene immobilie*"],
+]
+# the minorities left out or taken off, and rows that name the property and are another figure of it
+image_refuses = ["exclud*", "excl", "excluid*", "ex", "without", "net of", "before", "after", "sin", "antes",
+                 "despues", "hors", "avant", "apres", "ohne", "change*", "variation*", "variacion*",
+                 "revaluation*", "revalorizacion*", "gain*", "loss*", "addition*", "altas", "disposal*", "bajas",
+                 "acquisition*", "adquisicion*", "capex", "capital expenditure", "income", "ingresos",
+                 "deferred tax*", "impuesto*", "under construction", "under development", "en curso",
+                 "en construccion", "en cours", "held for sale", "para la venta", "en venta"]
 
 [[measure]]
 id = "net_initial_yield"
@@ -318,6 +412,25 @@ needs_definition = true
 effect = false
 read_by = "table price_discount"
 scope = "EPRA net initial yield when there is one; never the topped-up figure"
+image = true
+image_needs = [
+    ["net initial yield*", "niy", "rentabilidad inicial neta", "rentabilidad neta inicial",
+     "rendimiento inicial neto", "rendimiento neto inicial", "rendement initial net*",
+     "rendement net initial*", "nettoanfangsrendite*"],
+]
+image_refuses = ["topped up", "toppedup", "ajustad*", "majore*", "gross", "brut", "brute*", "bruto*", "bruta*",
+                 "revers*", "occupan*", "ocupacion", "100%", "100 0%", "fully let", "fully leased",
+                 "fully occupied", "totalmente alquilad*", "plena ocupacion", "market rent*",
+                 "renta de mercado", "rentas de mercado", "loyer de marche", "valeur locative",
+                 "estimated rental value", "erv", "potential*", "potencial*", "potentiel*", "equivalent*",
+                 "change*", "variation*", "variacion*"]
+# a table of yields is often headed with the plain one and these: named there beside it, they take nothing
+image_siblings = ["topped up", "toppedup", "ajustad*", "majore*", "gross", "brut", "brute*", "bruto*",
+                  "bruta*"]
+image_title_refuses = ["100%", "100 0%", "occupan*", "ocupacion", "revers*", "fully let", "fully leased",
+                       "fully occupied", "market rent*", "renta de mercado", "rentas de mercado",
+                       "loyer de marche", "estimated rental value", "erv", "potential*", "potencial*",
+                       "potentiel*", "equivalent*", "change*", "variation*", "variacion*"]
 
 [[measure]]
 id = "diluted_shares"
@@ -415,3 +528,646 @@ effect = false
 absent = true
 read_by = "metric payout"
 scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"
+
+# An insurer's own figures (spec of insurers, B).
+[[measure]]
+id = "insurance_service_expenses"
+label_es = "Gastos del servicio de seguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+read_by = "metric underwriting_result"
+scope = "insurance service expenses of the contracts issued; typed as a positive figure when the account shows it as a cost"
+
+[[measure]]
+id = "insurance_service_result"
+label_es = "Resultado del servicio de seguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+negative = true
+read_by = "metric underwriting_result"
+scope = "as printed, before or after reinsurance: the identity of the four figures says which"
+
+[[measure]]
+id = "reinsurance_result"
+label_es = "Resultado del reaseguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+negative = true
+absent = true
+signed_parts = true
+read_by = "metric underwriting_result"
+scope = "income less expense of the reinsurance held, without its finance result; + raises the result of the insurer"
+
+[[measure]]
+id = "reinsurance_assets"
+label_es = "Activos por reaseguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the reinsurance held that is an asset"
+
+[[measure]]
+id = "insurance_assets"
+label_es = "Activos por contratos de seguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the insurance contracts that are assets"
+
+[[measure]]
+id = "reinsurance_liabilities"
+label_es = "Pasivos por reaseguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the reinsurance held that is a liability"
+
+[[measure]]
+id = "paa_liabilities"
+label_es = "Pasivos por seguro medidos con el método de asignación de la prima"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+read_by = "the check of an insurer"
+scope = "of the insurance contract liabilities, those measured under the premium allocation approach, every portfolio added"
+
+[[measure]]
+id = "non_attributable_expenses"
+label_es = "Gastos de asegurar fuera del resultado del servicio"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric underwriting_margin_after_other"
+scope = "costs of insuring outside the service expenses, less the amortisation of bought customer relations; not the costs of the holding company"
+
+[[measure]]
+id = "insurance_finance_result"
+label_es = "Intereses de los pasivos por seguro en resultados"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+negative = true
+signed_parts = true
+sign_asked = true
+qualifiers = ["rates"]
+read_by = "metric float_cost"
+scope = "in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure"
+
+[[measure]]
+id = "combined_ratio"
+label_es = "Ratio combinado según la empresa"
+unit = "fraction"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = true
+effect = false
+maximum = 300
+qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+optional_qualifiers = ["excludes"]
+read_by = "first page row 6; the check against the three definitions"
+scope = "as printed, with its own definition"
+
+[[measure]]
+id = "reinsurance_expense"
+label_es = "Primas cedidas al reaseguro"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "the check of the combined ratio"
+scope = "the cost of the reinsurance held in the year, as a positive figure"
+
+[[measure]]
+id = "combined_ratio_base"
+label_es = "Denominador del ratio combinado de la empresa"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+read_by = "the check of the combined ratio"
+scope = "only when the company divides by a figure that is not in its accounts"
+
+[[measure]]
+id = "loss_ratio"
+label_es = "Ratio de siniestralidad según la empresa"
+unit = "fraction"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+maximum = 300
+read_by = "the table by year"
+scope = "the part of the printed combined ratio; both add up to it"
+optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+
+[[measure]]
+id = "expense_ratio"
+label_es = "Ratio de gastos según la empresa"
+unit = "fraction"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+read_by = "the table by year"
+scope = "the part of the printed combined ratio; both add up to it"
+optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+
+[[measure]]
+id = "gross_written_premiums"
+label_es = "Primas devengadas brutas"
+unit = "money"
+group = "underwriting"
+groups = { insurer = "underwriting" }
+needs_definition = false
+effect = false
+read_by = "metric written_premiums_growth"
+scope = "gross written premiums, before reinsurance"
+
+[[measure]]
+id = "past_claims_estimate"
+label_es = "Cambio de la estimación de siniestros de años anteriores"
+unit = "money"
+group = "reserves"
+groups = { insurer = "reserves" }
+needs_definition = false
+effect = true
+absent = true
+signed_parts = true
+qualifiers = ["reinsurance"]
+optional_qualifiers = ["reinsurers_part"]
+choices = { reinsurance = { net = "neto de reaseguro", gross = "antes de reaseguro" } }
+read_by = "metric past_claims_points"
+scope = "change of the estimate without the risk adjustment; its effect raises or lowers the result of the year; absent only when the page shows there was none, which counts as zero: a change the report does not give is not recorded"
+
+[[measure]]
+id = "risk_adjustment_confidence"
+label_es = "Nivel de confianza del ajuste por riesgo"
+unit = "fraction"
+group = "reserves"
+groups = { insurer = "reserves" }
+needs_definition = false
+effect = false
+read_by = "the sentence on the confidence level"
+scope = "IFRS 17 §119, at the close of each year"
+
+[[measure]]
+id = "risk_adjustment_service_change"
+label_es = "Cambio del ajuste por riesgo en el resultado"
+unit = "money"
+group = "reserves"
+groups = { insurer = "reserves" }
+needs_definition = false
+effect = true
+absent = true
+signed_parts = true
+read_by = "the table by year"
+scope = "the whole risk adjustment column within the insurance service expenses; absent only when the page shows there is none"
+
+[[measure]]
+id = "invested_assets"
+label_es = "Inversiones"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+read_by = "metric investment_yield"
+scope = "investments of the company; not receivables nor unit-linked; deposits only if the investment result has their interest"
+
+[[measure]]
+id = "investment_result"
+label_es = "Resultado de las inversiones"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+negative = true
+read_by = "metric investment_yield"
+scope = "before the interest on the insurance liabilities"
+
+[[measure]]
+id = "solvency_ratio"
+label_es = "Ratio de solvencia"
+unit = "fraction"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+maximum = 1000
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "first page row 10"
+scope = "eligible own funds over the solvency capital requirement, at the close of the year; solo is the listed company's own figure, never a subsidiary's"
+
+[[measure]]
+id = "own_funds"
+label_es = "Fondos propios admisibles de Solvencia II"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "metric solvency_without_deferred_tax"
+scope = "eligible own funds to cover the solvency capital requirement"
+
+[[measure]]
+id = "solvency_requirement"
+label_es = "Capital de solvencia obligatorio"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "metric solvency_without_deferred_tax"
+scope = "the SCR, not the minimum capital"
+
+[[measure]]
+id = "solvency_ratio_unadjusted"
+label_es = "Ratio de solvencia sin medidas transitorias ni de ajuste"
+unit = "fraction"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+maximum = 1000
+absent = true
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "the sentence on the measures"
+scope = "without transitionals, volatility or matching adjustment; absent when the company uses none of them"
+
+[[measure]]
+id = "scr_deferred_tax_adjustment"
+label_es = "Impuestos diferidos que restan del capital obligatorio"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+absent = true
+solo = true
+as_of_close = true
+optional_qualifiers = ["perimeter", "model", "as_of"]
+read_by = "metric solvency_without_deferred_tax"
+scope = "what the deferred taxes take off the SCR, as a positive figure; of the perimeter, model and date of the solvency_requirement it is taken from"
+
+[[measure]]
+id = "valuation_adjustments"
+label_es = "Plusvalías y minusvalías no llevadas a resultados dentro del patrimonio"
+unit = "money"
+group = "capital"
+groups = { insurer = "capital" }
+needs_definition = false
+effect = false
+negative = true
+read_by = "the line under the first page"
+scope = "accumulated other comprehensive income of investments and insurance liabilities"
+
+# A bank's own figures (spec of banks, B).
+[[measure]]
+id = "customer_loans"
+label_es = "Préstamos a clientes netos, sin bonos"
+unit = "money"
+group = "value"
+groups = { bank = "check_result" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "net of provisions; loans only: debt securities are out, also when the line of the balance holds them"
+
+[[measure]]
+id = "net_interest_income"
+label_es = "Margen de intereses"
+unit = "money"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "only when the tag is missing or wrong"
+
+[[measure]]
+id = "gross_income"
+label_es = "Margen bruto"
+unit = "money"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "total net income before costs and loan losses; only when the tag is missing or wrong"
+
+[[measure]]
+id = "loan_impairment"
+label_es = "Pérdidas por deterioro del crédito"
+unit = "money"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = false
+effect = false
+negative = true
+charge = true
+read_by = "the bank block"
+scope = "the charge of the year, or a net release below zero; only when the tag is missing or gives another amount: against a tag of the other sign neither is used"
+
+[[measure]]
+id = "operating_costs"
+label_es = "Gastos de explotación, con amortizaciones"
+unit = "money"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = true
+effect = false
+read_by = "the bank block"
+scope = "administrative expenses and depreciation, after the expenses recovered from customers"
+
+[[measure]]
+id = "regulatory_charges"
+label_es = "Tasas, gravámenes y aportaciones a fondos"
+unit = "money"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = true
+effect = false
+places = ["in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown"]
+place_required = true
+absent = true
+magnitudes = true
+negative = true
+unquantified = true
+place_labels = { in_income = "entre los ingresos", in_costs = "dentro de los gastos", separate = "en una línea aparte", in_tax = "en la línea del impuesto sobre beneficios", in_equity = "cargado al patrimonio, fuera del resultado", unknown = "sin saber en qué línea está" }
+read_by = "the bank block"
+scope = "deposit guarantee and resolution funds, taxes on deposits and on a bank's margins, income or balance sheet, wherever booked; not the corporate tax nor the fee for monetisable tax assets"
+
+[[measure]]
+id = "rote_printed"
+label_es = "ROTE que publica el banco"
+unit = "fraction"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = true
+effect = false
+negative = true
+read_by = "the bank block"
+scope = "as the bank words it, in its own terms"
+
+[[measure]]
+id = "efficiency_printed"
+label_es = "Eficiencia que publica el banco"
+unit = "fraction"
+group = "result"
+groups = { bank = "check_result" }
+needs_definition = true
+effect = false
+maximum = 1000
+read_by = "the bank block"
+scope = "as the bank words it, in its own terms"
+
+[[measure]]
+id = "bad_loans"
+label_es = "Préstamos dudosos (fase 3)"
+unit = "money"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = true
+effect = false
+qualifiers = ["base"]
+read_by = "the bank block"
+scope = "stage 3, of the same exposure as bad_loan_base"
+
+[[measure]]
+id = "bad_loan_base"
+label_es = "Exposición sobre la que se mide la morosidad"
+unit = "money"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = true
+effect = false
+qualifiers = ["base"]
+read_by = "the bank block"
+scope = "the denominator of the bank's own ratio"
+
+[[measure]]
+id = "bad_loan_ratio"
+label_es = "Morosidad que publica el banco"
+unit = "fraction"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = true
+effect = false
+qualifiers = ["base"]
+read_by = "the bank block"
+scope = "the bank's own ratio, on the same base"
+
+[[measure]]
+id = "credit_provisions"
+label_es = "Provisiones de crédito, todas"
+unit = "money"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = true
+qualifiers = ["base"]
+effect = false
+read_by = "the bank block"
+scope = "all the credit provisions, of the three stages"
+
+[[measure]]
+id = "coverage_printed"
+label_es = "Cobertura que publica el banco"
+unit = "fraction"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = true
+qualifiers = ["base"]
+effect = false
+maximum = 2000
+read_by = "the bank block"
+scope = "all the provisions over the bad loans, as the bank computes it"
+
+[[measure]]
+id = "refinanced_loans"
+label_es = "Créditos refinanciados"
+unit = "money"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "the bank block"
+scope = "refinanced and restructured loans, gross"
+
+[[measure]]
+id = "foreclosed_net"
+label_es = "Bienes recibidos en pago de deudas (adjudicados), netos"
+unit = "money"
+group = "value"
+groups = { bank = "credit" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "the bank block"
+scope = "assets taken in payment of debts, net of their provisions"
+
+[[measure]]
+id = "cet1_capital"
+label_es = "Capital CET1"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+qualifiers = ["rules", "as_of"]
+as_of_close = true
+read_by = "the bank block"
+scope = "of the prudential group"
+
+[[measure]]
+id = "risk_weighted_assets"
+label_es = "Activos ponderados por riesgo"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+qualifiers = ["rules", "as_of"]
+as_of_close = true
+read_by = "the bank block"
+scope = "total, of the prudential group"
+
+[[measure]]
+id = "cet1_ratio_printed"
+label_es = "Ratio CET1 que publica el banco"
+unit = "fraction"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+qualifiers = ["rules", "as_of"]
+as_of_close = true
+read_by = "the bank block"
+scope = "on the same rules and date as its amounts"
+
+[[measure]]
+id = "cet1_requirement"
+label_es = "CET1 exigido (Pilar 1, Pilar 2 y colchones)"
+unit = "fraction"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "Pillar 1 plus the Pillar 2 requirement plus the buffers; the supervisor's guidance is not in it"
+
+[[measure]]
+id = "lcr"
+label_es = "LCR (cobertura de liquidez) que publica el banco"
+unit = "fraction"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+maximum = 2000
+qualifiers = ["average"]
+read_by = "the bank block"
+scope = "liquidity coverage ratio of the group"
+
+[[measure]]
+id = "nsfr"
+label_es = "NSFR (financiación estable) que publica el banco"
+unit = "fraction"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+maximum = 1000
+qualifiers = ["as_of"]
+as_of_close = true
+read_by = "the bank block"
+scope = "net stable funding ratio"
+
+[[measure]]
+id = "insured_deposits"
+label_es = "Depósitos garantizados"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = true
+effect = false
+read_by = "the bank block"
+scope = "deposits covered by a guarantee scheme"
+
+[[measure]]
+id = "bonds_book"
+label_es = "Bonos a coste amortizado, en libros"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "debt securities at amortised cost only"
+
+[[measure]]
+id = "bonds_fair_value"
+label_es = "Bonos a coste amortizado, a valor razonable"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+read_by = "the bank block"
+scope = "the same bonds, at fair value"
+
+[[measure]]
+id = "bond_hedges"
+label_es = "Ajuste por coberturas en el valor en libros de los bonos (negativo: lo reduce)"
+unit = "money"
+group = "value"
+groups = { bank = "capital_funding" }
+needs_definition = false
+effect = false
+negative = true
+signed_parts = true
+absent = true
+read_by = "the bank block"
+scope = "the hedge adjustment inside bonds_book, with its sign"

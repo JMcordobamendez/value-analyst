@@ -59,11 +59,23 @@ then and the run is today's: ask about what `judgements` of the run holds now, n
   never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
   start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
 
-**When the run says the kind.** Only if the run file has `kind` and its `kind` is `property_owner` or
-`developer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
+**When the run says the kind.** Only if the run file has `kind` and its `kind` is `bank`, `property_owner`,
+`developer` or `insurer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
 list of that `kind` against the note before settling on your contrary thesis, which stays yours: A
 (`value-auditor-sonnet`) the first, B (`value-auditor-opus`) the second, C (`value-auditor-fable`) the
 third; the fourth is for whoever finds it stronger.
+
+For `bank`:
+
+1. The return comes from leverage and from a good moment for rates.
+2. Losses are below what these loans will cost, and refinancing or provisions hide it.
+3. The capital or the funding is weaker than its ratio says.
+4. Growth was bought with cheap loans, concentration or a purchase.
+
+And ask of a bank, where the note is silent: who gets the coupon of each AT1; does each definition match its figure;
+what would the profit be with the worst cost of risk seen and with rates 100 points lower; did a levy move; how much of
+the bonds is hedged and what part of the deposits is insured; is the CET1 transitional, and was the Pillar 3 published
+again?
 
 For `property_owner`:
 
@@ -78,6 +90,19 @@ For `developer`:
 2. This margin is the top of the cycle.
 3. The profit is appraisal and work for its own joint ventures, not homes sold to third parties.
 4. The debt fell because it is not buying land.
+
+For `insurer` (three theses: the fourth of the other lists does not exist here):
+
+1. The profit comes from new estimates of old claims or from a lower confidence level.
+2. The growth was bought with low prices that will show in later claims.
+3. The capital is weaker than its solvency ratio says, or cannot reach the shareholder.
+
+And ask of an insurer, where the note is silent: does the company's definition of the combined ratio match the
+figure; is the good year the cycle or the weather; did the confidence level change and what does the company say
+of why; are past claims before or after reinsurance; what is the solvency ratio without adjustments and without
+deferred taxes; what would one more point of combined ratio
+cost (if no engine figure says it, it is «no lo sé»). The groups of the printed measures of an
+insurer are not those of the other companies: 1 is underwriting, 2 reserves, 3 capital.
 
 And ask of an owner, where the note is silent: do the cited pages allot to the items taken off the profit
 the tax and the share of the minorities tied to what was removed, or more than that? Is the company's own recurring
@@ -162,12 +187,12 @@ PDF this company's annual report, and does the cited page print this amount as c
 apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
 revenue and the profit by segment of the latest report show that the company is what
 `judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question, in Spanish words
-(«propietaria de inmuebles», «promotora»). A figure a
+(«propietaria de inmuebles», «promotora», «banco», «aseguradora»). A figure a
 later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
 report that restated it and what that report says.
 
 A group of printed measures (`printed_measures`) is one question for all the entries of
-`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value. The text of the pages each
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value; for a bank 1 is check and result, 2 credit, 3 capital and funding. The text of the pages each
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this
@@ -183,6 +208,13 @@ in parts: is each part in the unit of its own table? For a development result: d
 of whole premises that nobody recorded? Whether the report prints another value elsewhere can only be
 answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
 that you could not check it, without naming the folder; do not guess.
+
+An entry with the key image was read in a picture: there is no text to check it with. Open
+`sources/printed-measure-<id>.png` and read the cell yourself **before** you open the `.txt`, where the two
+automatic readings are. Is it that row, that column and that year? Is it the plain figure and not the topped-up
+one? Does a note of the picture change what it is? Does the report print it as text elsewhere? If you read
+something else, ask it: a `dato` whose answer cannot stand removes the record. What follows «Leído en una
+imagen, no es texto del informe» is not the report: never quote it.
 
 The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
 `judgements.group_parts`; the number you were given says which one is yours.

@@ -405,8 +405,9 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
         found_block["scale_unchecked"] = True
     if not refused and recorded:
         taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
-        if whole:
-            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
+        if whole and taken is not None:  # a broken anchor takes the figure away, not the table
+            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole),
+                                                  **({"image": True} if recorded.get("image") else {})}
     if not refused and not recorded and (minorities is None or minorities[0]):
         # computed with their property inside: the table says so, with what is known of them
         others, equity = minorities or (None, None)
@@ -453,7 +454,7 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
     found: dict[str, dict[str, Any]] = {}
     for y in shown:
         for measure, entry in printed.get(str(y), {}).items():
-            if g.spec.all_records or measure in blocks.GENERAL_MEASURES:
+            if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):
                 cell = blocks.recorded(g, measure, y, "")
                 left_out = blocks.unqualified(g, entry)
                 if "at_most" in entry and not left_out:  # only bounded: no reader may print or quote a zero
@@ -482,10 +483,14 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
     groups = [*out["averages"].values(),
               *(cells for name, cells in out["stability"].items() if name in table.measures),
               *(windows for name, windows in out["fcf_cash_means"].items() if name in table.measures)]
+    for name in table.measures & out["counts"].keys():
+        _ruled(out["counts"], name, table.reason)
     own = market.get("own_cash")
     for block_ in (market, own) if own else (market,):
         for ratio in table.ratios:
             _ruled(block_["ratios"], ratio, table.reason)
+        for key in block_["ev"] if table.evs else ():
+            _ruled(block_["ev"], key, table.reason)
         for key in block_["yields"]:
             kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
                 table.yields_ruled is not None and key.startswith(table.yields_ruled))
@@ -494,6 +499,11 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
     for cells in groups:
         for key in cells:
             _ruled(cells, key, table.reason)
+    if table.evs:
+        for block_ in (market, own) if own else (market,):
+            for key in block_["ev"]:
+                _ruled(block_["ev"], key, table.reason)
+        out.pop("unread_financial_assets", None)
     out["fcf_contrast"] = None
 
 
@@ -503,6 +513,7 @@ def rule_out_lines(lines: dict[str, dict[str, Any]], table: RuleOut = PROPERTY_R
     if "ebit" in lines:
         _ruled(lines["ebit"], "change", table.reason)
     for name, cells in lines.items():
-        if name in table.measures:
+        # a margin goes with the line it divides: no rule list has to name both
+        if name in table.measures or name.removesuffix("_margin") in table.measures:
             for side in cells:
                 _ruled(cells, side, table.reason)

@@ -17,19 +17,25 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from functools import partial
 from typing import Any
 
-from valor import reasons
+from valor import docmarks, reasons
 from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import RENTS_NOTE, load_chart
 from valor.debtsigns import TAGGED_DEBT
+from valor.imagecheck import spanish_printed
+from valor.insurer import FIRST_COMPARABLE_YEAR
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     AMOUNT_KIND,
+    AVERAGE_NAMES,
+    BASE_NAMES,
     BASIS_NAMES,
     CFO_CLIENT_FUNDS_NOTE,
     DEVELOPMENT_LABEL,
     INTEREST_PAID_BASE,
     OWN_CASH_HEADLINE_NOTE,
     OWN_CASH_ONLY,
+    RULES_NAMES,
+    SALES_LINES,
     SHARES_GROWTH,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
@@ -38,6 +44,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
+    basis_es,
     ev_dates_note,
     first_stored_year,
     has_client_funds,
@@ -46,17 +53,26 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     key_rows,
     shares_growth_label,
     window_label,
+    without_hybrid,
     years_text,
 )
+from valor.kinds import SPECS
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import DEBT_LINES, TOTAL_DEBT, UNQUALIFIED, ev_cash_lines
+from valor.metrics.blocks import (
+    AGAINST_TAG,
+    DEBT_LINES,
+    PRINTED_NOTE,
+    TOTAL_DEBT,
+    UNQUALIFIED,
+    ev_cash_lines,
+)
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, catalogue, qualifiers_es, typed_value
+from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es, typed_value
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -75,8 +91,10 @@ NO_VALUE = "—"
 # to show.
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
+    "metrics_bank",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts",
+    "metrics_real_estate", "ffo", "metrics_insurer", "old_standard", "printed_measures", "price_discount",
+    "sum_of_parts",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -272,6 +290,9 @@ KINDS: dict[str, tuple[Decimal, int, str]] = {
     "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, ""),
     # price over net asset value: one decimal would show a discount of 0,86 as 0,9
     "times_two": (Decimal(1), 2, "x"),
+    # a bank: a cost of risk or a return on assets needs two decimals; a headroom is in points. So does a
+    # yield of the properties: the yield asked moves in steps of 0,25 points, so 3,75 is not 3,8
+    "pct_two": (PERCENT, 2, " %"), "points": (PERCENT, 1, " puntos"),
     # a negative net debt is net cash: shown as such, with its absolute value
     "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
 NET_CASH = "Caja neta"
@@ -281,6 +302,11 @@ NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el 
                      "arrendamientos financieros y se toma como 0")
 DEBT_NOTES = ("total_less_current_debt", "total_without_current_debt", "debt_total_explained_by_leases",
               "debt_total_slightly_above", "debt_other_concepts_unread")
+# what the engine noted on a figure of a bank («al menos», «sin comprobar»): said wherever it is printed
+BANK_NOTES = ("bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",
+              "bank_refunds_not_added", "bank_ratio_unchecked", "bank_coverage_computed", "bank_base_changed",
+              "bank_rules_changed", "bank_across_perimeter", "bank_two_perimeters", "bank_tag_part_only",
+              "payout_dividends_only", "payout_dividends_from_tag")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
@@ -415,8 +441,11 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
         text += f" [{notes.ref('; '.join(computed))}]"
     # a stored line of the accounts carries its note in its detail, a computed figure in its notes
     said = (*cell.get("notes", ()), (cell.get("detail") or {}).get("candidate_note"))
-    for code in (*DEBT_NOTES, RENTS_NOTE):  # a debt not the whole one, a revenue of rents
+    for code in (*DEBT_NOTES, *BANK_NOTES, RENTS_NOTE):  # not the whole or the usual figure
         if code in said:
+            text += f" [{notes.reason(code)}]"
+    for code in cell.get("notes", ()):  # a figure it stands on was copied from a marked document
+        if code.startswith(docmarks.NOTE):
             text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
         text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
@@ -526,7 +555,7 @@ def _percent_text(share: Decimal) -> str:
     return f"{spanish(share * 100, 1)} %"
 
 
-def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
+def _real_estate_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
     block = analysis.get("real_estate")
     if not block:
         return []
@@ -534,29 +563,35 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     mixed = block["mixed"]
 
     def recorded(measure: str) -> dict[str, Any] | None:
-        return ((analysis.get("recorded") or {}).get(measure) or {}).get(last)
+        cell = ((analysis.get("recorded") or {}).get(measure) or {}).get(last)
+        return cell if cell and cell["value"] is not None else None  # one left out is no figure to say
 
     def positive(measure: str) -> dict[str, Any] | None:
         cell = recorded(measure)
         return cell if cell and Decimal(cell["value"]) > 0 else None
 
     said = []
+
+    def marks(*cells: dict[str, Any] | None) -> str:
+        return _marks(notes, *cells)
+
     fv, pretax = positive("fair_value_change"), block["pretax_profit"]
     if fv and pretax.get("value") is not None:
         left = Decimal(pretax["value"]) - Decimal(fv["value"])
         if left >= 0:
-            said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency)))
+            said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency))
+                        + marks(fv))
         else:  # there would be a loss without them: the case the sentence matters most
             of = f" de {_amount(pretax, currency)}"
             if Decimal(pretax["value"]) < 0:
                 of = f", una pérdida de {_amount(pretax, currency)},"
             said.append(WITHOUT_CHANGES_SENTENCE.format(
                 fv=_amount(fv, currency), pretax=of,
-                left=f"{_million_text(-left, currency)} {fv['mark']}"))
+                left=f"{_million_text(-left, currency)} {fv['mark']}") + marks(fv))
     ebit = block["ebit"].get("value")
     ventures = positive("jv_result_in_operating_result")
     if ventures and ebit is not None and Decimal(ventures["value"]) <= Decimal(ebit):
-        said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)))
+        said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)) + marks(ventures))
     owned = block["owned"]
     if mixed and owned is not None:
         said.append(MIXED_SENTENCE.format(share=_percent_text(Decimal(owned))))
@@ -568,14 +603,14 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     if mixed and (sales := positive("development_one_off_sales")):
         shown = block["series"]["development_return"][last]["value"] is not None
         said.append(ONE_OFF_SENTENCE.format(x=_amount(sales, currency),
-                                            return_=ONE_OFF_RETURN if shown else ""))
+                                            return_=ONE_OFF_RETURN if shown else "") + marks(sales))
     due, total = recorded("debt_due_3y"), recorded("total_debt")
     if due and total and Decimal(total["value"]) > 0 and (later := due["entry"].get("later")):
         amount = Decimal(later["amount"])
         share = (Decimal(due["value"]) - amount) / Decimal(total["value"])
         said.append(EXTENDED_SENTENCE.format(
             year=later["until"], later=f"{_million_text(amount, currency)} {due['mark']}",
-            share=f"{_percent_text(share)} {due['mark']}"))
+            share=f"{_percent_text(share)} {due['mark']}") + marks(due, total))
     theirs = recorded("company_net_debt")
     ours = ((analysis["series"].get("solidity") or {}).get("net_debt") or {}).get(last)
     if theirs and ours and ours.get("value") is not None:
@@ -583,7 +618,7 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
         if theirs_text.rsplit(" ", 1)[0] != ours_text.rsplit(" ", 1)[0]:  # the marks apart
             sentence = NET_DEBT_SENTENCE.format(theirs=theirs_text, ours=ours_text,
                                                 liquid=AND_LIQUID if block["liquid_investments"] else "")
-            said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else ""))
+            said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else "") + marks(theirs, ours))
     return said
 
 
@@ -616,16 +651,46 @@ ABSENT = "no hay"
 NOT_USED = "no se usa"  # a record the engine leaves out; its footnote says why
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
+REFUND = "devolución"  # a charge the value subtracts
+BLANK_PLACE = "sin importe propio"  # a place that holds part of the figure and prints none
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
 # unit of the catalogue -> (kind that formats it, unit of a reference)
 PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "shares": ("millions", "shares"),
                  "per_share": ("plain", "per_share")}
 
 
+def printed_kind(definition: MeasureDef) -> tuple[str, str]:
+    """The kind and the unit a recorded figure is shown with: that of its unit, and two decimals for the
+    yield of the properties."""
+    kind, unit = PRINTED_KINDS[definition.unit]
+    return ("pct_two" if definition.id == "net_initial_yield" else kind), unit
+
+
 def _typed(figure: str) -> str:
     """A figure as it was typed, with the separators of Spanish."""
     value = typed_value(figure)
     return spanish(value, max(0, -value.as_tuple().exponent))
+
+
+# A figure read in a picture: the note says so, shows the sum that holds it and what the sum lets through
+IMAGE_NOTE = ("Leída en una imagen (p. {page}). Cuadra con su tabla: {equations}. "
+              "La cuenta admite de {low} a {high}")
+IMAGE_NO_ANCHOR = "Sin contraste con las cuentas"
+IMAGE_NOTES = "Notas de la imagen: {notes}"
+
+
+def image_note(entry: Mapping[str, Any], label: str | None = None) -> str:
+    """The footnote of a record read in a picture: ``label`` names the figure where no row of its own does."""
+    image = entry["image"]
+    fraction = catalogue()[entry["measure"]].unit == "fraction"
+    low, high = (spanish_printed(Decimal(v)) for v in image["range"])
+    said = IMAGE_NOTE.format(page=image["page"], equations="; ".join(image["equations"]), low=low,
+                             high=high + (" %" if fraction else SCALE_NAMES.get(image.get("scale"), "")))
+    if image["anchor"] is None:
+        said += f". {IMAGE_NO_ANCHOR}"
+    if image["notes"]:
+        said += ". " + IMAGE_NOTES.format(notes="; ".join(f"«{cell_text(n)}»" for n in image["notes"]))
+    return said if label is None else f"{label}: {said[0].lower()}{said[1:]}"
 
 
 def typed_signs_es(entry: Mapping[str, Any]) -> str:
@@ -635,12 +700,17 @@ def typed_signs_es(entry: Mapping[str, Any]) -> str:
     return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
 
 
+def document_notes(entry: Mapping[str, Any]) -> list[str]:
+    """What is said of the document a record was read in."""
+    return [docmarks.said(mark, entry.get("group_page") is not None) for mark in entry.get("marks", ())]
+
+
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
-                 cell: Mapping[str, Any]) -> Row:
+                 cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
-    kind, unit = PRINTED_KINDS[definition.unit]
+    kind, unit = printed_kind(definition)
     scale, places, suffix = KINDS[kind]
-    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    left_out = str(cell.get("reason") or "").startswith((UNQUALIFIED, AGAINST_TAG))
     if left_out:
         value = NOT_USED
     elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
@@ -652,13 +722,21 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
         value += f" {cell['mark']}"
     parts = entry["printed"]
-    typed = ""
+    places = definition.place_labels
+    typed, blank = "", []
     for p in parts:
         if p["figure"] is not None:
             less = p.get("subtracted")
             sign = (" − " if less else " + ") if typed else "−" if less else ""
             typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+            if places and p.get("place"):
+                typed += f" ({f'{REFUND}, ' if less else ''}{places[p['place']]})"
+        elif places and p.get("place"):
+            blank.append(places[p["place"]])
     typed = typed or NO_VALUE
+    if blank:  # something is not in the sum: the value is a floor
+        typed += f"; {BLANK_PLACE}: {', '.join(dict.fromkeys(blank))}"
+        value = value if left_out else f"{bound_of(entry)} {value}"
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
@@ -666,6 +744,9 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
     footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
+    if entry.get("image") and not left_out:  # how it was read, or why it no longer counts
+        footnotes = [image_note(entry) if cell["value"] is not None
+                     else _explained(str(cell.get("reason")), GAP_TEXT)]
     if by_hand := typed_signs_es(entry):
         footnotes.append(by_hand)
     if later := entry.get("later"):
@@ -679,11 +760,13 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     if bound := entry.get("at_most"):
         footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    footnotes += document_notes(entry)
     if said_of_it := qualifiers_es(entry):
         footnotes.append(clean(said_of_it))
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:
         footnotes.append(SECTION_4_NOTE)
+    footnotes += crossing
 
     def row(notes: Notes) -> list[str]:
         marked = value + "".join(f" [{notes.ref(text)}]" for text in footnotes)
@@ -692,20 +775,257 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     return row
 
 
+def _without_definition(row: Row) -> Row:
+    return lambda notes: [cell for i, cell in enumerate(row(notes)) if i != 4]
+
+
 def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
-    """Every recorded figure of a property company with what the page prints, in the order of the
-    catalogue. A general company has no such table."""
-    if not analysis.get(REAL_ESTATE):
+    """Every recorded figure of a property company, an insurer or a bank with what the page prints, in the
+    order of the catalogue. A general company has no such table."""
+    if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK) or analysis.get(BANK_BLOCK)):
         return {}
     recorded = analysis.get("recorded") or {}
-    rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
+    crossed = {measure: crossing_notes(measure, recorded) for measure in catalogue()}
+    rows = [_printed_row(analysis, definition, year, cell, crossed[measure].get(year, ()))
+            for measure, definition in catalogue().items()
             for year, cell in sorted((recorded.get(measure) or {}).items())]
     if not rows:
         return {}
+    header, words = ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], (3, 4, 5)
+    # a bank or an insurer quotes few definitions, and an empty column takes the width of the others
+    defined = any(cell["entry"]["definition"] for years in recorded.values() for cell in years.values())
+    if not analysis.get(REAL_ESTATE) and not defined:
+        header, words = [*header[:4], header[5]], (3, 4)
+        rows = [_without_definition(row) for row in rows]
     return paged("printed_measures",
                  f"Cifras copiadas del informe anual (importes en millones de {analysis['currency']})",
-                 ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], rows,
-                 text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
+                 header, rows, text_columns=words, wrap=PRINTED_WRAP)
+
+
+CYCLE_SENTENCE = "Con menos de cinco años comparables no se puede hablar de un ciclo."
+NEGATIVE_COST_SENTENCE = ("Un coste negativo quiere decir que la empresa ganó dinero asegurando, además de "
+                          "tener el dinero de los asegurados.")
+CONFIDENCE_SENTENCE = ("El nivel de confianza de las provisiones bajó del {before} % al {after} %. El "
+                       "informe no dice cuánto del resultado viene de ahí.")
+OLD_STANDARD_SENTENCE = ("Las cifras de 2022 y anteriores publicadas con la norma antigua no se comparan con "
+                         "estas.")
+# a solvency sentence names its basis, so that it can be copied alone and is never a ratio of no known basis
+TRANSITIONALS_SENTENCE = ("El ratio de solvencia usa medidas transitorias o de ajuste; sin ellas sería del "
+                          "{ratio} % ({basis}).")
+MINORITIES_SENTENCE = ("El margen y el dinero de los asegurados son de todo el grupo; el beneficio, el "
+                       "patrimonio y el precio, de los accionistas de la dominante. Los minoritarios se "
+                       "llevan más del 10 % del beneficio: no son de la misma gente.")
+FOR_SALE_SENTENCE = ("Hay activos mantenidos para la venta: el inmovilizado intangible que haya dentro de "
+                     "ellos no se resta del valor contable tangible.")
+DEFERRED_TAX_SENTENCE = ("Sin el ajuste por impuestos diferidos el ratio de solvencia sería del {ratio} % "
+                         "({basis}).")
+UNREALISED_SENTENCE = ("Ganancias o pérdidas todavía sin pasar por resultados, dentro del patrimonio: "
+                       "{amount} millones de {currency}.")
+
+
+def _marks(notes: Notes, *cells: dict[str, Any] | None) -> str:
+    """The footnotes of the marked documents a sentence reads its figures from."""
+    codes = [code for cell in cells if cell for code in cell.get("notes", ())
+             if code.startswith(docmarks.NOTE)]
+    return "".join(f" [{notes.reason(code)}]" for code in dict.fromkeys(codes))
+
+
+def _insurer_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
+    """The fixed sentences of the first page of an insurer (spec D), each only when it is true."""
+    block = analysis.get(INSURER_BLOCK)
+    if not block:
+        return []
+    last = str(analysis["latest_balance"]["fiscal_year"])
+
+    def marks(name: str) -> str:
+        return _marks(notes, block["series"][name].get(last))
+
+    def number(name: str) -> Decimal | None:
+        value = (block["series"][name].get(last) or {}).get("value")
+        return None if value is None else Decimal(value)
+
+    out = []
+    if block["comparable_years"] < 5:
+        out.append(CYCLE_SENTENCE)
+    cost, result = number("float_cost"), number("underwriting_result")
+    if cost is not None and cost < 0 and result is not None and result > 0:
+        out.append(NEGATIVE_COST_SENTENCE)
+    if fall := block["confidence_fall"]:
+        held = (analysis.get("recorded") or {}).get("risk_adjustment_confidence") or {}
+        out.append(CONFIDENCE_SENTENCE.format(before=spanish(Decimal(fall["from"]) * 100, 0),
+                                              after=spanish(Decimal(fall["to"]) * 100, 0))
+                   + _marks(notes, held.get(str(int(last) - 1)), held.get(last)))
+    if block["old_standard"]:
+        out.append(OLD_STANDARD_SENTENCE)
+    ratio, without = number("solvency_ratio"), number("solvency_ratio_unadjusted")
+
+    def same_basis(measure: str) -> bool:
+        """The perimeter, the model and the date of ``measure`` are those of the ratio of the page."""
+        said = block["qualifiers"]
+        return ratio is not None and said[measure].get(last) == said["solvency_ratio"].get(last)
+
+    def basis() -> str:
+        return basis_es(analysis, "solvency_ratio", block["qualifiers"]["solvency_ratio"][last])
+
+    if without is not None and same_basis("solvency_ratio_unadjusted") and without != ratio:
+        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis())
+                   + marks("solvency_ratio_unadjusted"))
+    if block["minorities"]:
+        out.append(MINORITIES_SENTENCE)
+    if block["assets_held_for_sale"] and number("tbv_per_share") is not None:
+        out.append(FOR_SALE_SENTENCE)
+    if (taxed := number("solvency_without_deferred_tax")) is not None and same_basis("own_funds"):
+        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis())
+                   + marks("solvency_without_deferred_tax"))
+    if (unrealised := number("valuation_adjustments")) is not None:
+        out.append(UNREALISED_SENTENCE.format(amount=spanish(unrealised / 1_000_000, 1),
+                                              currency=analysis["currency"])
+                   + marks("valuation_adjustments"))
+    return out
+
+
+PAST_CLAIMS_SIGN = ("positivo: se había reservado de más y suma al resultado; negativo: se reservó de menos "
+                    "y resta")
+RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo: resta."
+# what a reader who does not know insurance needs under each figure of the first page: no verdict in them
+MARGIN_GLOSS = ("Margen técnico: lo que queda de cada 100 de ingresos por seguro después de los siniestros, "
+                "los gastos del servicio y el reaseguro, sin contar las inversiones; el medio divide el "
+                "resultado de todos esos años entre sus ingresos.")
+# the two glosses of a ratio do not spell its name: copied into a note, «ratio combinado» and «ratio de
+# solvencia» ask for the basis beside them, which is in the label of the row and not here
+COMBINED_GLOSS = ("Combinado: siniestros y gastos por cada 100 de ingresos, con la definición de la "
+                  "empresa; por debajo del 100 %, asegurar deja margen antes de las inversiones.")
+NET_GLOSS = ("«Neto de reaseguro en los dos lados»: la parte del reaseguro se descuenta de los ingresos y de "
+             "los siniestros.")
+SOLVENCY_GLOSS = ("Solvencia: fondos propios entre el capital que exige la norma; el 100 % es el "
+                  "mínimo.")
+
+
+def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
+    """What the words of the first page of an insurer mean, each only when its figure is there."""
+    block = analysis.get(INSURER_BLOCK)
+    if not block:
+        return []
+    last = str(analysis["latest_balance"]["fiscal_year"])
+
+    def there(name: str) -> bool:
+        return (block["series"][name].get(last) or {}).get("value") is not None
+
+    out = []
+    if there("underwriting_margin") or block["span"]["margin"].get("value") is not None:
+        out.append(MARGIN_GLOSS)
+    if there("combined_ratio"):
+        out.append(COMBINED_GLOSS)
+        if block["qualifiers"]["combined_ratio"].get(last, {}).get("reinsurance") == "net":
+            out.append(NET_GLOSS)
+    if there("past_claims_points"):
+        out.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
+    if there("solvency_ratio"):
+        out.append(SOLVENCY_GLOSS)
+    return out
+
+
+BANK_PRINTED_ROTE = "El banco publica un ROTE del {theirs}; aquí es del {ours}."
+BANK_ROTE_DEFINITION = " Su definición: «{words}»."
+BANK_EFFICIENCY = "Sin tasas ni aportaciones a fondos, la eficiencia pasa {without}; con ellas, {with_}."
+BANK_EQUITY_CHARGES = "Además, {amount} se cargaron directamente al patrimonio, fuera del beneficio."
+BANK_FOR_SALE = ("El ROTE incluye el resultado del negocio en venta{amount}; los créditos y depósitos de la "
+                 "tabla no lo incluyen, el capital sí.")
+BANK_FOR_SALE_UNKNOWN = "No se sabe si hay un negocio en venta de más del 1 % del activo: {why}."
+BANK_DISCONTINUED = "El ROTE incluye {result} de {amount} de negocios vendidos o en venta."
+BANK_HEDGES = ("El valor en libros de los bonos ya recoge {amount} de coberturas: que baje la pérdida "
+               "latente no indica por sí solo que los bonos se hayan recuperado.")
+BANK_NO_CYCLE = ("La serie no incluye una crisis de crédito: el coste del riesgo no es el de un ciclo "
+                 "completo.")
+BANK_TRANSITIONAL = "El CET1 aplica reglas transitorias."
+BANK_CLOSING_LCR = "El LCR es del día de cierre, no la media de doce meses."
+BANK_YEAR_END_SHARES = ("El valor contable tangible por acción y el PER usan las acciones en circulación "
+                        "al cierre del ejercicio, no la media del año.")
+ROTE_APART = Decimal("0.001")  # 0,1 points
+EFFICIENCY_APART = Decimal("0.005")  # 0,5 points
+CYCLE_FROM = 2015  # a series that starts from here on has seen no credit crisis
+
+
+def _bank_efficiency(series: Mapping[str, Any], before: str, last: str) -> list[str]:
+    """Both ratios, both years, and only when their changes differ: no cause is named."""
+    with_, without = series["efficiency"], series["efficiency_without_charges"]
+    cells = [with_.get(before), with_.get(last), without.get(before), without.get(last)]
+    if not all(has_value(c) for c in cells):
+        return []
+    old, new, old_without, new_without = (Decimal(c["value"]) for c in cells)
+    if abs((new - old) - (new_without - old_without)) < EFFICIENCY_APART:
+        return []
+
+    def pair(first: Mapping[str, Any], second: Mapping[str, Any], note: str, words: str) -> str:
+        # one year may have a charge with no amount and the other not: then each says it of itself
+        bound = [note in cell.get("notes", ()) for cell in (first, second)]
+        own = f" ({words})" if any(bound) and not all(bound) else ""
+        old_, new_ = (_percent_text(Decimal(cell["value"])) + (own if said else "")
+                      for cell, said in zip((first, second), bound, strict=True))
+        return f"{f'{words} ' if all(bound) else ''}del {old_} al {new_}"
+
+    return [BANK_EFFICIENCY.format(
+        without=pair(cells[2], cells[3], "bank_charges_at_most", "como mucho"),
+        with_=pair(cells[0], cells[1], "bank_charges_at_least", "al menos"))]
+
+
+def _bank_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
+    """The fixed sentences under the key figures of a bank: each printed if and only if it is true."""
+    block = analysis.get(BANK_BLOCK)
+    if not block:
+        return []
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    before, currency = str(int(last) - 1), analysis["currency"]
+    series, facts = block["series"], block["sentences"]
+
+    def recorded(measure: str, year: str = last) -> dict[str, Any] | None:
+        cell = ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
+        return cell if has_value(cell) else None
+
+    def marks(*cells: dict[str, Any] | None) -> str:
+        return _marks(notes, *cells)
+
+    said = [BANK_YEAR_END_SHARES]
+    theirs, ours = recorded("rote_printed"), series["rote"][last]
+    if theirs and has_value(ours):
+        a, b = Decimal(theirs["value"]), Decimal(ours["value"])
+        if abs(a - b) > ROTE_APART:
+            words = theirs["entry"].get("definition")
+            said.append(BANK_PRINTED_ROTE.format(theirs=_percent_text(a), ours=_percent_text(b))
+                        + (BANK_ROTE_DEFINITION.format(words=clean(words)) if words else "")
+                        + marks(theirs, ours))
+    if facts["compares_years"]:
+        ratios = (series[name].get(year) for name in ("efficiency", "efficiency_without_charges")
+                  for year in (before, last))
+        said += [sentence + marks(*ratios) for sentence in _bank_efficiency(series, before, last)]
+    if facts["equity_charges"] is not None:
+        said.append(BANK_EQUITY_CHARGES.format(amount=_million_text(facts["equity_charges"], currency))
+                    + marks(((analysis.get("recorded") or {}).get("regulatory_charges") or {}).get(last)))
+    discontinued = Decimal(facts["discontinued"] or 0)
+    if facts["held_over_limit"] is None:
+        why = reasons.cell_sentence(facts["held_over_limit_reason"])
+        said.append(BANK_FOR_SALE_UNKNOWN.format(why=why))
+    if has_value(ours):  # «El ROTE incluye» is true only of a ROTE that is there
+        if facts["held_over_limit"]:  # the amount keeps its sign
+            said.append(BANK_FOR_SALE.format(
+                amount=f" ({_million_text(discontinued, currency)})" if discontinued else ""))
+        elif discontinued:
+            said.append(BANK_DISCONTINUED.format(
+                result="un beneficio" if discontinued > 0 else "una pérdida",
+                amount=_million_text(abs(discontinued), currency)))
+    hedges = recorded("bond_hedges")
+    books = [recorded(m, y) for y in (before, last) for m in ("bonds_book", "bonds_fair_value")]
+    if facts["compares_years"] and facts["hedges"] and hedges and all(books):
+        old_book, old_fair, book, fair = (Decimal(c["value"]) for c in books)
+        if old_book > old_fair and book - fair < old_book - old_fair:  # a latent loss, now smaller
+            said.append(BANK_HEDGES.format(amount=_amount(hedges, currency)) + marks(hedges, *books))
+    if block["first_year"] >= CYCLE_FROM:
+        said.append(BANK_NO_CYCLE)
+    if facts["rules"] == "transitional":
+        said.append(BANK_TRANSITIONAL)
+    if facts["average"] == "closing":
+        said.append(BANK_CLOSING_LCR)
+    return said
 
 
 def summary_figures(analysis: dict[str, Any]) -> str:
@@ -723,15 +1043,22 @@ def summary_figures(analysis: dict[str, Any]) -> str:
         text = (figure(choice.cell, "millions" if amount else choice.kind, notes,
                        unit=f" M {analysis['currency']}" if amount else "", marked=False)
                 if choice.cell is not None else NO_VALUE)
+        if choice.then:
+            template, second, kind = choice.then
+            text += template.replace("{x}", figure(second, kind, notes, marked=False))
         text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([cell_text(choice.label), text])  # a label may name the appraiser, typed by hand
-    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
+    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0])
+                          | cell_years(c.then[1] if c.then else None) for c in choices))
     quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
     extra = [*([QUALITY_LINE + quality] if quality else []),
+             *([clean(analysis["small_activity"])] if "small_activity" in analysis else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis, (c.cell for c in choices)),
-             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
+             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis, notes),
+             *_insurer_sentences(analysis, notes), *_insurer_glosses(analysis),
+             *_bank_sentences(analysis, notes)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -794,8 +1121,8 @@ DISCOUNT_ROWS = (
     ("nav_per_share", "Valor neto de los activos por acción, según la empresa", "plain"),
     ("price", "Precio", "plain"),
     ("paid_over_property", "Valor de los inmuebles que paga el precio, frente al del balance", "pct"),
-    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),
-    ("implied_yield", "Rentabilidad que sale a ese precio", "pct"),
+    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct_two"),
+    ("implied_yield", "Rentabilidad que sale a ese precio", "pct_two"),
     ("nav_yield_up_025", "Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "plain"),
     ("nav_yield_up_050", "Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "plain"),
     ("nav_yield_up_100", "Valor neto por acción si la rentabilidad exigida sube 1 punto", "plain"),
@@ -820,7 +1147,7 @@ DISCOUNT_UNKNOWN_MINORITIES = ("No consta si hay socios minoritarios: si los hay
 
 
 DISCOUNT_TAKEN_OUT = ("De los inmuebles del balance se han quitado {amount} millones de {currency} "
-                      "({share} %), la parte de los socios minoritarios")
+                      "({share} %){read}, la parte de los socios minoritarios")
 DISCOUNT_UNCHECKED = ("La escala del valor neto de los activos no se ha podido comprobar: no consta el "
                       "número de acciones con el que compararlo")
 
@@ -854,10 +1181,24 @@ def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
     if taken := found.get("minorities_removed"):
         said.append(DISCOUNT_TAKEN_OUT.format(
             amount=spanish(Decimal(taken["amount"]) / MILLION, 1), currency=currency,
-            share=spanish(Decimal(taken["share"]) / PERCENT, 1)))
+            share=spanish(Decimal(taken["share"]) / PERCENT, 1),
+            read=" (leído en una imagen)" if taken.get("image") else ""))
     if found.get("scale_unchecked"):
         said.append(DISCOUNT_UNCHECKED)
     return said
+
+
+def _discount_images(analysis: Mapping[str, Any]) -> list[str]:
+    """What the table took from a picture: the yield and the property of the minorities of the balance's
+    year, this one in no row of its own."""
+    recorded = analysis.get("recorded") or {}
+    last = str(analysis["latest_balance"]["fiscal_year"])  # the year of the table
+    out = []
+    for measure in ("net_initial_yield", "minority_property"):
+        cell = (recorded.get(measure) or {}).get(last)
+        if cell and cell["value"] is not None and cell["entry"].get("image"):
+            out.append(image_note(cell["entry"], catalogue()[measure].label_es))
+    return out
 
 
 def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
@@ -875,6 +1216,7 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
             text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
         rows.append([label, text])
     extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
+             *_discount_images(analysis),
              *_discount_minorities(found, analysis["currency"]),
              *_discount_checks(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
@@ -1466,8 +1808,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
                                   for line in lines]}
 
 
-TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger "
-                    "solo una parte. La deuda financiera total {totals}")
+TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una {kind} pueden recoger solo "
+                    "una parte. La deuda financiera total {totals}")
 
 
 def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
@@ -1475,7 +1817,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
     the note that the balance sheet carries in their place: the recorded total of each year
     (``detail.printed_measures``). A general company's come back as they are."""
-    if kind_spec(kind.kind).tagged_debt:
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return accounts
     copied, lacking = [], []
     for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
@@ -1492,13 +1834,36 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     else:
         totals = f"se copia del informe y no está copiada: {year_ranges(sorted(lacking))}"
     return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
-            "tagged_debt_note": TAGGED_DEBT_NOTE.format(totals=totals)}
+            "tagged_debt_note": TAGGED_DEBT_NOTE.format(
+                kind="aseguradora" if kind_spec(kind.kind).insurance else "inmobiliaria", totals=totals)}
+
+
+# what a bank calls the lines of the chart that are named after an ordinary business
+# «Margen bruto» alone is the name of the ratio, which a bank is not shown
+BANK_LINE_NAMES = {"gross_profit": "Margen bruto (ingresos netos totales)",
+                   "interest_expense_debt": "Gasto por intereses (depósitos y demás)"}
+
+
+def bank_accounts(accounts: dict[str, Any], analysis: Mapping[str, Any]) -> dict[str, Any]:
+    """The accounts of a bank: its own names, and the interest margin at the head of its income statement
+    (the figure of its block). Those of another kind come back as they are."""
+    block = analysis.get(BANK_BLOCK)
+    if not block:
+        return accounts
+    margin = {"line_item": "net_interest_income", "label": "Margen de intereses", "statement": "is",
+              "unit": "currency", "values": block["accounts"]["net_interest_income"]}
+    named = [{**line, "label": BANK_LINE_NAMES.get(line["line_item"], line["label"])}
+             for line in accounts["lines"] if line["line_item"] != margin["line_item"]]
+    return {**accounts, "lines": [margin, *named]}
 
 
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind_spec(kind.kind).tagged_debt:
+    ruled = kind_spec(kind.kind).rule_out
+    if ruled is not None and ruled.evs and "ev_cash" in identity:  # no EV, so no cash is taken from it
+        identity = {key: value for key, value in identity.items() if key != "ev_cash"}
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return identity
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
@@ -1554,6 +1919,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             extra += basis_extra((int(y) for y in years), accounts)
         else:
             extra += perimeter_extra((int(y) for y in years), accounts)
+        if statement == "is" and accounts.get("no_sales_note"):
+            extra.append(accounts["no_sales_note"])
         if statement == "bs" and accounts.get("tagged_debt_note"):
             extra.append(accounts["tagged_debt_note"])
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
@@ -1703,12 +2070,57 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 
 # (id in the answer of ``analyse``, label, how it is shown)
 REAL_ESTATE = "real_estate"
+INSURER_BLOCK = "insurer"
+BANK_BLOCK = "bank"
+# the rows of the table of a bank, over the series of its block; the prefix keeps their references apart
+BANK_COVERAGE_PUBLISHED = "Cobertura, según el banco"
+BANK_COVERAGE_OURS = "Cobertura, calculada con las provisiones y los dudosos"
+BANK_COVERAGE_BOTH = "Cobertura, según el banco salvo donde se dice"
+BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
+    ("tangible_equity", "Patrimonio tangible", "millions"),
+    ("tbv_per_share", "Valor contable tangible por acción", "plain"),
+    ("rote", "ROTE, tras el cupón de los AT1", "pct"),
+    ("return_on_assets", "Rentabilidad de los activos", "pct_two"),
+    ("asset_leverage", "Activos / patrimonio tangible", "times"),
+    ("net_interest_on_assets", "Margen de intereses / activos medios", "pct_two"),
+    ("efficiency", "Eficiencia, con tasas y fondos de garantía", "pct"),
+    ("efficiency_without_charges", "Eficiencia sin tasas ni aportaciones a fondos", "pct"),
+    ("cost_of_risk", "Coste del riesgo", "pct_two"),
+    ("losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
+    ("bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
+    ("coverage", BANK_COVERAGE_PUBLISHED, "pct"),
+    ("uncovered_bad_loans", "Dudosos menos todas las provisiones, más adjudicados / patrimonio tangible",
+     "pct"),
+    ("cet1_ratio", "Ratio CET1", "pct"),
+    ("cet1_headroom", "Margen sobre el CET1 exigido", "points"),
+    ("cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
+    ("rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
+    ("lcr", "LCR", "pct"),
+    ("loans_to_deposits", "Créditos / depósitos", "pct"),
+    ("bond_gap", "Ganancia (+) o pérdida (−) latente en bonos / CET1", "pct"),
+    ("tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
+    ("payout", "Pagado en el año / beneficio", "pct"))]
+BANK_BY_YEAR = (("bad_loan_base", "Base de la morosidad", BASE_NAMES),
+                ("coverage_base", "Base de la cobertura", BASE_NAMES),
+                ("cet1_rules", "Reglas del CET1", RULES_NAMES),
+                ("lcr_average", "Tipo de LCR", AVERAGE_NAMES))
+BANK_ROE = ("El ROE de la tabla «Rentabilidad» es antes del cupón de los AT1 y con los AT1 dentro del "
+            "patrimonio.")
+BANK_RULED_WHY = (
+    "En un banco no se calculan, porque no significan nada: el FCF, su rentabilidad y los devengos "
+    "(prestar y captar depósitos son la caja de explotación); el valor de empresa y sus múltiplos, la "
+    "deuda neta y sus ratios (los depósitos son materia prima, no financiación, y la caja no sobra); el "
+    "EBIT, el EBITDA, los márgenes, la cobertura de intereses, el ROCE y el ROIC (el interés es el coste "
+    "de las ventas y no hay capital empleado aparte de la financiación); el ratio corriente y el "
+    "circulante (el balance no tiene parte corriente); la caja neta de Lynch; y el capex (la caja es de "
+    "los depositantes: lo que limita el crecimiento es el capital, no las fábricas).")
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
 PROPERTY_MARKET_ROWS = (("price_nav", "Precio / valor neto de los activos", "times_two"),
                         ("operating_yield", "Rentabilidad operativa sobre VE (tras gastos generales)", "pct"))
 METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+    "metrics_bank": ("El banco, año a año", BANK_BLOCK, BANK_ROWS),
     "metrics_returns": ("Rentabilidad", "returns", [
         ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
         ("roic_with_leases", "ROIC con arrendamientos", "pct"), ("tax_rate", "Tasa impositiva", "pct"),
@@ -1823,6 +2235,10 @@ def with_basis(analysis: dict[str, Any], group: str,
     twins right above their rows (only when the analysis holds their series). In the cash group, the rows
     of the working capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
+    if group == INSURER_BLOCK:  # the mean of its equity takes the year before too
+        years = [int(y) for y in analysis["fiscal_years"]]
+        hybrid = without_hybrid(analysis, [str(y) for y in (min(years) - 1, *years)])
+        rows = [(key, label + hybrid if key == "insurer_roe" else label, kind) for key, label, kind in rows]
     if group == "cash":
         cash = (analysis.get("series") or {}).get("cash") or {}
         found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())
@@ -1981,13 +2397,14 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
+BANK_BY_RULE = ("en una empresa inmobiliaria:", "en un banco:")  # what ``by_rule`` says, and of a bank
 
 
 def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
     """The kind of the company refuses the row in every year or figure it has (``real_estate.rule_out``): it
     is not printed as a row of dashes, and a line below the table names it."""
     found = list(cells)
-    return bool(found) and all(c is not None and c.get("reason") == KIND_RULE for c in found)
+    return bool(found) and all(c is not None and c.get("reason") in RULE_REASONS for c in found)
 
 
 def by_rule(labels: Sequence[str]) -> list[str]:
@@ -2015,12 +2432,30 @@ def contrast_line(analysis: dict[str, Any]) -> list[str]:
         normalised=_million_text(window["normalised"]["value"], currency), ratio=percent)]
 
 
+def _coverage_labelled(rows: list[tuple[str, str, str]],
+                       cells: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """The rows of the table of a bank, the one of the coverage saying whose its figures are."""
+    computed = ["bank_coverage_computed" in c.get("notes", ()) for c in cells.values()
+                if c.get("value") is not None]
+    if not any(computed):
+        return rows
+    label = BANK_COVERAGE_OURS if all(computed) else BANK_COVERAGE_BOTH
+    return [(key, label if key == "bank_coverage" else said, kind) for key, said, kind in rows]
+
+
 def metric_groups(analysis: Mapping[str, Any]
                   ) -> Iterator[tuple[str, str, str, list[tuple[str, str, str]], Mapping[str, Any]]]:
     """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
     ``real_estate`` block is a property company's only, with the returns of its kind."""
     for name, (title, group, rows) in METRIC_GROUPS.items():
-        if group != REAL_ESTATE:
+        if group == INSURER_BLOCK:
+            if block := analysis.get(INSURER_BLOCK):
+                yield name, title, group, rows, block["series"]
+        elif group == BANK_BLOCK:
+            if block := analysis.get(BANK_BLOCK):
+                series = {f"bank_{key}": cells for key, cells in block["series"].items()}
+                yield name, title, group, _coverage_labelled(rows, series["bank_coverage"]), series
+        elif group != REAL_ESTATE:
             yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
         elif block := analysis.get(REAL_ESTATE):
             not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
@@ -2028,6 +2463,22 @@ def metric_groups(analysis: Mapping[str, Any]
             yield name, title, group, [
                 (key, shares_growth_label(series.get(key, {}).values()) if label.startswith(SHARES_GROWTH)
                  else label, kind) for key, label, kind in rows if key not in not_its], series
+
+
+def _bank_under_table(analysis: Mapping[str, Any], years: Sequence[str]) -> list[str]:
+    """What the figures of the table of a bank are measured on, year by year only when it changes, and what
+    the ROE of the table of returns is beside the ROTE."""
+    lines = []
+    for key, label, names in BANK_BY_YEAR:
+        by_year = analysis[BANK_BLOCK]["by_year"][key]
+        said = [(y, names[value]) for y in years if (value := by_year.get(y)) in names]
+        if found := list(dict.fromkeys(name for _, name in said)):
+            each = "; ".join(f"{y}, {name}" for y, name in said)
+            lines.append(f"{label}: {found[0] if len(found) == 1 else each}")
+    roe = ((analysis.get("series") or {}).get("returns") or {}).get("roe") or {}
+    if any(has_value(cell) for cell in roe.values()):
+        lines.append(BANK_ROE)
+    return lines
 
 
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
@@ -2051,20 +2502,269 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
                  *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
+        row_extra: list[list[str]] = []  # the lines that go only with the part that holds their row
         if name == "metrics_solidity" and _obligations_missing(analysis):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
+        if name in REVENUE_TABLES and analysis.get(INSURER_BLOCK):
+            extra.append(NO_SALES_NOTE)
         extra += by_rule(refused) + closing + without
         if name == "metrics_cash":
             extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
+        if group == BANK_BLOCK:
+            extra += _bank_under_table(analysis, years)
+        if name in REVENUE_TABLES or group == BANK_BLOCK:
             extra += basis_extra((int(y) for y in years), analysis)
         elif name != "metrics_per_share":  # no figure per share is cut
             extra += perimeter_extra((int(y) for y in years), analysis)
+        ends: list[int] = []
+        if name == "metrics_insurer" and entries:  # the notes on a column stay under every part
+            tail = [*by_rule(refused), *closing, *without]
+            row_extra, column = insurer_table_lines(analysis, rows_def, [e[0] for e in entries], years, tail)
+            extra = [*column, *(line for line in extra if line not in tail)]
+            keys = {label: key for key, label, _ in rows_def}
+            shown = [keys[entry[0]] for entry in entries]
+            ends = [i for i in range(1, len(shown)) if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
-                     first_year=first_stored_year(analysis))
+                     ends=ends, row_extra=row_extra, first_year=first_stored_year(analysis))
     return out
+
+
+# ---- the tables of an insurer ------------------------------------------------------------------------------
+
+PAST_CLAIMS_SIGN = ("positivo: se había reservado de más y suma al resultado; negativo: se reservó de menos "
+                    "y resta")
+RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo: resta."
+OLD_STANDARD_ROWS = (("earned_premiums", "Primas imputadas netas de reaseguro", "millions"),
+                     ("combined_ratio", "Ratio combinado, según la empresa", "pct"),
+                     ("technical_provisions", "Provisiones técnicas", "millions"),
+                     ("equity", "Patrimonio total", "millions"),
+                     ("profit", "Beneficio consolidado", "millions"))
+OLD_STANDARD_NOTE = ("Norma antigua (NIIF 4): estas cifras no se comparan con las de las otras tablas y no "
+                     "entran en ninguna media ni en ningún crecimiento")
+
+
+def _old_ratio_line(analysis: Mapping[str, Any], year: str, record: Mapping[str, Any]) -> str:
+    """The basis of a combined ratio of the old standard, its definition and the pages that print them."""
+    parts = [clean(basis_es(analysis, "combined_ratio", record["qualifiers"]))]
+    if record["definition"]:
+        page = f" (página {record['definition_page']})" if record["definition_page"] else ""
+        parts.append(f"definición: «{clean(record['definition'])}»{page}")
+    if record["page"]:
+        parts.append(f"la cifra está en la página {record['page']}")
+    return f"Ratio combinado {year}: {'; '.join(parts)}."
+
+
+def old_standard_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """The years of an insurer before the new standard, each figure as it was published (spec F)."""
+    found = (analysis.get(INSURER_BLOCK) or {}).get("old_standard") or {}
+    if not found:
+        return {}
+    years = sorted(found, key=int)
+    notes = Notes(first_stored_year(analysis))
+    rows = [[label, *(figure(found[y][key], kind, notes, marked=False) for y in years)]
+            for key, label, kind in OLD_STANDARD_ROWS]
+    said = [OLD_STANDARD_NOTE]
+    for year in years:
+        if record := found[year].get("combined_ratio_record"):
+            said.append(_old_ratio_line(analysis, year, record))
+    return {"old_standard": table("old_standard", f"Norma antigua (millones de {analysis['currency']}, salvo "
+                                  "ratios)", ["Cifra", *years], rows, notes, said)}
+
+
+BASIS_ROWS = (("combined_ratio", "combined_ratio", "Ratio combinado"),
+              ("loss_ratio", "loss_ratio", "Siniestralidad, según la empresa"),
+              ("expense_ratio", "expense_ratio", "Gastos, según la empresa"),
+              ("past_claims_estimate", "past_claims_estimate", "Siniestros de años anteriores"),
+              ("solvency_ratio", "solvency_ratio", "Ratio de solvencia"),
+              ("solvency_without_deferred_tax", "own_funds",
+               "Solvencia sin el ajuste por impuestos diferidos"),
+              ("solvency_ratio_unadjusted", "solvency_ratio_unadjusted",
+               "Solvencia sin medidas transitorias ni de ajuste"))
+# the two parts of the combined ratio, and the rows that a cut of a long table does not part
+PARTS = (("loss_ratio", "Siniestralidad"), ("expense_ratio", "Gastos"))
+KEPT_TOGETHER = (("loss_ratio", "expense_ratio"), ("past_claims_estimate", "past_claims_points"))
+FIRST_YEAR_NOTE = ("2022 sale de las cifras comparativas del informe de 2023. La norma de instrumentos "
+                   "financieros (NIIF 9) no obliga a rehacerlas: las cifras de inversiones de 2022 pueden no "
+                   "llevar la provisión por pérdidas esperadas.")
+
+
+def _parts_with_no_basis(block: Mapping[str, Any], years: Sequence[str],
+                         has: Callable[[str, str], bool]) -> list[tuple[str, str]]:
+    """The line of the loss and expense ratios recorded without a basis: they are parts of the combined
+    ratio and carry its basis, where that year has one."""
+    found: dict[bool, dict[str, list[int]]] = {}
+    for year in years:
+        based = has("combined_ratio", year) and bool(block["qualifiers"]["combined_ratio"].get(year))
+        for row, label in PARTS:
+            if has(row, year) and not block["qualifiers"][row].get(year):
+                found.setdefault(based, {}).setdefault(year, []).append(label)
+    said: dict[tuple[bool, str, str], list[int]] = {}
+    for based, by_year in found.items():
+        for year, labels in by_year.items():
+            row = "loss_ratio" if labels[0] == PARTS[0][1] else "expense_ratio"
+            label = " y ".join([labels[0], *(x.lower() for x in labels[1:])])
+            said.setdefault((based, row, label), []).append(int(year))
+    out = []
+    for (based, row, label), of in said.items():
+        what = "son partes del ratio combinado y llevan su base" if based else "sin base anotada"
+        out.append((row, f"{label}, {year_ranges(sorted(of))}: {what}."))
+    return out
+
+
+def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[str, list[str]]:
+    """What a row of the table says of itself, under the part that holds it: its basis year by year, and
+    what the sign of the risk adjustment means (spec of insurers, B and F)."""
+    block = analysis[INSURER_BLOCK]
+    series = block["series"]
+
+    def has(name: str, year: str) -> bool:
+        return (series[name].get(year) or {}).get("value") is not None
+
+    out: dict[str, list[str]] = {}
+    for row, measure, label in BASIS_ROWS:
+        by_basis: dict[str, list[int]] = {}
+        for year in years:
+            given = dict(block["qualifiers"][measure].get(year) or {})
+            if given.get("as_of") == block["closes"].get(year):
+                del given["as_of"]  # the close of the year: the column says it
+            if given and has(row, year):
+                by_basis.setdefault(basis_es(analysis, measure, given), []).append(int(year))
+        found = [f"{year_ranges(found_years)}: {clean(said)}" for said, found_years in by_basis.items()]
+        if len(found) == 1:
+            out[row] = [f"{label}, {found[0]}."]
+        elif found:
+            out[row] = [f"{label} cambia de base y las cifras de bases distintas no se comparan. "
+                        + ". ".join(found) + "."]
+    for key, said in _parts_with_no_basis(block, years, has):
+        out.setdefault(key, []).append(said)
+    if any(has("risk_adjustment_service_change", y) for y in years):
+        out["risk_adjustment_service_change"] = [RISK_ADJUSTMENT_SIGN]
+    return out
+
+
+def insurer_check_lines(analysis: dict[str, Any]) -> dict[str, list[str]]:
+    """What the arithmetic says of the printed ratios, under the row it is about, and under "" where a record
+    replaced a tag (spec B)."""
+    block = analysis[INSURER_BLOCK]
+    out, combined, solvency, unproven = [], [], [], []
+    for item in block["tag_differences"]:
+        recorded, tagged = (spanish(Decimal(item[k]) / MILLION, 1) for k in ("recorded", "tagged"))
+        label = catalogue()[item["line"]].label_es
+        out.append(f"{label} {item['year']}: cuenta la cifra anotada, {recorded} millones de "
+                   f"{analysis['currency']}; la etiqueta del informe dice {tagged}.")
+    said: dict[str, list[int]] = {}  # what was found -> the years it was found in
+    differs = []
+    for year, check in sorted(block["combined_checks"].items()):
+        if check["reproduce"]:
+            found = f"la cifra sale con: {'; '.join(check['reproduce'])}"
+        elif check["tried"]:
+            found = "ninguna de las fórmulas probadas da la cifra"
+        else:
+            found = "no se puede probar ninguna fórmula"
+        untried = f" (sin probar: {'; '.join(check['untried'])})" if check["untried"] else ""
+        said.setdefault(f"{found}{untried}", []).append(int(year))
+        if check["declared_differs"]:
+            differs.append(f"Ratio combinado {year}: la definición anotada no es la que da la cifra.")
+        if not check["proven"]:
+            unproven.append(int(year))
+    combined += [f"Ratio combinado {year_ranges(years)}: {found}." for found, years in said.items()]
+    combined += differs
+    if unproven:
+        years = year_ranges(unproven)
+        combined.append(f"La aritmética no demuestra qué definición usa la empresa ({years}).")
+    for year, check in sorted(block["parts_checks"].items()):
+        if not check["agrees"]:
+            combined.append(f"La siniestralidad y los gastos de {year} suman "
+                       f"{spanish(Decimal(check['sum']) * 100, 1)} % y el ratio combinado impreso es "
+                       f"{spanish(Decimal(check['printed']) * 100, 1)} %: no cuadran.")
+    for year, check in sorted(block["solvency_checks"].items()):
+        if not check["agrees"]:
+            solvency.append(f"El ratio de solvencia de {year} no sale de los fondos propios entre el capital "
+                       f"obligatorio: impreso {spanish(Decimal(check['printed']) * 100, 0)} %, calculado "
+                       f"{spanish(Decimal(check['computed']) * 100, 0)} %.")
+    return {"combined_ratio": combined, "solvency_ratio": solvency, "": out}
+
+
+def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[str, str, str]],
+                        labels: Sequence[str], years: Sequence[str],
+                        tail: Sequence[str]) -> tuple[list[list[str]], list[str]]:
+    """What goes under the table of the insurer, each line once: under the part that holds its row, or, for
+    those of the whole table (``tail``, and those of a row that is not printed), under the last one. The
+    second value goes under every part: it is about a column."""
+    keys = {label: key for key, label, _ in rows_def}
+    shown = [keys[label] for label in labels]
+    said = insurer_row_lines(analysis, years)
+    for key, lines in insurer_check_lines(analysis).items():
+        said.setdefault(key, []).extend(lines)
+    claims = next((key for key in shown if key in ("past_claims_estimate", "past_claims_points")), None)
+    if claims:
+        said.setdefault(claims, []).append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
+    under = [said.pop(key, []) for key in shown]
+    rest = [line for lines in said.values() for line in lines]
+    if under:
+        under[-1] = [*under[-1], *rest, *tail]
+    return under, [FIRST_YEAR_NOTE] if str(FIRST_COMPARABLE_YEAR) in years else []
+
+
+NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
+                 "la tabla «Asegurar, reservas, inversiones y solvencia».")
+
+
+def without_sales_lines(accounts: dict[str, Any], kind: Kind) -> dict[str, Any]:
+    """The income statement of an insurer without the lines that read the sales of a company that sells:
+    neither their figures nor «sin dato», and a note that says where its revenue is."""
+    if not kind_spec(kind.kind).insurance:
+        return accounts
+    return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in SALES_LINES],
+            "no_sales_note": NO_SALES_NOTE}
+
+
+RULE_REASONS = frozenset({KIND_RULE, *(s.rule_out.reason for s in SPECS.values() if s.rule_out)})
+INSURER_RULE_LINE = "No se muestran, por regla, en una aseguradora: {rows}"
+
+
+def named_by_kind(tables: dict[str, str], analysis: Mapping[str, Any]) -> dict[str, str]:
+    """The line under a table that says what is not shown by rule names the kind of the company it is of. The
+    tables of the latest period do not take the analysis, so it is done once here, over all of them."""
+    if not analysis.get(INSURER_BLOCK):
+        return tables
+    property_line, insurer_line = (line.format(rows="") for line in (BY_RULE_LINE, INSURER_RULE_LINE))
+    return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}
+
+
+METRIC_GROUPS["metrics_insurer"] = ("Asegurar, reservas, inversiones y solvencia", "insurer", [
+        ("insurance_revenue", "Ingresos por contratos de seguro", "millions"),
+        ("insurance_revenue_growth", "Crecimiento de los ingresos por seguro", "pct"),
+        ("gross_written_premiums", "Primas devengadas brutas", "millions"),
+        ("written_premiums_growth", "Crecimiento de las primas", "pct"),
+        ("underwriting_result", "Resultado técnico, neto de reaseguro", "millions"),
+        ("underwriting_margin", "Margen técnico", "pct"),
+        ("underwriting_margin_after_other", "Margen técnico tras los gastos de fuera del servicio", "pct"),
+        ("combined_ratio", "Ratio combinado, según la empresa", "pct"),
+        ("loss_ratio", "Siniestralidad, según la empresa", "pct"),
+        ("expense_ratio", "Gastos, según la empresa", "pct"),
+        ("float", "Dinero de los asegurados", "millions"),
+        ("float_cost", "Coste de ese dinero", "pct"),
+        ("past_claims_estimate", "Siniestros de años anteriores: cambio de la estimación", "millions"),
+        ("past_claims_points", "Cambio de siniestros anteriores, en puntos de los ingresos", "pct"),
+        ("risk_adjustment_service_change", "Ajuste por riesgo: cambio en el resultado", "millions"),
+        ("investment_yield", "Rentabilidad de las inversiones", "pct"),
+        ("valuation_adjustments",
+         "Plusvalías y minusvalías no llevadas a resultados dentro del patrimonio", "millions"),
+        ("owners_equity", "Patrimonio de los accionistas", "millions"),
+        ("insurer_roe", "Rentabilidad sobre el patrimonio", "pct"),
+        ("book_per_share", "Valor contable por acción", "plain"),
+        ("tbv_per_share", "Valor contable tangible por acción", "plain"),
+        ("insurer_dividends", "Dividendos pagados", "millions"),
+        ("insurer_payout", "Pagado en el año / beneficio", "pct"),
+        ("shares_outstanding_growth", "Acciones en circulación, variación anual", "pct"),
+        ("book_growth_with_dividends", "Valor contable por acción más dividendos, crecimiento", "pct"),
+        ("revenue_to_equity", "Ingresos por seguro / patrimonio", "times"),
+        ("solvency_ratio", "Ratio de solvencia", "pct"),
+        ("solvency_without_deferred_tax", "Solvencia sin el ajuste por impuestos diferidos", "pct"),
+        ("solvency_ratio_unadjusted", "Solvencia sin medidas transitorias ni de ajuste", "pct")])
 
 
 STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "Margen EBIT"),
@@ -2086,7 +2786,8 @@ def stability_table(analysis: dict[str, Any]) -> str:
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
                  [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
-                  *basis_extra(years, analysis, gaps)])
+                  *basis_extra(years, analysis, gaps),
+                  *([NO_SALES_NOTE] if analysis.get(INSURER_BLOCK) else [])])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -2391,13 +3092,18 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
             add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
         add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
         close()
-    add(f"PER (BPA {last})", market["ratios"]["per"], "times")
+    bank = bool(analysis.get(BANK_BLOCK))
+    after = bank or bool(analysis.get(INSURER_BLOCK))  # their PER is over the profit after the coupon
+    add(f"PER (beneficio tras el cupón, {last})" if after else f"PER (BPA {last})", market["ratios"]["per"],
+        "times")
     close()
     if "ev_ebit" in (own.get("ratios") or {}):
         add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
     add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
     close()
-    add(f"Precio / valor contable ({last})", market["ratios"]["price_book"], "times")
+    hybrid = without_hybrid(analysis, [str(last)]) if analysis.get(INSURER_BLOCK) else ""
+    book = "Precio / valor contable tangible" if bank else f"Precio / valor contable{hybrid}"
+    add(f"{book} ({last})", market["ratios"]["price_book"], "times")
     close()
     for key in NORMALISED_YIELDS:
         if key not in market["yields"]:  # an analysis that predates the figure has none of these rows
@@ -2428,7 +3134,7 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
              *_balance_lines(ev_based),
              *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis, cells),
              *client_funds_notes(analysis),
-             *by_rule(refused)]
+             *by_rule(refused), *([BANK_RULED_WHY] if bank else [])]
     if unread := unread_assets_note(analysis):
         extra.append(unread)
     title = f"{_ratios_title(market)} ({analysis['currency']})"
@@ -2525,12 +3231,13 @@ def latest_balance_table(latest: dict[str, Any], funds: bool = False) -> str:
     """The interim balance sheet: debt, liquidity and assets at the date of the report. When the
     record has no balance sheet of that date, every row is a gap with the one reason."""
     balance, notes = latest["balance_sheet"], Notes()
+    refused = [label for key, label, _ in BALANCE_ROWS if ruled_row([balance.get(key)])]
     rows = [[_latest_label(label, key, funds, BALANCE_WHOLE),
              figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
-                    notes)] for key, label, kind in BALANCE_ROWS]
+                    notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]
     return table("latest_balance",
                  f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
-                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes)
+                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes, by_rule(refused))
 
 
 def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str:
@@ -2567,12 +3274,14 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
 
 # ---- Graham and the competition --------------------------------------------------------------
 
-VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
+VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido",
+            "not_applicable": "No aplicable"}
 COVERED_VERDICT = "Cumple (cubierto)"
 # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
 # reporting currency
 GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
+    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),
+             ("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),
     "liquidity": (("current_ratio", "Ratio corriente", "times"),
                   ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
                   ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
@@ -2580,6 +3289,7 @@ GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
                    ("eps_avg_end", "BPA medio final", "plain")),
     "per": (("per3", "PER sobre el BPA medio de 3 años", "times"),),
     "price_book": (("price_book", "Precio / valor contable", "times"),
+                   ("price_tbv", "Precio / valor contable tangible", "times"),
                    ("per3", "PER sobre el BPA medio de 3 años", "times"))}
 PRICE_CRITERIA = ("per", "price_book")  # the verdicts that depend on the stored price
 PER_X_PB = re.compile(r"per_x_pb=(-?\d+(?:\.\d+)?)")
@@ -2601,6 +3311,16 @@ def _years_text(years: Sequence[int]) -> str:
     return f"{span} ({len(years)})"
 
 
+def _read_on_the_page(criterion: dict[str, Any], notes: Notes) -> str | None:
+    """The dividends of the series of a criterion that were read on a page, each year with its mark."""
+    if criterion["id"] != "dividends":
+        return None
+    years = [f"{year}: {figure(cell, 'millions', notes)}"
+             for year, cell in (criterion.get("series") or {}).items()
+             if PRINTED_NOTE in cell.get("notes", ())]
+    return f"Dividendos pagados, leídos de la página (M EUR) {'; '.join(years)}" if years else None
+
+
 def graham_table(result: dict[str, Any]) -> str:
     notes, rows, price_valued = Notes(), [], False
     for criterion in result["criteria"]:
@@ -2611,6 +3331,8 @@ def graham_table(result: dict[str, Any]) -> str:
                 continue
             price_valued |= criterion["id"] in PRICE_CRITERIA and cell.get("value") is not None
             shown.append(f"{label.format(c=result.get('currency'))} {figure(cell, kind, notes)}")
+        if read := _read_on_the_page(criterion, notes):
+            shown.append(read)
         why = PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),
                            criterion["why"] or "")  # the product, in Spanish format
         rows.append([clean(criterion["label"]), _verdict_text(criterion),
@@ -2618,6 +3340,8 @@ def graham_table(result: dict[str, Any]) -> str:
                      _years_text(criterion["years"])])
     extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
              f"no superados {result['failed']}; desconocidos {result['unknown']}"]
+    if skipped := result.get("not_applicable"):
+        extra = [f"{extra[0]}; no aplicables {skipped}"]
     lag = result.get("xbrl_lag")
     if price_valued or lag:  # PER and P/B rest on the stored price: say how it was obtained
         price = result.get("price") or {}
@@ -2796,10 +3520,12 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             **ffo_tables(analysis), **printed_tables(analysis),
+                             **ffo_tables(analysis), **old_standard_tables(analysis),
+                             **printed_tables(analysis),
                              **price_discount_tables(analysis), **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
-                             **market_tables(analysis), **latest_tables(latest),
+                             **market_tables(analysis),
+                             **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
@@ -2807,6 +3533,10 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))
+    built = named_by_kind(built, analysis)
+    if analysis.get(BANK_BLOCK):
+        built = {name: text.replace(f"por regla, {BANK_BY_RULE[0]}", f"por regla, {BANK_BY_RULE[1]}")
+                 for name, text in built.items()}
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
 
@@ -3088,6 +3818,9 @@ def _kind_rows(kind: Kind | None) -> list[list[str]]:
     said = " y ".join(names)
     if kind.set_by_hand:
         said += f" J (respondido a mano: {cell_text(kind.set_by_hand['reason'])})"
+        for entry in kind.set_by_hand.get("looked_at", ()):
+            what = "; ".join(item["what"] for item in entry["items"])
+            said += f"; comprobado a mano: {cell_text(entry['reason'])} ({entry['at']}: {cell_text(what)})"
     return [["Tipo de empresa", said]]
 
 
@@ -3190,6 +3923,7 @@ LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
 MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
 MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
 MISSING_MEASURES_ES = "faltan {names}, sin copiar del informe anual"
+BROKEN_PICTURE = re.compile(r"image_anchor_broken:[a-z0-9_]+")
 
 
 def _not_copied(key: str, named: str, not_recorded: Sequence[str]) -> str:
@@ -3280,6 +4014,8 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
         if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
             add(label, None, _not_copied(key, missed[1], discount.get("not_recorded") or []))
+        elif broken := BROKEN_PICTURE.search(str((cell or {}).get("reason") or "")):
+            add(label, None, _explained(broken[0], GAP_TEXT))
         else:
             read(label, None, cell)
     for name, windows in analysis.get("averages", {}).items():
@@ -3299,7 +4035,8 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         for key, cell in (market.get("ev") or {}).items():
             read(f"VE {EV_ES[key]}{whole}", None, cell)
         for key, label in (("per", "PER"), ("ev_ebit", f"VE / EBIT{whole}"),
-                           ("price_book", "Precio / valor contable")):
+                           ("price_book", "Precio / valor contable tangible" if analysis.get(BANK_BLOCK)
+                            else "Precio / valor contable")):
             read(label, None, (market.get("ratios") or {}).get(key))
         _read_yields(market.get("yields") or {}, last, whole, read)
         own = market.get("own_cash") or {}

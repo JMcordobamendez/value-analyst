@@ -29,8 +29,9 @@ from valor.debtsigns import (
 )
 from valor.fx import FxBook
 from valor.integrity import check_integrity
+from valor.kinds import RuleOut
 from valor.kinds import spec as kind_spec
-from valor.metrics import blocks, ratios
+from valor.metrics import blocks, equity, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
@@ -458,6 +459,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
     return Grid(_rekeyed(rows), chart=chart, kind=kind)
 
 
+BALANCE_FIGURES = frozenset({"financial_debt", "liquid", "net_debt", "current_ratio", "total_assets"})
+
+
 def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
     if grid is None:
         return {"date": end.isoformat(), "reason": "no_interim_balance_sheet"}
@@ -468,6 +472,13 @@ def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
         "total_assets": lambda g, year: g.v("total_assets", year)}
     return _relabel({"date": end.isoformat(),
                      **{k: _interim(fn(grid, y)).as_dict() for k, fn in shown.items()}})
+
+
+def _ruled_balance(sheet: dict[str, Any], ruled: RuleOut | None) -> dict[str, Any]:
+    """The interim balance without what the kind's rule refuses, with or without a balance sheet."""
+    for name in sorted(ruled.measures & BALANCE_FIGURES) if ruled else ():
+        sheet[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL).as_dict()
+    return sheet
 
 
 def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date,
@@ -488,16 +499,22 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
             raise NotMeaningful("denominator<=0:adjusted_ev")
         return div(value, ebit, "ebit_ltm")
 
+    # a kind valued on its equity is priced over the profit after the AT1 coupon, which no half-year gives
+    coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity
     out = {
         "market_cap": m.cap,
-        "per_cap_ltm": calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
-                            m.cap, ltm["net_profit_attrib"]),
+        "per_cap_ltm": (missing("per_cap_ltm", "ltm_coupon_unknown") if coupon_unknown else
+                        calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
+                             m.cap, ltm["net_profit_attrib"])),
         "adjusted_ev": ev,
         "ev_ebit_ltm": (missing("ev_ebit_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                         _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
         "ev_with_leases": ev_leases,
         "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
+    if ruled and ruled.evs:
+        for name in ("adjusted_ev", "ev_with_leases"):
+            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
                      **{k: v.as_dict() for k, v in out.items()}})
@@ -520,7 +537,8 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
 
 def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: QuoteRow | None,
            fx: FxBook, chart: Chart, mapping: Mapping, *, today: date) -> dict[str, Any]:
-    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart)
+    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart, kind=kind_in(company),
+             raw=equity.grid_raw(company.detail))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     head: dict[str, Any] = {"company": company.name, "currency": company.currency}
@@ -617,6 +635,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         for block in (quarter, year_to_date):
             if block is not None:
                 rule_out_lines(block["lines"], ruled)
+    sheet = _ruled_balance(balance_sheet(grid, end), ruled)
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
@@ -627,7 +646,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         "year_to_date": year_to_date,
         "ltm": {"period": _ltm_period(now_y, before_y),
                 "lines": {k: v.as_dict() for k, v in ltm.items()}},
-        "balance_sheet": balance_sheet(grid, end),
+        "balance_sheet": sheet,
         "market": market,
         "identities": identities,
         "xbrl_lag": lag,

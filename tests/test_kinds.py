@@ -40,11 +40,14 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
             "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
             "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
-            "intangibles_total": False, "rents_are_revenue": True}
+            "intangibles_total": False, "insurance": False, "bank_tags": False, "capital_names": False,
+            "debt_lines_hidden": True, "valued_on_equity": False,
+            "rents_are_revenue": True}
 FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
-           "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
-           "takes_perimeter": True, "intangibles_total": True, "rents_are_revenue": False}
+           "has_parts": False, "by_pdf": False, "judgement_keys": (),
+           "takes_perimeter": True, "capital_names": True, "intangibles_total": True,
+           "debt_lines_hidden": False, "rents_are_revenue": False}
 # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
 TABLE = {
     "general": kinds.KindSpec(
@@ -53,7 +56,9 @@ TABLE = {
         interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
         judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
         qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
-        intangibles_total=False, rents_are_revenue=False),
+        capital_names=False, intangibles_total=False, insurance=False, bank_tags=False,
+        debt_lines_hidden=False,
+        valued_on_equity=False, rents_are_revenue=False),
     "property_owner": kinds.KindSpec(
         id="property_owner", name_es="patrimonialista", **PROPERTY,
         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
@@ -61,14 +66,20 @@ TABLE = {
         id="developer", name_es="promotora", **PROPERTY,
         judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     "bank": kinds.KindSpec(
-        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+        id="bank", name_es="banco", plural_es="bancos", block="bank",
+        **FINANCE | {"judgement_keys": ("banca.provisiones", "banca.depositos")},
         groups=(("check_result", "resultado"), ("credit", "crédito"),
                 ("capital_funding", "capital y financiación")),
-        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False),
+        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
+        bank_tags=True, rule_out=kinds.BANK_RULE_OUT, valued_on_equity=True,
+        insurance=False),
     "insurer": kinds.KindSpec(
-        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
+        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer",
+        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT, "debt_lines_hidden": True,
+           "judgement_keys": ("seguros.reservas",)},
         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
-        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True),
+        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False,
+        valued_on_equity=False, insurance=True),
 }
 
 
@@ -94,7 +105,7 @@ def test_a_kind_with_measures_of_its_own_says_its_names_and_three_groups(kind, n
 
 
 def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_not_open():
-    assert kinds.NOT_READY == {"bank", "insurer"} and kinds.FINANCIAL == ("bank", "insurer")
+    assert kinds.NOT_READY == frozenset() and kinds.FINANCIAL == ("bank", "insurer")
     assert [kinds.spec(k).pending_code for k in kinds.FINANCIAL] == ["bank_check_pending",
                                                                      "insurer_check_pending"]
     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
@@ -228,7 +239,7 @@ def test_the_ficha_names_a_bank():
 
 
 def test_the_first_page_is_chosen_by_the_block_of_the_analysis(monkeypatch):
-    assert set(FIRST_PAGES) == {"real_estate"}
+    assert set(FIRST_PAGES) == {"real_estate", "insurer", "bank"}
     monkeypatch.setitem(FIRST_PAGES, "bank", lambda analysis, money, ratio, shares: ["the bank's page"])
     assert key_rows({"bank": {"rows": 1}}) == ["the bank's page"]
 

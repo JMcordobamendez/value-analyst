@@ -10,7 +10,7 @@ from esef_support import LEI, fact
 from test_realestate import DEVELOPER_TOO, END, property_company
 
 from valor import cli, kinds, realestate
-from valor.cli import main
+from valor.cli import build_parser, main
 from valor.store import Store
 
 
@@ -59,8 +59,8 @@ def test_an_answer_that_changes_the_kind_is_not_announced_as_a_change(capsys, tm
 
 @pytest.mark.parametrize(("options", "error"), [
     (("--kind", "developer", "--kind-reason", "r"), "kind_not_ready"),
-    (("--kind", "bank", "--kind-reason", "r"), "kind_not_ready"),
-    (("--kind", "insurer", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "reinsurer", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "composite", "--kind-reason", "r"), "kind_not_ready"),
     (("--kind", "bank"), "usage"),
     (("--kind", "bank", "--also", "developer", "--kind-reason", "r"), "kind_refused"),
     (("--kind", "property_owner", "--also", "insurer", "--kind-reason", "r"), "kind_refused"),
@@ -99,6 +99,8 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
 @pytest.mark.parametrize("kind", ["bank", "insurer"])
 def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    for written in list(cli.KIND_CHECKS):  # first as a kind whose check is not written
+        monkeypatch.delitem(cli.KIND_CHECKS, written)
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
     assert code == 0, out
@@ -138,9 +140,10 @@ def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(
     assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
     code, out = run(capsys, tmp_path, "fetch", LEI)  # the answer kept lets it in again
     assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
-    for options in (("--kind", "insurer", "--kind-reason", "r"), ("--kind", "auto")):
-        code, out = run(capsys, tmp_path, "fetch", LEI, *options)
-        assert code == 3 and out["error"] == "out_of_scope", out
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "insurer", "--kind-reason", "r")
+    assert code == 1 and (out["error"], out["reason"]) == ("kind_refused", "insurer_with_bank"), out
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "auto")
+    assert code == 3 and out["error"] == "out_of_scope", out
     assert stored_kind(tmp_path)["candidate"] == {"kind": "bank"}
 
 
@@ -150,3 +153,10 @@ def test_a_reinsurer_and_a_composite_are_not_analysed_yet(capsys, tmp_path, monk
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 3")
     assert code != 0 and out["error"] == "kind_not_ready", out
+
+
+def test_the_help_of_kind_names_the_five_kinds_a_person_may_answer():
+    sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+    (kind,) = [a for a in sub.choices["fetch"]._actions if a.dest == "kind"]
+    named = kind.help.split(":", 1)[1].split(", holding")[0]
+    assert named.strip() == "general, property_owner, developer, bank, insurer"

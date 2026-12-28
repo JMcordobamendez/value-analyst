@@ -85,6 +85,16 @@ share-count` after it (`references/printed-measures.md`).
   date it was published (`--published`): the engine then stores the report with them and its text (the
   sources table shows the address, the date and «oficial»); without them no document is stored: the count
   keeps the path of the PDF it was given, and that file must stay where it is until the interrogation is over.
+- A report that states its shares in thousands or millions: type `--ordinary` and `--treasury` as it prints
+  them, without separators of thousands, and add `--scale thousands` or `--scale millions` (`units` when you
+  give none). A page that says «in thousands» and prints «3,021,543» takes `--ordinary 3021543 --scale
+  thousands`, never `3021543000`. With a scale a figure may have a decimal point (`141.3`). The engine never
+  guesses the scale: read it on the page. When the report states the treasury shares in another (the shares
+  in millions, the treasury shares in units), give it with `--treasury-scale`; without it they take that of
+  `--scale`. A refusal may say which scale would agree with the accounts; check it
+  on the page before you give it. The record keeps the scale and the printed figures, and the count of the
+  cover of a filing of the same date, when there is one, must agree within the rounding of the scale
+  (`share_count_cover_mismatch`).
 - An unknown treasury count, or a count the engine refuses, leaves the market cap unknown: the note says
   «no lo sé».
 - How to quote a count: quote a sentence of the text that gives the count, or a table row read up to and

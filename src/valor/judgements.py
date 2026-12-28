@@ -64,6 +64,10 @@ KEYS: dict[str, tuple[str, ...]] = {
     **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
     **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
     "partes.valoracion": ASSESSMENT,
+    # a bank's two judgements have words of their own
+    "banca.provisiones": ("prudentes", "justas", "insuficientes", UNKNOWN),
+    "banca.depositos": ("estables", "mixtos", "volatiles", UNKNOWN),
+    "seguros.reservas": ("prudentes", "justas", "insuficientes", UNKNOWN),  # its own scale
     "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
     **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
     "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
@@ -191,6 +195,15 @@ def _strong(tiers: list[tuple[str, str]]) -> bool:
     return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)
 
 
+def _wrong_kind(key: str) -> str:
+    """Why a judgement of another kind is refused; the sentence of a property company is the one it had."""
+    owner = next(spec for spec in SPECS.values() if key in spec.judgement_keys)
+    if owner.block == "real_estate":
+        return (f"{key} is a judgement of a property company: the run does not say this company has that "
+                "business")
+    return f"{key} is a judgement of the kind {owner.id}: the run does not say this company is one"
+
+
 def check(text: str, run: dict[str, Any], visible,
           passages: Sequence[int] = ()) -> tuple[list[Marker], list[Problem]]:
     """Every marker of the note that the reader sees (``visible(offset)``), and the problems of each;
@@ -213,9 +226,7 @@ def check(text: str, run: dict[str, Any], visible,
             continue
         markers.append(found)
         if found.key in of_a_business and found.key not in theirs:
-            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
-                                    f"{found.key} is a judgement of a property company: the run does not "
-                                    "say this company has that business"))
+            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80], _wrong_kind(found.key)))
         if found.key == "partes.valoracion" and found.key not in theirs:
             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
                                     f"{found.key} has nothing to judge: the run has no parts"))

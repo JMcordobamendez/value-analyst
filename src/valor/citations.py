@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from itertools import accumulate, groupby, takewhile
 from operator import itemgetter
@@ -353,6 +353,11 @@ def _place(text: str, locator: str) -> list[str]:
 def as_matched(printed: str) -> str:
     """A text of ``printed_places`` as quotations are compared with it (``normalise_for_match``)."""
     return printed.replace("\n", " ").casefold()
+
+
+def on_page(quote: str, page_text: str) -> bool:
+    """The quotation is in the text of a stored page: the rule of a citation of ``p. N``."""
+    return occurs(_pieces(quote), as_matched(fold_lines(page_text)))
 
 
 def places(source: Source, locator: str, cache: dict | None = None) -> list[str]:
@@ -691,9 +696,12 @@ def _take_in(line: str) -> str:
 
 
 def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
-           min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
+           min_words: int = MIN_QUOTE_WORDS,
+           recorded: Collection[tuple[int, str]] = ()) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
-    dict, one for a whole check) keeps what was read and normalised of each source, which is the cost."""
+    dict, one for a whole check) keeps what was read and normalised of each source, which is the cost.
+    ``recorded``: the pages and words (``normalise_for_match``) of the quotations that the records of this
+    document were made with; one of them, cited on its page, needs no more words."""
     cache = {} if cache is None else cache
     pieces = _pieces(quote)
     if not pieces:
@@ -704,7 +712,9 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
                                       f"least ({short[0]!r} has fewer): quote the sentence, not words "
                                       "picked out of it")
     try:
-        short_of_words = _text_words(pieces) < min_words
+        at = PAGE.fullmatch(locator)
+        as_recorded = at and not at[2] and len(pieces) == 1 and (int(at[1]), pieces[0]) in recorded
+        short_of_words = _text_words(pieces) < min_words and not as_recorded
         row = _quoted_row(pieces, source, locator, cache) if short_of_words else True
         if row is not True:
             return "citation_quote_too_short", (

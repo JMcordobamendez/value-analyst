@@ -16,8 +16,8 @@ GENERAL, PROPERTY_OWNER, DEVELOPER = "general", "property_owner", "developer"
 HOLDING = "holding"  # a candidate of the sum of the parts: never the kind of a company
 BANK, INSURER = "bank", "insurer"
 FINANCIAL = (BANK, INSURER)
-# No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
-NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
+# The kinds no command is answered yet: none. A plan that adds a kind closes it here until it is done.
+NOT_READY: frozenset[str] = frozenset()
 # ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
 LATER_INSURERS = ("reinsurer", "composite")
 
@@ -38,6 +38,8 @@ class RuleOut:
     ratios: tuple[str, ...] = ()  # the market ratios
     yields_kept: str | None = None  # a yield is still shown when its name starts so...
     yields_ruled: str | None = None  # ...and does not start so
+    quoted: bool = True  # False: a ruled out figure of the latest period has no reference to be quoted by
+    evs: bool = False  # the enterprise values too, not only what is divided by them
 
 
 # spec of real estate, D5
@@ -59,6 +61,60 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
     reason="kind_rule", ratios=("ev_ebit",),
     # the simple yields are shown, but those built on the flow before leases
     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
+
+
+# spec of insurers, E: what an insurer is not asked, and the two figures it gives on its own basis
+INSURER_RULE_OUT = RuleOut(frozenset({
+    # no free cash flow: the cash is premiums collected for claims not yet paid
+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_simple",
+    "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
+    "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
+    # nor the operating cash flow of a latest period: it is mostly money of the insured
+    "cfo",
+    # investments are part of the business, and there is no capital employed apart from customers' money
+    "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    # the investments are not spare cash, and the balance sheet is not split current and not current
+    "net_debt", "net_debt_with_noncurrent_securities", "net_debt_ebit", "net_debt_leases_ebit",
+    "ebit_without_leases", "net_debt_ebit_ex_leases", "net_debt_own_cash", "net_debt_own_cash_ebit",
+    "interest_cover", "interest_cover_paid",
+    # no liquidity, as in a bank: the balance is not split, and a sum with parts taken as zero misleads
+    "liquid", "current_ratio",
+    # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
+    "roe", "payout", "dps_over_eps",
+    # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
+    "revenue", "gross_profit", "ebit", "net_margin", "net_profit_attrib_margin",
+    "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
+    "falling_revenue_years"}),
+    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)
+
+
+# banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and
+# interest is the cost of sales. ``roe`` and the goodwill ratios still say something.
+BANK_RULE_OUT = RuleOut(frozenset({
+    "roce", "roic", "roic_with_leases", "gross_margin", "ebit_margin", "net_margin",
+    "net_profit_attrib_margin",
+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_before_split",
+    "fcf_simple", "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc",
+    "cash_conversion", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "accruals", "capex_revenue", "sbc_revenue",
+    "financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities", "leases",
+    "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases", "net_debt_ebit_ex_leases",
+    "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
+    "current_ratio", "client_float",
+    # the lines of a latest period (``latest.comparison``) that no annual series holds under these names
+    "gross_profit", "ebit", "cfo",
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
+    "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
+    # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
+    # the coupon of the AT1
+    "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
+    "payout", "dps_over_eps",
+    # no sales: what a filing tags as revenue is not what a bank earns, so its growth says nothing
+    "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
+    "falling_revenue_years"}),
+    reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)
 
 
 @dataclass(frozen=True)
@@ -86,8 +142,17 @@ class KindSpec:
     qualifiers: tuple[str, ...] = ()  # compulsory on every printed measure of it
     pending_code: str | None = None  # the error of a candidate that has not answered everything
     takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
+    capital_names: bool = False  # «CET1», «NIIF 17» and the like need no source in its note
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
     intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
+    # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
+    # figures of that account; its analysis has the insurer block, and Graham asks it its own way
+    insurance: bool = False
+    bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
+    debt_lines_hidden: bool = False  # the report does not print its tagged debt lines: they may hold a part
+    # valued on its equity: PER on the owners' profit after the coupon over the shares at the close, the
+    # tangible book, and no size, current ratio or long-term debt in Graham
+    valued_on_equity: bool = False
     rents_are_revenue: bool = False  # with no tag of revenue, its tagged rents are its revenue
 
 
@@ -96,17 +161,27 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              comparable=True, has_parts=True, by_pdf=True),
     KindSpec(PROPERTY_OWNER, "patrimonialista", "empresas inmobiliarias", block="real_estate",
              diluted_shares=True, restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
-             rents_are_revenue=True,
+             debt_lines_hidden=True, rents_are_revenue=True,
              judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
     KindSpec(DEVELOPER, "promotora", "empresas inmobiliarias", block="real_estate", diluted_shares=True,
-             restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT, rents_are_revenue=True,
+             restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT, debt_lines_hidden=True,
+             rents_are_revenue=True,
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
-             intangibles_total=True),
+             capital_names=True, intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT,
+             valued_on_equity=True,
+             judgement_keys=("banca.provisiones", "banca.depositos")),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
+             pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
+             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True,
+             judgement_keys=("seguros.reservas",)),
 )}
+
+
+def unquoted_reasons() -> frozenset[str]:
+    """The reasons of the rules whose refused figures cannot be quoted (``references``)."""
+    return frozenset(s.rule_out.reason for s in SPECS.values() if s.rule_out and not s.rule_out.quoted)
 
 
 def spec(kind: str | None) -> KindSpec:
@@ -128,6 +203,11 @@ def pending(candidate: Mapping[str, Any] | None) -> str | None:
 def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
     """The kind a record is made for: a candidate bank or insurer records as one before it is accepted."""
     return pending(candidate) or kind
+
+
+def is_open(kind: str) -> bool:
+    """Whether some command answers this kind yet (``NOT_READY``)."""
+    return kind not in NOT_READY
 
 
 def financial(kind: str, candidate: Mapping[str, Any] | None) -> str | None:

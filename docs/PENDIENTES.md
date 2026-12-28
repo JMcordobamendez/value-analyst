@@ -776,6 +776,14 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
   intermedios) se crea sin los informes, las condiciones ni la norma que sí reciben el análisis anual y Graham
   (`breaks.grid_inputs`). Importa con la NIIF 18 en 2027. Coste hasta entonces: ninguno conocido.
 
+## Cifras leídas en una imagen: lo que tapa y no se ve
+
+`valor image-table` rechaza la imagen con texto encima (aunque empiece fuera) y la que lleva encima un
+relleno opaco, un trazo opaco de 2 pt o más, o un sombreado dibujado después. No mira: un trazo más fino (un
+guion de 1 pt blanco taparía un signo menos), ni el recorte de un relleno por una máscara de recorte (rechaza
+de más), ni un modo de mezcla.
+Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que la imagen guarda.
+
 ### Revisión final de la base de financieras (2026-12-27)
 
 - **Una empresa solo de PDF con una aseguradora dentro y sin `insurance_liabilities` registrado se compara a través
@@ -783,3 +791,16 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
   los pasivos por seguros etiquetados o registrados; un PDF no etiqueta, y sin el registro no hay cifra que mirar.
   Coste: crecimientos y medias de 2022 sobre bases distintas, sin aviso.
 
+## Cifras leídas en una imagen: el año
+
+- **Una rentabilidad por ciudad o por sector con el año solo en el título se rechaza** (`image_year_not_named`).
+  Qué: en una columna sin año, entre varias, el cociente no se acepta aunque el título diga el año. Es a
+  propósito: esas columnas pueden ser «Importe» y «Saldo inicial», y una cifra mala dentro cuesta más que
+  diez rechazos. Así, el rendimiento por zonas («Paris 8e | Total») con el año solo en el título no entra.
+  Coste: la cifra queda como hueco.
+- **Las palabras sin número que rechazan son una lista, y una lista no se cierra.** Qué: se rechazan el saldo
+  inicial («al inicio», «début de période»), lo reexpresado, los objetivos y las previsiones, «Pro forma»,
+  «Plan 2025» y «PF 2025»; «Publié» se admite. Otra palabra que diga lo mismo pasaría. Coste: una cifra de
+  otro año o que la empresa no ha publicado como tal; la quedan los peritos, que ven la imagen.
+- **Un número de dos cifras unido a otro que parece un mes es un año.** Qué: un tramo como «10-20 años» en un
+  epígrafe usado por la comprobación se toma por octubre de 2020 y rechaza la tabla. Coste: un hueco.

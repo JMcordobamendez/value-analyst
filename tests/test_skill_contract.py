@@ -160,7 +160,7 @@ FINDING = re.compile(
     r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
 RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
                     r"PdfError|AnalysisError|VerbatimError|CliError|TextError|PdfFetchError|CandidateError|"
-                    r"PdfImportError|PrintedError|LabelError|KindError)\(\s*\"([a-z][a-z0-9_]*)\"")
+                    r"PdfImportError|PrintedError|LabelError|KindError|ImageError)\(\s*\"([a-z][a-z0-9_]*)\"")
 # Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
 OTHER_FORMS = {
     "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
@@ -435,9 +435,12 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it;
     # ``printed-measure`` needs a PDF page and a property company: test_printed_cli runs it
     # ``group-part`` needs a PDF page: test_parts_record runs it
+    # ``image-table`` and ``image-return`` need a PDF with a picture: test_image_table and
+    # test_image_return run them
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-text", "pdf-rasterise", "pdf-import",
                 "pdf-recheck",
-                "share-count", "own-cash", "printed-measure", "group-part"}
+                "share-count", "own-cash", "printed-measure", "group-part", "image-table", "image-return",
+                "pdf-mark", "register-print"}  # the last two need a document: test_bank_cli runs them
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name
@@ -628,7 +631,12 @@ def test_the_errors_of_printed_measure_are_the_codes_the_command_can_give():
     from valor.printed import TRANSLATED
 
     raised = set(re.findall(r'PrintedMeasureError\(\s*"([a-z_]+)"', module_text("printed.py")))
-    given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
+    # a figure read in a picture: the codes of its gates (two chosen by a variable), of a reader's folder
+    # that is no longer as the engine left it, and of a page or a PDF that cannot be read
+    picture = {c for m in ("imagemeasure.py", "imagecheck.py", "imageread.py", "imagefolder.py")
+               for c in re.findall(r'ImageError\(\s*"([a-z_]+)"', module_text(m))}
+    picture |= {"image_cell_not_percent", "image_cell_not_amount", "page_out_of_range", "pdf_unreadable"}
+    given = raised | picture | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
     assert set(CONTRACT["commands"]["printed-measure"]["errors"]) == given
 
 

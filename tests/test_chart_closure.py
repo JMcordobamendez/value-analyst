@@ -58,7 +58,7 @@ ROLES = {
     "net_profit_attrib": ("metric", ()),
     "eps_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
     "eps_diluted": ("metric", ()),
-    "shares_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
+    "shares_basic": ("metric", ()),  # blocks.py, sharecount.py: the cross-checks of a recorded share count
     "shares_diluted": ("metric", ()),
     "dps": ("metric", ()),
     "cash": ("metric", ()),
@@ -124,7 +124,7 @@ ROLES = {
     "other_investing": ("display", ()),
     "cfi": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
     "dividends_paid": ("metric", ()),
-    "buybacks": ("display", ()),
+    "buybacks": ("metric", ()),  # blocks.py: the scale of a recorded repurchase
     "share_issuance": ("display", ()),
     "debt_issued": ("metric", ()),
     "debt_repaid": ("metric", ()),
@@ -150,7 +150,8 @@ NO_US_CANDIDATE = {
 }
 
 SRC = Path(valor.__file__).parent
-READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "metrics/*.py")
+READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "bank.py",
+           "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
 # them); they do not compute anything from a line, so they count as support. capexzero.py judges a
 # stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.
@@ -173,9 +174,14 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # printed.py (banks, phase 1) compares recorded dividends with the tagged line, only to note that they
 # differ.
 # breaks.py names the lines each accounting standard moves, only to cut a series there.
+# banktags.py takes the day each year closes from the total assets, at the fetch, to read the tags of a
+# bank: no figure of the report comes from it.
+# kinds.py names lines only to rule their rows out for a kind.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
+              "banktags.py", "kinds.py",
+              "banknote.py")  # banknote.py names the lines a ratio is built on, only to cut it with them
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

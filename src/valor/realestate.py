@@ -54,7 +54,7 @@ class Kind:
     also: str | None
     candidate: dict[str, str] | None  # what the rule cannot settle, until a person answers it
     evidence: dict[str, Any]  # date, owned, development, and the concepts read
-    set_by_hand: dict[str, str] | None  # {"reason", "at"}; its judgement id is always 1
+    set_by_hand: dict[str, Any] | None  # {"reason", "at"[, "looked_at"]}; its judgement id is always 1
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -70,11 +70,13 @@ class Choice:
 
 
 class KindError(Exception):
-    """An answer that cannot be taken: ``code`` is ``usage``, ``kind_refused`` or ``kind_not_ready``."""
+    """An answer that cannot be taken: ``code`` is ``usage``, ``kind_refused`` or ``kind_not_ready``.
+    ``extra`` goes to the error as it is: the ``reason`` of a refusal."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, **extra: str):
         super().__init__(message)
         self.code = code
+        self.extra = extra
 
 
 def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | None:
@@ -191,10 +193,28 @@ def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) ->
     if choice.kind == AUTO:
         return found
     if choice.kind in kinds.FINANCIAL:  # a candidate: no figure is computed until everything is answered
+        before = (stored.set_by_hand or {}) if stored is not None else {}
+        looked = {"looked_at": before["looked_at"]} if "looked_at" in before else {}
         return replace(found, kind=GENERAL, also=None, candidate={"kind": choice.kind},
-                       set_by_hand={"reason": choice.reason, "at": at})
+                       set_by_hand={"reason": choice.reason, "at": at, **looked})
     return replace(found, kind=choice.kind, also=choice.also, candidate=None,
                    set_by_hand={"reason": choice.reason, "at": at})
+
+
+def said_no_insurer(choice: Choice | None, stored: Kind) -> bool:
+    """Has a person said the company is no bank or insurer: ``general`` in this answer or, with no answer
+    now, any kind given by hand before?"""
+    if choice is not None:
+        return choice.kind == GENERAL
+    return stored.set_by_hand is not None and not stored.candidate
+
+
+def said_general(choice: Choice | None, stored: Kind | None) -> bool:
+    """Has a person said the company is ``general``: in this answer or, with no answer now, in one kept?"""
+    if choice is not None:
+        return choice.kind == GENERAL
+    return (stored is not None and stored.set_by_hand is not None and not stored.candidate
+            and stored.kind == GENERAL)
 
 
 def raw_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:

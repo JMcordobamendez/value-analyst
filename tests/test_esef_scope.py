@@ -137,7 +137,8 @@ def test_finecobank_is_refused_before_anything_is_stored(tmp_path):
         fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "d", *load_ifrs(), lei, name="FinecoBank")
     assert str(refused.value) == (
         "FinecoBank is a financial company (bank: ifrs-full:DepositsFromCustomersAtAmortisedCost is "
-        "87.0 % of Assets at 2025-12-31): banks and insurers are out of scope in phase 1")
+        "87.0 % of Assets at 2025-12-31): if it is a lender, run valor fetch again with --kind bank and "
+        "--kind-reason")
     assert store.companies() == []
 
 
@@ -262,3 +263,26 @@ def test_the_frozen_companies_are_answered_as_before(name):
     assert bodies
     for body in bodies:
         assert financial_kind(read_report(body.read_bytes(), filing_id=body.name).facts) is None
+
+
+SPENT = "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued"
+YEAR_START = date(2025, 1, 1)
+
+
+def test_the_revenue_of_insurance_alone_and_small_still_names_an_insurer():
+    assert financial_kind([*BASE, f("ifrs-full:InsuranceRevenue", 5, start=YEAR_START)])[0] == "insurer"
+
+
+@pytest.mark.parametrize("value", [5, 29, -29])
+def test_the_expenses_of_insurance_alone_and_small_beside_the_sales_name_nobody(value):
+    assert financial_kind([*BASE, f(SPENT, value, start=YEAR_START)]) is None
+
+
+@pytest.mark.parametrize("facts", [
+    [*BASE, f(SPENT, 30, start=YEAR_START)], [*BASE, f(SPENT, -30, start=YEAR_START)],
+    [total(1000), f(SPENT, 5, start=YEAR_START)],  # no sales: nothing says it is small
+    [*BASE, f(SPENT, 5, start=date(2025, 7, 1))],  # no sales of its period
+    [*BASE, f(SPENT, 5, start=YEAR_START), f(INSURANCE_HELD, 5)],  # not alone
+], ids=["large", "large below zero", "no sales", "other period", "beside a balance"])
+def test_the_expenses_of_insurance_large_or_in_company_name_an_insurer(facts):
+    assert financial_kind(facts)[0] == "insurer"

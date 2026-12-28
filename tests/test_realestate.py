@@ -227,8 +227,8 @@ def test_the_answer_of_the_options_of_fetch(args, expected):
     (("auto", "developer", None), "kind_refused"),
     (("property_owner", "property_owner", "r"), "kind_refused"),
     (("developer", "developer", "r"), "kind_refused"),
-    (("bank", None, "r"), "kind_not_ready"),
-    (("insurer", None, "r"), "kind_not_ready"),
+    (("reinsurer", None, "r"), "kind_not_ready"),
+    (("composite", None, "r"), "kind_not_ready"),
     (("bank", "developer", "r"), "kind_refused"),
     (("bank", None, ""), "usage"),
     (("property_owner", "insurer", "r"), "kind_refused")])
@@ -510,3 +510,11 @@ def test_an_ordinary_frozen_company_is_general_with_no_candidate_and_no_new_key(
     store, report, _ = _frozen(name, lei, tmp_path)
     assert "kind" not in detail(store, lei) and "real_estate" not in detail(store, lei)
     assert report.kind is None
+
+
+@pytest.mark.parametrize("options", [{}, {"kind": "property_owner", "kind_reason": "a landlord"}])
+def test_a_property_owner_with_a_small_captive_enters(tmp_path, options):
+    """7 % of its assets owed to the insured, under the name an industrial group tags too."""
+    held = fact("ifrs-full:InsuranceContractsThatAreLiabilities", 70 * 10**6, END)
+    store, _ = fetch(property_company(tmp_path, extra=[held]), tmp_path, **options)
+    assert len(store.companies()) == 1

@@ -290,6 +290,10 @@ def test_a_window_with_several_holes_names_every_year_it_lacks():
 
 
 FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family whose cell sentence differs
+    'record_against_tag:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: '
+        'no se usa ninguna'
+    ),
     'gross_over_rents': (
         'la cifra de ventas son los ingresos por alquiler: un beneficio bruto o un margen bruto sobre ellos '
         'no dicen nada'
@@ -478,6 +482,105 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'first_year_of_standard': (
         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
+    ),
+    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
+    'customer_loans_not_answered': (
+        'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
+    ),
+    'bank_tag_missing:deposits': (
+        'el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano'
+    ),
+    'bad_loan_bases_differ': (
+        'los dudosos, su base y la morosidad no están anotados sobre la misma exposición'
+    ),
+    'bad_loans_disagree': 'la morosidad que publica el banco no sale de dividir sus dos importes',
+    'coverage_disagrees': 'la cobertura que publica el banco no sale de sus provisiones y sus dudosos',
+    'cet1_bases_differ': 'el capital, los activos ponderados y la ratio no son de las mismas reglas y fecha',
+    'cet1_disagrees': 'la ratio CET1 que publica el banco no sale de dividir sus dos importes',
+    'bank_tag_conflict:held_for_sale': (
+        'el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan'
+    ),
+    'bank_tag_conflict:discontinued': (
+        'el informe etiqueta dos cifras distintas del resultado de las actividades interrumpidas'
+    ),
+    'minorities_profit_not_tagged': (
+        'el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se '
+        'toma como cero'
+    ),
+    'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+    'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+    'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
+    'coverage_base_missing': (
+        'las provisiones o la cobertura publicada no dicen sobre qué base de dudosos están: no se sabe qué '
+        'se divide'
+    ),
+    'coverage_bases_differ': 'las provisiones, la cobertura publicada y los dudosos no son de la misma base',
+    'refund_place_unknown': (
+        'hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería '
+        'mayor o menor'
+    ),
+    'charge_bound_unknown': (
+        'los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se '
+        'sabe si la ratio sería mayor o menor'
+    ),
+    'charges_over_costs': (
+        'los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo '
+        'anotado'
+    ),
+    'bank_business_for_sale': (
+        'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+        'incluyen'
+    ),
+    'underwriting_result_unproved': (
+        'no se puede probar el resultado técnico con las cuatro cifras de la cuenta de seguros'
+    ),
+    'reinsurance_sign_unproved': (
+        'el resultado del servicio viene antes de reaseguro y nada prueba el signo del reaseguro: falta el '
+        'resultado del reaseguro copiado de la página, con su signo'
+    ),
+    'non_attributable_absent': (
+        'la cuenta no tiene gastos de asegurar fuera del resultado del servicio'
+    ),
+    'finance_result_not_split_and_portfolio_moved': (
+        'la cuenta junta los intereses con los cambios de tipos, y además en el año entró o salió una cartera'
+    ),
+    'finance_result_not_split': (
+        'la cuenta junta los intereses de los pasivos con el efecto de los cambios de tipos'
+    ),
+    'portfolio_moved': (
+        'en el año entró o salió una cartera: el saldo medio no corresponde al resultado'
+    ),
+    'span_year_missing:': (
+        'falta el margen de alguno de los años: no se hace la media con los demás'
+    ),
+    'fewer_than_three_ifrs17_years': (
+        'hay menos de tres años con la norma nueva de seguros'
+    ),
+    'insurance_record_against_tag:': (
+        'la cifra copiada del informe y la de las cuentas electrónicas se contradicen: no se toma ninguna'
+    ),
+    'combined_denominator_unknown': (
+        'no se sabe sobre qué ingresos se calcula el ratio combinado: con otra base podría cumplirse otra '
+        'definición'
+    ),
+    'combined_untried': (
+        'alguna de las definiciones del ratio combinado no se ha podido probar: falta una de sus cifras'
+    ),
+    'portfolio_unknown': (
+        'no se puede saber si en el año entró o salió una cartera: lo que lo diría no se puede leer'
+    ),
+    'record_off_scale:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas difieren en un factor de '
+        'escala (unas mil o un millón de veces): no se usa'
+    ),
+    'solvency_measures_not_used': (
+        'la empresa no usa medidas transitorias ni de ajuste: no hay un segundo ratio'
+    ),
+    'solvency_qualifiers_differ': (
+        'los fondos propios y el capital obligatorio no son del mismo perímetro, modelo o fecha'
+    ),
+    'combined_ratio_of_the_new_standard': (
+        'el ratio combinado anotado de ese año sale de las cuentas NIIF 17: no es de la norma antigua'
     ),
 }
 

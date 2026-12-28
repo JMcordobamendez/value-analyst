@@ -6,14 +6,14 @@
     python tools/report_baseline.py AAPL DIAGEO     # only those
 
 It exists to show that a change meant for one kind of company leaves the report of every other as it was.
-Each company is fetched from its frozen cache into a temporary store, offline, with a fixed quote, the frozen
-ECB rates and a fixed clock; then ``accounts``, ``metrics``, ``graham`` and ``report-tables`` run through the
-command line. Version stamps and the path of the temporary store are left out of the digests, so a new version
-of the chart alone moves nothing. An ESEF report has no share count on a cover, so those companies get one,
-and Pluxee its two overrides and its own cash: without them every figure with a price would be a dash, and a
-change there would not be seen. Those records go straight into the store, with a document that does not exist:
-they are the state to report on, not a test of how they are recorded. A company with no frozen cache in this
-checkout is an error, never a silent pass.
+Each company is fetched from its frozen cache into a temporary store, offline, with a fixed quote, the
+frozen ECB rates and a fixed clock; then ``accounts``, ``metrics``, ``latest``, ``graham`` and
+``report-tables`` run through the command line. Version stamps and the path of the temporary store are left
+out of the digests, so a new version of the chart alone moves nothing. An ESEF report has no share count on
+a cover, so those companies get one, and Pluxee its two overrides and its own cash: without them every
+figure with a price would be a dash, and a change there would not be seen. Those records go straight into
+the store, with a document that does not exist: they are the state to report on, not a test of how they are
+recorded. A company with no frozen cache in this checkout is an error, never a silent pass.
 """
 
 from __future__ import annotations
@@ -57,6 +57,8 @@ class Frozen(NamedTuple):
     shares: tuple[int, str] | None = None  # outstanding, and the day: not before the close of the last year
     overrides: tuple[tuple[str, str], ...] = ()  # concept, line item
     own_cash: tuple[int, int] | None = None  # fiscal year, amount
+    # recorded from the text of a report: measure, fiscal year, value, figure as printed
+    printed: tuple[tuple[str, int, str, str], ...] = ()
 
 
 # the answer the developer needs before any table is written
@@ -83,7 +85,13 @@ COMPANIES: dict[str, Frozen] = {
     "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
                      shares=(563_724_899, "2025-12-31")),
     "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
-                    shares=(18_669_031, "2025-12-31")),
+                    shares=(18_669_031, "2025-12-31"),
+                    # recorded from the text of a report only: no record read in a picture
+                    printed=(("total_debt", 2025, "235110000", "235110"),
+                             ("nav", 2025, "286000000", "286000"),
+                             ("nav_per_share", 2025, "15.36", "15.36"),
+                             ("net_initial_yield", 2025, "0.0375", "3.75"),
+                             ("minority_property", 2025, "2000000", "2000"))),
 }
 
 
@@ -109,7 +117,7 @@ def run(root: Path, *argv: str) -> dict[str, Any]:
 
 
 def record(root: Path, company_id: str, spec: Frozen) -> None:
-    """The share count and the own cash of the company, as rows of the store."""
+    """The share count, the own cash and the printed measures of the company, as rows of the store."""
     at, quotes = NOW.isoformat(timespec="seconds"), json.dumps(["baseline"])
     pdf = ("0" * 64, "baseline.pdf", 1, quotes, "baseline")
     db = sqlite3.connect(root / "valor.sqlite")
@@ -125,6 +133,18 @@ def record(root: Path, company_id: str, spec: Frozen) -> None:
                                   pdf_sha256, pdf_path, pdf_page, quotes, reason, reference, created_at)
                               VALUES (?,?,?,?,'units',?,?,?,?,?,'{}',?)""",
                            (company_id, year, str(amount), str(amount), *pdf, at))
+            for measure, year, value, typed in spec.printed:
+                page = json.dumps([{"figure": typed, "page": 1, "scale": None}])
+                db.execute("""INSERT INTO printed_measure (company_id, measure, fiscal_year, value, currency,
+                                  printed, quotes, definition, definition_page, basis, appraiser, holders,
+                                  pdf_sha256, pdf_path, reason, created_at)
+                              VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)""",
+                           (company_id, measure, year, value, "EUR", page, quotes,
+                            "a definition long enough to be one",
+                            "nta" if measure.startswith("nav") else None,
+                            "baseline" if measure.startswith("nav") else None,
+                            "parent" if measure == "nav" else None, "0" * 64, "baseline.pdf", "baseline",
+                            at))
     finally:
         db.close()
 
@@ -165,8 +185,8 @@ def outputs(name: str) -> dict[str, str]:
             store.close()
         record(root, company_id, spec)
         parts: dict[str, str] = {}
-        for command in ("accounts", "metrics", "graham", "report-tables"):
-            years = () if command == "graham" else ("--years", "10")
+        for command in ("accounts", "metrics", "latest", "graham", "report-tables"):
+            years = () if command in ("latest", "graham") else ("--years", "10")
             answer = plain(run(root, command, spec.ref, *years), str(root))
             if command == "report-tables":
                 answer.pop("markdown")  # the same tables, joined

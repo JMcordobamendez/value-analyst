@@ -12,6 +12,7 @@ from valor.metrics.blocks import (
     invested_capital,
     invested_capital_lines,
 )
+from valor.metrics.equity import owners_equity
 from valor.model import GROSS_OVER_RENTS
 
 
@@ -24,10 +25,15 @@ def _ratio(top: Decimal, opening: Decimal, closing: Decimal, average: Decimal, w
 
 
 def roe(g: Grid, y: int) -> Val:
-    def equity(t: int) -> Val:
-        return g.v("equity_attrib", t)
+    # a bank that tags total equity alone: the owners' figure, by the rule its ROTE is computed with
+    lacking = g.spec.valued_on_equity and any(g.v("equity_attrib", t).value is None for t in (y - 1, y))
 
-    average = g.average(f"average_equity_attrib@{y}", y, equity, ["equity_attrib"])
+    def equity(t: int) -> Val:
+        found = g.v("equity_attrib", t)
+        return owners_equity(g, t) if found.value is None and g.spec.valued_on_equity else found
+
+    touched = ["equity_attrib", "total_equity", "minorities_bs"] if lacking else ["equity_attrib"]
+    average = g.average(f"average_equity_attrib@{y}", y, equity, touched)
     return calc(f"roe@{y}", lambda profit, avg, old, new: _ratio(profit, old, new, avg,
                                                                 "average_equity_attrib"),
                 g.v("net_profit_attrib", y), average, equity(y - 1), equity(y))

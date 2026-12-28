@@ -185,7 +185,6 @@ def test_a_body_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(tmp_path
 
 def test_the_download_is_cut_when_it_passes_the_cap_not_read_to_the_end(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "MAX_PDF_BYTES", 1000)
-    monkeypatch.setattr(fetch, "CHUNK", 100)
     served = []
 
     class Endless(httpx.SyncByteStream):

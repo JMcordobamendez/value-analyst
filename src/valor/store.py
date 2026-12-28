@@ -319,8 +319,60 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
     WHERE removed_at IS NULL;
 """
 
+# what is said of a document by its bytes: we printed it, it holds the parent's accounts, it was replaced
+# Its version is its place in ``MIGRATIONS``, written nowhere else: a step merged first goes before it.
+SCHEMA_DOCUMENT_MARKS = """
+CREATE TABLE document_mark (
+    pdf_sha256 TEXT NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
+    address TEXT,  -- of a page we printed: where the register gives it
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (pdf_sha256, mark));
+ALTER TABLE printed_measure ADD COLUMN group_page INTEGER;
+"""
+
+# Figures printed as images: what a recorded figure was read from, and the pictures whose two readings
+# disagreed (no second try).
+SCHEMA_IMAGES = """
+ALTER TABLE printed_measure ADD COLUMN image TEXT;
+CREATE TABLE IF NOT EXISTS image_refusal (
+    company_id TEXT NOT NULL REFERENCES company(company_id), pixels_sha256 TEXT NOT NULL,
+    picture_sha256 TEXT NOT NULL, pdf_sha256 TEXT NOT NULL, page INTEGER NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (company_id, pixels_sha256));
+"""
+
+# a mark is withdrawn, not deleted: one active mark of each name, and the withdrawn ones kept. The step of the
+# marks existed without ``removed_at`` when this one was written; a store of the banks' own branch may have
+# the table already in this form, and ``_migrate`` then leaves it as it is, with what it has withdrawn.
+SCHEMA_MARKS_WITHDRAWN = """
+CREATE TABLE document_mark_new (
+    pdf_sha256 TEXT NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
+    address TEXT,  -- of a page we printed: where the register gives it
+    created_at TEXT NOT NULL,
+    removed_at TEXT);
+INSERT INTO document_mark_new (pdf_sha256, mark, address, created_at)
+    SELECT pdf_sha256, mark, address, created_at FROM document_mark;
+DROP TABLE document_mark;
+ALTER TABLE document_mark_new RENAME TO document_mark;
+CREATE UNIQUE INDEX document_mark_active ON document_mark (pdf_sha256, mark) WHERE removed_at IS NULL;
+"""
+
+# The scale a share count was printed in. NULL: units. The figures stored are always in shares.
+SCHEMA_SHARE_SCALE = """
+ALTER TABLE share_count ADD COLUMN scale TEXT;
+"""
+
+# The scale of the treasury shares when the report prints it apart. NULL: that of the ordinary shares.
+SCHEMA_TREASURY_SCALE = """
+ALTER TABLE share_count ADD COLUMN treasury_scale TEXT;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
+                         SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES,
+                         SCHEMA_MARKS_WITHDRAWN, SCHEMA_SHARE_SCALE,
+                         SCHEMA_TREASURY_SCALE]
 
 
 # The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
@@ -489,9 +541,23 @@ class Store:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
             raise self._newer(version)
-        for number in range(version, len(MIGRATIONS)):
+        tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "image_refusal" in tables and "document_mark" not in tables:
+            # a store of the pictures' branch: its step of the pictures had the place of the marks'
             self.conn.executescript(
-                f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
+                f"BEGIN;\n{SCHEMA_DOCUMENT_MARKS}\nPRAGMA user_version = {version + 1};\nCOMMIT;")
+            version += 1
+        scaled = "scale" in {r[1] for r in self.conn.execute("PRAGMA table_info(share_count)")}
+        if scaled and "document_mark" not in tables:
+            version -= 1  # a store of the scale's branch: its step had the place of the marks'
+        for number in range(version, len(MIGRATIONS)):
+            step = MIGRATIONS[number]
+            if step is SCHEMA_MARKS_WITHDRAWN and "removed_at" in {
+                    r[1] for r in self.conn.execute("PRAGMA table_info(document_mark)")}:
+                step = ""  # already in the new form: copying it would bring a withdrawn mark back
+            if step is SCHEMA_SHARE_SCALE and scaled:
+                step = ""
+            self.conn.executescript(f"BEGIN;\n{step}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
 
     @property
     def schema_version(self) -> int:

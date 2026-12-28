@@ -29,6 +29,23 @@ royalties, «other revenue»), however small, the revenue is a gap: read the tot
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
+## Before the tables
+
+Before `valor report-tables`. Record with `valor printed-measure` as
+`references/printed-measures.md` says: `total_debt` first, then `fair_value_change`,
+`jv_result_in_operating_result` and `disposal_and_bargain_gains`, each with its effect or as `absent`, then
+the rest of the list of your reference. Close the two latest years. Go further back only for
+`diluted_shares`, from the oldest report that can be opened (five years back or more if possible), and
+for what the note argues with, such as the margin of the previous cycle. It is done when
+`valor metrics <TICKER>` shows no gap in the latest year that a record of this step (a printed measure, an
+override, a share count, an own cash) could close, and each item of your reference's list that the report
+prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
+stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
+`diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
+about the FFO is read and settled before `valor report-tables`.
+
+A property company records `diluted_shares` of the latest year before `valor share-count` (`valor printed-measure`): its tagged accounts give no average of shares, and the count is checked against that figure.
+
 ## What the engine gives
 
 Tables `metrics_real_estate`, `ffo`, `printed_measures` and, where the company does not also develop, `price_discount`.
@@ -48,7 +65,8 @@ The figures that carry the argument:
   It needs `nav` and `nav_per_share` of one basis, appraiser and holders, and `net_initial_yield`, all of the last year.
   `nav` is the parent's, so the buildings of the minorities are not the shares': record `minority_property`, the
   investment property at fair value of the non-controlling interests, where the company prints it (column
-  «Non-controlling interests» of the EPRA LTV table, or the note on them). Without it, up to 5 % of total
+  «Non-controlling interests» of the EPRA LTV table, or the note on them; if the report prints it, or
+  `net_initial_yield`, only as a picture, `references/printed-measures.md` says how it is read). Without it, up to 5 % of total
   equity the rows are computed with their buildings inside and the table says which way that errs; above 5 %
   they are gaps. If the balance does not say whether there are minorities, the table says so.
   With it recorded the table says how much was taken out; under a tenth of their equity the rows are gaps: check

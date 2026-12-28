@@ -73,7 +73,7 @@ def test_the_spanish_legend_explains_every_mark_the_engine_prints():
     from valor.marks import MARKET, NO_VALUE, legend, mark_of, split_mark
     from valor.model import Flag, Status
 
-    flags = [Flag.ESTIMATE, Flag.JUDGEMENT, Flag.RESTATED, "gate_unchecked", "basis_unknown",
+    flags = [Flag.ESTIMATE, Flag.JUDGEMENT, Flag.IMAGE, Flag.RESTATED, "gate_unchecked", "basis_unknown",
              Flag.NOT_IN_LATEST_PRESENTATION, Flag.BASIS_BREAK, Flag.CARVE_OUT]
     printed = {mark_of(Decimal(1), status, [*extra, flag])
                for status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
@@ -90,6 +90,6 @@ def test_the_spanish_legend_explains_every_mark_the_engine_prints():
 
 def test_legend_and_legend_es_keep_the_same_keys_in_the_same_order_with_the_new_marks():
     assert list(LEGEND_ES) == list(LEGEND) == [
-        "✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "R", "G", "S", "N", "M", "C", "—"]
+        "✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "I", "R", "G", "S", "N", "M", "C", "—"]
     for key in ("P", "P½", "P¹", "C"):
         assert LEGEND[key] and LEGEND_ES[key] and LEGEND_ES[key] != LEGEND[key]

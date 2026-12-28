@@ -14,10 +14,16 @@ and marks them as printed.
 - A figure is typed without marks of thousands, with at most a decimal point, whatever the page does: «64.250»
   and «31,400» are refused as ambiguous: type `64250@41` or `31400@42` in a part, 31400 after `--value`. No
   sign is typed.
-- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`) is the number before the sign,
+- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`, `rote_printed`,
+  `efficiency_printed`, `bad_loan_ratio`, `coverage_printed`, `cet1_ratio_printed`, `cet1_requirement`, `lcr`, `nsfr`, `combined_ratio`, `loss_ratio`, `expense_ratio`, `risk_adjustment_confidence`, `solvency_ratio`, `solvency_ratio_unadjusted`) is the number before the sign,
   3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
-  `development_result`, `development_margin`, `company_ffo`).
+  `development_result`, `development_margin`, `company_ffo`, `rote_printed`, `bond_hedges`).
+- One rule for every typed sign (`--negative`, `+<figure>`, `-<figure>`): a sign the page prints always wins. A sign
+  is typed only for a figure printed with none, or in brackets where the brackets may mean either. A figure next to
+  what may be a minus is answered with a warning: check it.
+- Of an insurer, `--negative` also for `insurance_service_result`, `reinsurance_result`,
+  `insurance_finance_result`, `investment_result` and `valuation_adjustments`.
 - `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
   `disposal_and_bargain_gains`, `development_one_off_sales`, `impairments`, `financial_value_change`,
   `tax_on_adjustments`, `jv_adjustments`, `minority_adjustments`, `hybrid_coupon` and `trading_margin`; `absent`
@@ -35,8 +41,8 @@ and marks them as printed.
   and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
-  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
-  `company_ffo`.
+  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book`,
+  `company_ffo` and `combined_ratio`.
 - `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
   also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
   the figure attributable to the parent when it is printed, often in a footnote.
@@ -53,8 +59,14 @@ and marks them as printed.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
 - A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
   just above it, as one passage that runs as the page does.
-- A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared. A page of two
-  columns comes interleaved: quote one line.
+- A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared, when recording
+  and in the note: as the document stores it. Where the file holds one column after the other, as a printed
+  web page does, a row that crosses the two columns is not in it: quote one line of one column.
+- Two figures side by side with a space between them may be one figure grouped with it. Where the page prints
+  them a column apart they are read as two; where it does not say so for certain, cut the quotation after the
+  figure.
+- The quotation of a record, as it is and cited on its page, is accepted in the note even if it is shorter
+  than the five words a note asks.
 - To take one back: `valor printed-measure <company> remove <id>`. A `diluted_shares` that a share count was
   checked against is not removed while the count stands (`printed_measure_backs_share_count`): take the count
   back first. After a removal, `valor report-tables` again.
@@ -108,6 +120,73 @@ debt where step 3 of the workflow says or `total_leases` below asks for it, the 
 4. The rest of the list of your reference.
 
 **Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
+
+## A figure printed as a picture
+
+Some reports paste a table as an image: the page shows the figure and `valor pdf-text` does not. Only
+`net_initial_yield` and `minority_property` can be read so, and only when the report prints them nowhere as text.
+Every other measure that is only in a picture is a gap. You do not read the figure: two readers do, blind, and
+the engine accepts it only if their copies agree and the table's own numbers hold it.
+
+1. Find the page: the one whose text has the heading or the words around the table and not the figure.
+   `valor image-table <pdf> --page <n>` lists its pictures; `refused` says why one cannot be read.
+   `image_has_text`: read it from the text. `image_size_out_of_range`: a logo, a coloured band or a whole page.
+   `image_in_pieces` or `image_off_page`: the table is not read, and the figure is a gap. If more than one
+   picture is left, take first the one whose `box` sits where the table is on the page.
+2. Run `valor image-table <pdf> --page <n> --image <k> --out <folder>` **twice**, with a new temporary folder for
+   each run, its name saying nothing of the company or the figure. Each run makes the folder of one reader
+   inside it, named by the engine: the `folder` of its answer.
+3. Dispatch the agent `value-image-reader` once per folder, one with the model sonnet and one with opus, both in
+   one message. Each prompt is the `folder` of its answer and the name of its model and **nothing else**: no
+   company, no measure, no figure, no page. Give a reader nothing of what the other answered and nothing of the
+   figure you expect. You never open the picture before the record is made.
+4. Each reader saves its own return (`valor image-return`), as an auditor does: you never run that command,
+   write a return or edit one, and a return is never replaced. A return that was read and refused counts as
+   the try, and so does `image_already_returned`: the figure goes to «Lo que no sé». Only a reader whose answer
+   never reached the command as JSON is dispatched again, same folder, same words.
+5. Record it with `valor printed-measure`, with `--url` and `--published` as any record of a PDF. The cell is named by its row label and
+   column heading as the returns write them, `--value` is what that cell prints (without marks of thousands,
+   with a point for the decimals, no sign, no percent sign), and `--scale` is the unit of the table:
+
+       valor printed-measure <TICKER> --measure minority_property --fiscal-year 2025 --value 986 \
+         --scale millions --pdf <pdf> --page 38 --readings <folder-a> <folder-b> \
+         --cell "Investment properties at fair value|Non controlling interest" \
+         --sum-row "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025" \
+         --anchor "Cash and cash equivalents|Group as reported 2025=cash" --reason "..."
+
+- **The check is compulsory.** `--sum-row "<column>; <column> = <column>"` (the figure's row),
+  `--sum-column "<row>; <row> = <row>"` (its column) or `--ratio "<row> / <row>"` (a percentage). The figure
+  must be a cell of the check, and the check must bound it within 1 %. Choose the sum the table itself draws.
+- **A sum is one block** of two terms or more, with the total at one end: every cell between them that prints a
+  number is a term (a dash or a zero is left out and is never named). The command takes no minus: each term
+  enters with the sign the table prints it with.
+- **A ratio** divides two amounts of the figure's column, neither of them the figure's row nor a percentage.
+- **The year** is the one that closes on the balance sheet date. No column, row or heading over the rows that
+  the command names may be of another year, a part of a year, a forecast or another date, nor say «previous»,
+  «prior», «comparative» or «N-1», and no column may say «current» or be one of changes
+  (`image_column_is_change`). The figure's column names the year itself. One exception: a column that names no
+  year («Non controlling interest»), checked only by sums along its row and with its anchor; then the total of
+  each sum, or the title, names it.
+- **An amount needs `--anchor`** `"<row>|<column>=<chart line>"`: another cell of the same picture, in a column
+  of the check, an amount of at least three digits that is at that scale the figure the accounts have that year
+  for a line of the chart (`cash`, `total_assets`, `total_equity`), and not the same figure the year before. A
+  percentage takes none and the note says so.
+- **The definition** of the yield is quoted from the text (`--definition`, `--definition-page`), as ever.
+- **The row or the column says what the figure is** (`image_row_refused`): net initial yield for the yield, never
+  topped-up, gross, reversionary or at 100%; non-controlling interests and investment property for the minorities.
+  Another cell is never tried until one passes: the figure stays a gap.
+- `image_readings_differ` or `image_already_refused`: the figure goes to «Lo que no sé». **No second try**,
+  no third reader, no typing it from your own reading. Never choose between two answers: run step 5 and let
+  the engine compare them, and what it says of them is final.
+- `figure_in_text`: the report prints it as text after all: record it from the text, with `--quote`.
+- Any other `image_*` code: read its message, and mend only what you typed (the cell, the check, the anchor,
+  the scale). Never try figures or checks until one passes.
+- **What cannot be checked stays a gap**, never a zero and never an estimate: a table that draws no sum or
+  ratio around the figure, deductions printed without their sign, an amount with no anchor in its picture, a
+  figure that is two cells added (`--part` does not take a picture), a zero or a negative percentage. Say in
+  «Lo que no sé» that the report prints it in a picture and why it was not recorded.
+- In the note the figure is `{{valor:printed.<id>:<year>}}`; its mark carries `I`. No `[cita]` or `[dato]`
+  quotes a picture.
 
 ## Which figure
 
@@ -192,16 +271,18 @@ that it adds is `--effect lowers`.
 3. **Which perimeter.** Consolidated, or with the company's share of its joint ventures? Never one over the other.
 4. **Is it printed twice?** Search the report for the same measure. Two values: choose one, and say the other and its page in
    `--reason` and in the note.
-5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
+5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé». A `net_initial_yield` or a
+   `minority_property` that the text does not print may be in a picture: «A figure printed as a picture».
 
 ## Shared by banks and insurers
 
-A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+Six measures are of both. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
 - `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
-  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+  passage that shows there is none, one fiscal year at a time; a bank says `--perimeter group` here too. A year not
+  answered is a gap, never a zero.
 - `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
   One booked as a liability is `--absent` here.
 - `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
@@ -212,10 +293,100 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
   record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
   in the note. The name of a programme decides nothing.
 - `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
-  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
+  treasury one ending in `/treasury`, which is subtracted: `--part "512000@210:thousands" --part "1500@233:thousands/treasury"`.
 - `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
   tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
+
+## Insurers
+
+Only a non-life insurer under the premium allocation approach; a figure that only an insurer has is refused in a
+company of another kind. A line of the accounts is recorded when no standard
+tag gives it or the tag holds only a part; the record replaces the tag and the report says both. What the report
+does not give is not recorded: it stays a gap.
+
+- Underwriting: `insurance_service_expenses`, `insurance_service_result`, `reinsurance_result`, `reinsurance_assets`,
+  `insurance_assets`, `reinsurance_liabilities`, `paa_liabilities`, `non_attributable_expenses`,
+  `reinsurance_expense`, `gross_written_premiums`.
+- `reinsurance_result`, when the service result is printed before reinsurance: record it with the sign of the page
+  (`--negative` when it lowers the result), even if the filing tags it. No identity holds its sign then, so the record
+  is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
+  gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
+- `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
+  account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
+  `-` takes): where the page prints none next to any figure, every one is typed (`--part=-1016@42 --part=+42@42`;
+  one `--part` alone for a single figure) and one missing is refused; the record says it was typed.
+  A printed sign stands: a typed one against it is refused.
+  A whole figure that is a charge is recorded with `--negative`: typed as positive it turns the cost of the float
+  round.
+- `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
+  `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
+  `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the
+  accounts; `loss_ratio` and `expense_ratio` are its two printed parts.
+- Claims of earlier years: `past_claims_estimate` with `--effect raises|lowers` and `--reinsurance net|gross`;
+  `gross` asks for `--reinsurers-part not_given|sign_unproved`. `risk_adjustment_service_change` with its effect.
+  `risk_adjustment_confidence` at each close. `--absent` only when the page shows there was none.
+- Investments: `invested_assets` at each close and `investment_result`.
+- Solvency: `solvency_ratio`, `own_funds`, `solvency_requirement` and `solvency_ratio_unadjusted`, each with
+  `--perimeter group|solo`, `--model standard|standard_usp|partial|internal` and `--as-of`, the close of the year.
+  `solvency_ratio_unadjusted --absent` when the company uses no transitional nor adjustment.
+  `scr_deferred_tax_adjustment` may say the same three, which must be those of the `solvency_requirement` it is
+  taken from. And `valuation_adjustments`.
+
+
+## A bank's figures
+
+The check of a candidate asks for a look, and computes nothing, when two figures do not fit: loans above the total
+assets at a close; a margin of interest over twice the gross margin; loans or total assets that change more than five
+times from one close to the next; a gross margin under 0.2 % or over 20 % of the assets. It names the two figures:
+read both on their pages, the scale first, and record again the one that is wrong. A negative margin of interest is
+looked at too: check its sign. A figure a thousand times smaller than what it may be is asked too: loans or a margin
+of interest, and insurance liabilities recorded with no tag under 0.1 % of the assets. A real bank can pass a limit:
+when the figures are read again and are right, Josemi may say so with `valor fetch` `--kind bank --kind-reason`
+`--checked "<what was looked at>" --lift <ids>`, at least five words and the id each pending line ends with. It
+lifts those figures and no others, never a part larger than its whole, a figure that changes
+is asked again, the report says «comprobado a mano», and it never lifts a refusal by kind. Two insurance tags that
+contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not
+beat a tag it does not round to (0.5 %):
+the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
+
+`customer_loans` is the line without bonds: `valor printed-measure` refuses a quotation that names debt securities
+(`printed_measure_loans_with_bonds`), unless it says they are left out («net of», «excluding», «sin»…). A tag of
+insurance liabilities over 3 % of the assets refuses the bank at once, with nothing recorded.
+What each means and where it is printed is in `references/bank.md`. Every one of them is a
+`valor printed-measure` that takes
+`--perimeter group`. A figure that only a bank has is refused in a company of another kind:
+
+- Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
+  when the tag is missing or gives another amount), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
+- Credit: `bad_loans`, `bad_loan_base`, `bad_loan_ratio`, `credit_provisions` and `coverage_printed` (each of those five with
+  `--base`), `refinanced_loans`, `foreclosed_net`.
+- Capital and funding: `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed` (each with `--rules` and `--as-of`),
+  `cet1_requirement`, `lcr` (`--average`), `nsfr` (`--as-of`), `insured_deposits`, `bonds_book`, `bonds_fair_value`,
+  `bond_hedges`.
+
+`regulatory_charges` is one record per year with one `--part` per amount, ending in the place where it was booked
+(`in_income`, `in_costs`, `separate`, `in_tax`, `in_equity`, `unknown`):
+`--part "8200@93:thousands/in_income" --part "150@94:thousands/in_tax"`. A place that holds part of it and prints no
+amount goes in `--unquantified in_income@93`, with a `--quote` of that page. `refinanced_loans`, `foreclosed_net`,
+`bond_hedges` and `regulatory_charges` take `--absent`.
+A charge is typed without a sign, printed in brackets or not; the place is said as the page shows it, `unknown`
+when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
+
+- A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
+  said by whoever records it, never read from the page, which may print every charge in parentheses. A year that ends in
+  a net refund is recorded with `--negative` (with no part typed `-`, every part is taken as a refund). Without it a sum
+  below zero is refused, and a sum of nothing always is.
+- `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
+  in parentheses: there the figure is typed with a plus, `--value=+415200` or `--part=+415200@93:thousands`, which says it is a
+  charge. A figure printed with a minus takes no `+`. A record of the other sign than the tagged figure is a conflict:
+  neither is used, so a tag with its sign wrong cannot be set right by a record.
+- `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
+- With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
+  not type it before the reference, and never type the number without it: the check of the note refuses it.
+- `rote_printed` and `efficiency_printed` are the bank's own: no change of the accounts cuts them. The row and the
+  reference of a year that may cross IFRS 17 (an insurer inside) or IFRS 18 (`efficiency_printed`) say so. For IFRS 17 the
+  engine knows of the insurer only by `insurance_liabilities`: a figure, or `--absent` in each year compared.
 
 ## Using one
 

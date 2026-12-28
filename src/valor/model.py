@@ -36,6 +36,7 @@ class Flag(StrEnum):
     INTERIM = "interim"  # unaudited, from a quarterly or half-year report: never in the 10 years
     RESTATED = "restated"
     BASIS_BREAK = "basis_break"
+    IMAGE = "image"  # read in a picture of a report: there is no text to check it with
     # The newest annual filing that presents this year no longer reports the line (it may now sit
     # inside another line): the value stays, as that older filing printed it. Mark N.
     NOT_IN_LATEST_PRESENTATION = "not_in_latest_presentation"

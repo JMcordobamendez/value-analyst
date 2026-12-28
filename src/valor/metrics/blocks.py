@@ -8,11 +8,12 @@ a variant, never the headline; restricted cash and client funds are never subtra
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+from valor import banktags, docmarks
 from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing, signed
 from valor.chart import load_chart
 from valor.debtsigns import (
@@ -209,14 +210,95 @@ DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
 TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
 PRINTED_NOTE = "printed_measure"
+AGAINST_TAG = "record_against_tag"
+SIGNED_TAGS = {"loan_impairment": "loan_impairment"}  # measure -> its tags, where either sign can be recorded
 UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kind that asks for one
+PARENT_UNPROVEN = "record_of_parent_document"  # of the parent's accounts, nothing saying it is the group's
+
+
+OFF_SCALE = "record_off_scale"  # :<measure or line>
+# a thousand or a million times, either way: what a scale read wrong does; any other difference is not one
+SCALE_FACTORS = (Decimal(1000), Decimal(1_000_000))
+SCALE_SLACK = Decimal("1.25")
+FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
+# the measures of a bank that stand in for a tag of ``banktags.TAGS``
+REPLACES_TAG = {"customer_loans": "loans", "net_interest_income": "net_interest_income",
+                "gross_income": "gross_income", "loan_impairment": "loan_impairment",
+                "insurance_liabilities": "insurance_liabilities"}
+# measure -> the tagged line of the same money
+TAGGED_LINE = {"dividends_paid": "dividends_paid", "share_repurchases": "buybacks"}
+# shares: any of the counts of the accounts, each on its own
+SHARE_MEASURES = ("shares_outstanding", "diluted_shares")
+SHARE_LINES = ("shares_diluted", "shares_basic")
+
+
+def off_scale(value: Decimal, tags: Sequence[Decimal]) -> bool:
+    """Whether every figure tagged, sizes only, is a factor of scale away from ``value``. A zero on either
+    side says nothing."""
+    size, held = abs(value), [abs(tag) for tag in tags if tag]
+    if not size or not held:
+        return False
+    return all(any(factor / SCALE_SLACK <= max(size, tag) / min(size, tag) <= factor * SCALE_SLACK
+                   for factor in SCALE_FACTORS) for tag in held)
+
+
+def _tags_of(g: Grid, measure: str, y: int) -> list[Decimal]:
+    """What the filing tags to compare a record with; nothing where it tags nothing."""
+    figures = g.raw.get(y, {})
+    if measure == TOTAL_DEBT:
+        debt = tagged_debt(g, y)
+        return [] if debt is None else [debt]
+    if measure == TOTAL_LEASES:
+        held = [v for line in LEASE_LINES if (v := g.v(line, y).value) is not None]
+        return [sum(held, Decimal(0))] if held else []
+    if measure in TAGGED_LINE:
+        found = g.v(TAGGED_LINE[measure], y).value
+        return [] if found is None else [found]
+    if measure in SHARE_MEASURES:
+        return [v for line in SHARE_LINES if (v := g.v(line, y).value) is not None]
+    if measure == "fair_value_change":
+        return [Decimal(raw)] if (raw := figures.get(FAIR_VALUE_TAG)) else []
+    if measure == "operating_costs":  # two tags added up, each as the formula reads it
+        read = [next((figures[c] for c in banktags.TAGS[key] if c in figures), banktags.CONFLICT)
+                for key in ("administrative_expense", "depreciation")]
+        return [] if banktags.CONFLICT in read else [sum(Decimal(value) for value in read)]
+    if key := REPLACES_TAG.get(measure):
+        return [Decimal(value) for concept in banktags.TAGS[key]
+                if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]
+    return []
+
+
+def off_scale_of(g: Grid, entry: Mapping[str, Any]) -> str | None:
+    """A record a thousand or a million times its tag, or the other way round: one of the two was read at
+    another scale, and nothing here can tell which. An insurer's lines are compared in ``insurer``."""
+    measure, y = entry.get("measure", ""), entry.get("fiscal_year")
+    if y is None or entry.get("value") is None or not off_scale(signed(entry), _tags_of(g, measure, y)):
+        return None
+    return f"{OFF_SCALE}:{measure}"
+
+
+def against_tag(g: Grid, entry: Mapping[str, Any]) -> str | None:
+    """A record of the other sign than every figure the filing tags for it: which of the two is right cannot
+    be told, so neither is read."""
+    if (key := SIGNED_TAGS.get(entry.get("measure", ""))) is None:
+        return None
+    figures = g.raw.get(entry["fiscal_year"], {})
+    tags = [Decimal(value) for concept in banktags.TAGS[key]
+            if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]
+    opposite = bool(tags) and all(tag * signed(entry) < 0 for tag in tags)
+    return f"{AGAINST_TAG}:{entry['measure']}" if opposite else None
 
 
 def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
-    """Why a record is no figure of this company: it lacks a qualifier its kind asks of every record."""
+    """Why a record is not read: it lacks a qualifier its kind asks of every record, or it says the opposite
+    of its tag."""
     given = entry.get("qualifiers") or {}
     lacking = next((q for q in g.spec.qualifiers if q not in given), None)
-    return None if lacking is None else f"{UNQUALIFIED}:{lacking}"
+    if lacking is not None:
+        return f"{UNQUALIFIED}:{lacking}"
+    if docmarks.PARENT_ONLY in entry.get("marks", ()) and entry.get("group_page") is None:
+        return PARENT_UNPROVEN  # recorded before the document was said to hold the parent's accounts
+    return against_tag(g, entry) or off_scale_of(g, entry)
 
 
 def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
@@ -229,8 +311,16 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
         return missing(name, reason)
     if why := unqualified(g, entry):
         return missing(name, why)
-    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
-               notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]},
+    flags = {Flag.JUDGEMENT}
+    if image := entry.get("image"):
+        anchor = image["anchor"]
+        # a later filing may have restated the figure the picture was tied to: then the tie is gone
+        if anchor is not None and g.v(anchor["line"], y).value != Decimal(anchor["value"]):
+            return missing(name, f"image_anchor_broken:{measure}")
+        flags.add(Flag.IMAGE)
+    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
+               notes=(PRINTED_NOTE, *docmarks.notes_of(entry, measure, y)), inputs=(name,),
+               detail={"printed_measure_id": entry["id"]},
                bases=g.bases(measure, y, entry.get("pdf_sha256")))
 
 

@@ -14,6 +14,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any
 
 from valor.kinds import BANK, DEVELOPER, GENERAL, INSURER, PROPERTY_OWNER
@@ -42,7 +43,8 @@ class Break:
 
 # what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
 _ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
-_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic",
+              "eps_after_coupon")
 # IFRS 17 measures again what is owed to the insured, so the profit and every part of the equity with it
 _MINORITIES = ("minorities_bs", "minorities_pl")
 # the totals of the balance sheet and the result they are set against, which the insurance contracts move
@@ -58,7 +60,11 @@ _IFRS17_INSURER = (
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES, *_TOTALS)
+    "investment_yield", "insurance_finance_result", "reinsurance_expense", "combined_ratio_base",
+    "non_attributable_expenses", "paa_liabilities", "risk_adjustment_confidence",
+    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES,
+    *_TOTALS)
+
 
 # what it moves in a company with an insurer inside, a bank or any other
 _IFRS17_INSIDE = ("revenue", "gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",
@@ -87,17 +93,30 @@ BREAKS: dict[str, tuple[Break, ...]] = {
 # Names above that are neither a chart line nor a printed measure: the name of a metric, or a figure that the
 # plan of a kind adds (that plan takes it out of here when it enters the chart or the catalogue).
 PLANNED = frozenset({
-    "loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio", "coverage_printed", "cost_of_risk",
-    "gross_income", "operating_costs", "efficiency", "risk_weighted_assets", "cet1_ratio_printed",
-    "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue",
-    "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "insurance_assets",
-    "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
-    "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
-    "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
-    "solvency_requirement", "own_funds",
-    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
+    "cost_of_risk", "efficiency", "cet1_ratio", "rwa_density", "cet1_headroom", "insurance_revenue",
+    "float", "underwriting_margin", "roe", "float_cost", "investment_yield",
+    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")
+})
 # every name a cut may be asked about besides the chart lines and the printed measures
 NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
+
+
+# a ratio the bank prints is its own: no change cuts it, and its row says which one it may cross
+PRINTED_BY_BANK = {"rote_printed": ("ifrs17",), "efficiency_printed": ("ifrs17", "ifrs18")}
+
+
+def crossed_by(measure: str, years: Collection[int]) -> dict[int, list[Break]]:
+    """Year -> the changes a figure of that year of ``measure`` may cross: a year on the new basis whose
+    previous one in ``years`` is older than the adoption. Which report a recorded figure was read in is not
+    known, so both years a comparative may or may not have restated are told."""
+    out: dict[int, list[Break]] = {}
+    for b in BREAKS[BANK]:
+        if b.id not in PRINTED_BY_BANK.get(measure, ()):
+            continue
+        for before, year in pairwise(sorted(years)):
+            if year >= b.first_fiscal_year and before < b.adopted_year:
+                out.setdefault(year, []).append(b)
+    return out
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
@@ -186,7 +205,8 @@ def cut_by_kind(kind: str) -> bool:
 
 def grid_inputs(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> dict[str, Any]:
     """What a ``Grid`` of an annual analysis is given of the company for its changes of standard."""
-    return {"reports": report_years(detail), "conditions": conditions(detail, facts)}
+    return {"reports": report_years(detail), "conditions": conditions(detail, facts),
+            "insurance": (detail or {}).get("insurance")}
 
 
 def on_new_basis(b: Break, fiscal_year: int, begun: int | None, reaches: int | None = None,
