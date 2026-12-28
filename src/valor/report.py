@@ -444,6 +444,9 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
     for code in (*DEBT_NOTES, *BANK_NOTES, RENTS_NOTE):  # not the whole or the usual figure
         if code in said:
             text += f" [{notes.reason(code)}]"
+    for code in cell.get("notes", ()):  # a figure it stands on was copied from a marked document
+        if code.startswith(docmarks.NOTE):
+            text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
         text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
     return text
@@ -552,7 +555,7 @@ def _percent_text(share: Decimal) -> str:
     return f"{spanish(share * 100, 1)} %"
 
 
-def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
+def _real_estate_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
     block = analysis.get("real_estate")
     if not block:
         return []
@@ -560,29 +563,38 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     mixed = block["mixed"]
 
     def recorded(measure: str) -> dict[str, Any] | None:
-        return ((analysis.get("recorded") or {}).get(measure) or {}).get(last)
+        cell = ((analysis.get("recorded") or {}).get(measure) or {}).get(last)
+        return cell if cell and cell["value"] is not None else None  # one left out is no figure to say
 
     def positive(measure: str) -> dict[str, Any] | None:
         cell = recorded(measure)
         return cell if cell and Decimal(cell["value"]) > 0 else None
 
     said = []
+
+    def marks(*cells: dict[str, Any] | None) -> str:
+        """The footnotes of the marked documents a sentence reads its figures from."""
+        codes = [code for cell in cells if cell for code in cell.get("notes", ())
+                 if code.startswith(docmarks.NOTE)]
+        return "".join(f" [{notes.reason(code)}]" for code in dict.fromkeys(codes))
+
     fv, pretax = positive("fair_value_change"), block["pretax_profit"]
     if fv and pretax.get("value") is not None:
         left = Decimal(pretax["value"]) - Decimal(fv["value"])
         if left >= 0:
-            said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency)))
+            said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency))
+                        + marks(fv))
         else:  # there would be a loss without them: the case the sentence matters most
             of = f" de {_amount(pretax, currency)}"
             if Decimal(pretax["value"]) < 0:
                 of = f", una pérdida de {_amount(pretax, currency)},"
             said.append(WITHOUT_CHANGES_SENTENCE.format(
                 fv=_amount(fv, currency), pretax=of,
-                left=f"{_million_text(-left, currency)} {fv['mark']}"))
+                left=f"{_million_text(-left, currency)} {fv['mark']}") + marks(fv))
     ebit = block["ebit"].get("value")
     ventures = positive("jv_result_in_operating_result")
     if ventures and ebit is not None and Decimal(ventures["value"]) <= Decimal(ebit):
-        said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)))
+        said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)) + marks(ventures))
     owned = block["owned"]
     if mixed and owned is not None:
         said.append(MIXED_SENTENCE.format(share=_percent_text(Decimal(owned))))
@@ -594,14 +606,14 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     if mixed and (sales := positive("development_one_off_sales")):
         shown = block["series"]["development_return"][last]["value"] is not None
         said.append(ONE_OFF_SENTENCE.format(x=_amount(sales, currency),
-                                            return_=ONE_OFF_RETURN if shown else ""))
+                                            return_=ONE_OFF_RETURN if shown else "") + marks(sales))
     due, total = recorded("debt_due_3y"), recorded("total_debt")
     if due and total and Decimal(total["value"]) > 0 and (later := due["entry"].get("later")):
         amount = Decimal(later["amount"])
         share = (Decimal(due["value"]) - amount) / Decimal(total["value"])
         said.append(EXTENDED_SENTENCE.format(
             year=later["until"], later=f"{_million_text(amount, currency)} {due['mark']}",
-            share=f"{_percent_text(share)} {due['mark']}"))
+            share=f"{_percent_text(share)} {due['mark']}") + marks(due, total))
     theirs = recorded("company_net_debt")
     ours = ((analysis["series"].get("solidity") or {}).get("net_debt") or {}).get(last)
     if theirs and ours and ours.get("value") is not None:
@@ -609,7 +621,7 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
         if theirs_text.rsplit(" ", 1)[0] != ours_text.rsplit(" ", 1)[0]:  # the marks apart
             sentence = NET_DEBT_SENTENCE.format(theirs=theirs_text, ours=ours_text,
                                                 liquid=AND_LIQUID if block["liquid_investments"] else "")
-            said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else ""))
+            said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else "") + marks(theirs, ours))
     return said
 
 
@@ -1016,7 +1028,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
              *([clean(analysis["small_activity"])] if "small_activity" in analysis else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis, (c.cell for c in choices)),
-             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis),
+             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis, notes),
              *_insurer_sentences(analysis), *_insurer_glosses(analysis), *_bank_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)

@@ -258,7 +258,8 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
             return missing(name, f"image_anchor_broken:{measure}")
         flags.add(Flag.IMAGE)
     return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
-               notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]},
+               notes=(PRINTED_NOTE, *docmarks.notes_of(entry, measure, y)), inputs=(name,),
+               detail={"printed_measure_id": entry["id"]},
                bases=g.bases(measure, y, entry.get("pdf_sha256")))
 
 

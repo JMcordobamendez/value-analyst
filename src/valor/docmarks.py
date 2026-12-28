@@ -4,8 +4,10 @@ from a marked document says so wherever it is printed."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from valor.store import Store
 
@@ -78,6 +80,18 @@ def _records(store: Store, digest: str, only: str) -> list[dict[str, object]]:
 def said(mark: str, group_proven: bool) -> str:
     """The mark in words; ``group_proven``: the record has the passage that says its figure is the group's."""
     return GROUP_IN_PARENT_ES if mark == PARENT_ONLY and group_proven else MARKS_ES[mark]
+
+
+# A figure copied from such a document carries this note, and so does everything computed with it
+NOTE = "doc_mark:"
+WARNED = (PARENT_ONLY, REPLACED)  # a copy we printed of the register's page is that page: nothing to warn of
+
+
+def notes_of(entry: Mapping[str, Any], measure: str, year: int) -> tuple[str, ...]:
+    """``doc_mark:<mark>:<1 with the passage that says the figure is the group's>:<measure>@<year>``."""
+    proven = int(entry.get("group_page") is not None)
+    return tuple(f"{NOTE}{mark}:{proven}:{measure}@{year}"
+                 for mark in entry.get("marks", ()) if mark in WARNED)
 
 
 def marks_of(store: Store, digest: str) -> tuple[str, ...]:

@@ -34292,8 +34292,8 @@ note = "the extended debt is not taken out of what falls due"
 [[mutation]]
 task = "re-6"
 file = "src/valor/report.py"
-old = "said.append(sentence + (COMPANY_ROW_SENTENCE if recorded(\"ltv\") else \"\"))"
-new = "said.append(sentence + COMPANY_ROW_SENTENCE)"
+old = "sentence + (COMPANY_ROW_SENTENCE if recorded(\"ltv\") else \"\")"
+new = "sentence + COMPANY_ROW_SENTENCE"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "a row with no figure is called the company's"
 
@@ -45404,8 +45404,8 @@ note = "the closeness to the EPRA Earnings is said without one"
 [[mutation]]
 task = "ffo"
 file = "src/valor/keyfigures.py"
-old = "tuple((note, ()) for note in said), short=\"Precio / FFO\"))"
-new = "tuple((note, ()) for note in said if has_value(block[\"ffo\"][\"market\"][\"price_ffo\"])), short=\"Precio / FFO\"))"
+old = "*((note, ()) for note in said),"
+new = "*((note, ()) for note in said if has_value(block[\"ffo\"][\"market\"][\"price_ffo\"])),"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "a negative FFO does not show its amount"
 
@@ -59052,3 +59052,85 @@ old = '"other_class_page", "created_by_group_page", "group_page")),'
 new = '"other_class_page", "created_by_group_page")),'
 tests = ["tests/test_one_text.py"]
 note = "the note may not repeat the group passage of a record"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/metrics/blocks.py"
+old = '''notes=(PRINTED_NOTE, *docmarks.notes_of(entry, measure, y)), inputs=(name,),'''
+new = '''notes=(PRINTED_NOTE,), inputs=(name,),'''
+tests = ["tests/test_marks_seen.py"]
+note = "a figure copied from a marked document carries the mark"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/docmarks.py"
+old = '''WARNED = (PARENT_ONLY, REPLACED)'''
+new = '''WARNED = (PARENT_ONLY,)'''
+tests = ["tests/test_marks_seen.py"]
+note = "a superseded version is warned of too"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/docmarks.py"
+old = '''proven = int(entry.get("group_page") is not None)'''
+new = '''proven = 0'''
+tests = ["tests/test_marks_seen.py"]
+note = "a group figure in the parent's document is said as such"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/report.py"
+old = '''        if code.startswith(docmarks.NOTE):
+            text += f" [{notes.reason(code)}]"'''
+new = '''        if False:
+            text += f" [{notes.reason(code)}]"'''
+tests = ["tests/test_marks_seen.py"]
+note = "a table says the mark of a figure it uses"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/report.py"
+old = '''return "".join(f" [{notes.reason(code)}]" for code in dict.fromkeys(codes))'''
+new = '''return ""'''
+tests = ["tests/test_marks_seen.py"]
+note = "the sentences of the first page say the mark of what they quote"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/keyfigures.py"
+old = '''*(_mark_footnotes(epra) if said and has_value(epra) else ())),'''
+new = '''),'''
+tests = ["tests/test_marks_seen.py"]
+note = "the EPRA Earnings quoted under the FFO say their mark"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/keyfigures.py"
+old = '''*_mark_footnotes(_recorded(analysis, "nav", last))))'''
+new = '''))'''
+tests = ["tests/test_marks_seen.py"]
+note = "the total net asset value quoted under the price says its mark"
+
+[[mutation]]
+task = "marks-seen"
+file = "src/valor/reasons.py"
+old = '''label = measure_labels_es().get(measure) or name_es(measure)'''
+new = '''label = measure'''
+tests = ["tests/test_marks_seen.py"]
+note = "the sentence names the figure in Spanish"
+
+[[mutation]]
+task = "joined-fixes"
+file = "src/valor/report.py"
+old = 'return cell if cell and cell["value"] is not None else None  # one left out is no figure to say'
+new = 'return cell'
+tests = ["tests/test_marks_seen.py"]
+note = "a recorded figure that was left out breaks the report"
+
+[[mutation]]
+task = "joined-fixes"
+file = "src/valor/keyfigures.py"
+old = 'known = has_value(due) and has_value(total)'
+new = 'known = due and total'
+tests = ["tests/test_marks_seen.py"]
+note = "a debt that was left out breaks the key figures"

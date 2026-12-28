@@ -804,3 +804,10 @@ Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que l
   otro año o que la empresa no ha publicado como tal; la quedan los peritos, que ven la imagen.
 - **Un número de dos cifras unido a otro que parece un mes es un año.** Qué: un tramo como «10-20 años» en un
   epígrafe usado por la comprobación se toma por octubre de 2020 y rechaza la tabla. Coste: un hueco.
+
+### Unión de los arreglos (2026-12-28)
+
+- **Las frases de la primera página de un banco o una aseguradora no dicen la marca del documento.** Qué: citan
+  cifras registradas (ROTE publicado, coberturas, impuestos diferidos, ratio sin transitorias) sin la nota de
+  «cuentas de la matriz» o «versión corregida» que sí llevan las tablas y las frases de una inmobiliaria. Coste: el
+  lector ve la cifra en esa frase sin el aviso.

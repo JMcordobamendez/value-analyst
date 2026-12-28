@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
-from valor import reasons
+from valor import docmarks, reasons
 from valor.calc import missing
 from valor.marks import split_mark
 from valor.metrics.equity import ONLY_DIVIDENDS
@@ -241,7 +241,8 @@ MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
 # price over net asset value, and the two dates it may set against each other
 PER_SHARE_PRICE_NOTE = "calculado con el precio y el valor neto de los activos por acción a {nav_date}"
 # arithmetic only: the engine does not know why the two count different shares
-TOTAL_NOTE = ("; con el valor neto total saldría {other}: ese total equivale a {implied} M de acciones y la "
+TOTAL_QUOTED = "con el valor neto total saldría"
+TOTAL_NOTE = ("; " + TOTAL_QUOTED + " {other}: ese total equivale a {implied} M de acciones y la "
               "capitalización usa {used} M{dated}")
 NEW_SHARES_CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena es la del total"
 UNUSED_NOTE = "el valor por acción registrado no se usa: {causes}"
@@ -279,6 +280,12 @@ def shares_growth_label(cells: Iterable[dict[str, Any] | None]) -> str:
 
 def _recorded(analysis: dict[str, Any], measure: str, year: str) -> dict[str, Any] | None:
     return ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
+
+
+def _mark_footnotes(*cells: dict[str, Any] | None) -> tuple[tuple[str, tuple[int, ...]], ...]:
+    """What a footnote that quotes these figures says of the documents they were copied from."""
+    return tuple(reasons.cell_text(code) for cell in cells if cell for code in cell.get("notes", ())
+                 if code.startswith(docmarks.NOTE))
 
 
 def _said(label: str, short: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -> Choice:
@@ -365,7 +372,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     cost = _recorded(analysis, "average_debt_cost", last)
     due = _recorded(analysis, "debt_due_3y", last)
     total = _recorded(analysis, "total_debt", last)
-    due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
+    known = has_value(due) and has_value(total)
+    due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if known else []
     rows = [
         _said(label, "Precio / valor neto", "times_two", price_nav,
               *([MINORITIES_NOTE] if all_holders else []),
@@ -417,7 +425,12 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
                     *([FFO_LIKE_EPRA_NOTE] if beside else [])]
         # said whenever there is an FFO: a negative one has no multiple, and then its amount is all there is
         rows.insert(1, Choice("Precio / FFO, calculado", "times", block["ffo"]["market"]["price_ffo"],
-                              tuple((note, ()) for note in said), short="Precio / FFO"))
+                              (*((note, ()) for note in said),
+                               *(_mark_footnotes(epra) if said and has_value(epra) else ())),
+                              short="Precio / FFO"))
+    if nav and per_share and TOTAL_QUOTED in "".join(text for text, _ in rows[0].footnotes):
+        rows[0] = replace(rows[0], footnotes=(*rows[0].footnotes,
+                                              *_mark_footnotes(_recorded(analysis, "nav", last))))
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""

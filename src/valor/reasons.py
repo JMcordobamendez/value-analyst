@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor import docmarks
 from valor.breaks import BREAKS
 from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es, measure_labels_es
@@ -283,6 +284,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("revenue_is_rents",
           "la cifra de ventas son los ingresos por alquiler: la empresa no tiene ninguna otra etiqueta de "
           "ingresos que el motor lea"),
+    _note("doc_mark:", "usa una cifra copiada de un documento marcado: las cuentas de la matriz o una "
+                       "versión que después se corrigió"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
     _note("total_less_current_debt",
           "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),
@@ -1093,6 +1096,11 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         return f"no se puede hacer la media con el año anterior: {text}", years
     if said := _standard_change(code):
         return said, ()
+    if code.startswith(docmarks.NOTE):  # doc_mark:<mark>:<the group's>:<measure>@<year>
+        mark, proven, figure = code.removeprefix(docmarks.NOTE).split(":")
+        measure, year = figure.split("@")
+        label = measure_labels_es().get(measure) or name_es(measure)
+        return f"«{label}» de {{years}}, {docmarks.said(mark, proven == '1')}", (int(year),)
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)
