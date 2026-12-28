@@ -575,6 +575,9 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'solvency_qualifiers_differ': (
         'los fondos propios y el capital obligatorio no son del mismo perímetro, modelo o fecha'
     ),
+    'combined_ratio_of_the_new_standard': (
+        'el ratio combinado anotado de ese año sale de las cuentas NIIF 17: no es de la norma antigua'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

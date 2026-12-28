@@ -56,7 +56,7 @@ def test_assets_for_sale_that_two_filings_give_differently_are_not_a_zero():
     assert analysis(changed={held: {2025: 0}})["insurer"]["assets_held_for_sale"] is False
 
 
-@pytest.mark.parametrize("accounts,read", [("ifrs4", True), ("ifrs17", False)])
+@pytest.mark.parametrize("accounts,read", [("ifrs4", True), ("local", True), ("ifrs17", False)])
 def test_only_a_ratio_recorded_from_the_old_accounts_enters_the_old_table(accounts, read):
     years = [2021, *YEARS]
     ratio = record("combined_ratio", 2021, Decimal("0.95"), figure="95.0", accounts=accounts)
@@ -64,7 +64,7 @@ def test_only_a_ratio_recorded_from_the_old_accounts_enters_the_old_table(accoun
              kind=INSURER, insurance={"2021": {filed.OLD_PREMIUMS: "950"}})
     found = insurer._old_standard(g)["2021"]["combined_ratio"]
     assert (found["value"] is not None) is read
-    assert read or found["reason"] == "measure_not_recorded:combined_ratio"
+    assert read or found["reason"] == "combined_ratio_of_the_new_standard"  # it was recorded: say why not
 
 
 def test_latest_builds_its_grid_with_the_kind_of_the_insurer(monkeypatch):

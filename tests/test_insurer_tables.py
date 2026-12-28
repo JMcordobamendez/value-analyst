@@ -8,11 +8,15 @@ from decimal import Decimal as D
 import pytest
 from esef_support import LEI
 from insurer_support import INSURER, SOLO, YEARS, analysis, record, records
+from metric_support import facts_of
+from realestate_support import printed
 from test_insurer_fetch import fetch, filing
 from test_kind_cli import run
 
 from valor import cli, kinds, report
 from valor import insurer as filed
+from valor.calc import Grid
+from valor.metrics import insurer
 from valor.realestate import Kind
 
 
@@ -60,8 +64,10 @@ def test_under_the_table_what_the_arithmetic_says_of_the_ratios():
     assert "Ratio combinado 2025: la cifra sale con: reaseguro solo en los costes (sin probar: " in text
     # one formula could not be tried, so none is proven, whatever the tried ones give
     assert "La aritmética no demuestra qué definición usa la empresa (2025)." in text
-    said = "no sale de los fondos propios entre el capital obligatorio: impreso 200 %, calculado 202 %"
-    assert said in text
+    said = "no sale de los fondos propios entre el capital obligatorio: impreso 200 %, calculado "
+    assert said + "202 %" in text
+    extra[1] = record("own_funds", 2025, 301, figure="301", **own)  # 301 / 150 is within the rounding
+    assert said not in tables(entries=records(extra=extra))["metrics_insurer"]
 
 
 def test_a_record_that_replaces_a_tag_is_said_with_both_figures():
@@ -151,6 +157,41 @@ def test_a_part_on_another_basis_is_not_added_up():
     assert "no cuadran" not in tables(entries=records(extra=parts))["metrics_insurer"]
 
 
+def test_the_loss_and_the_expense_ratios_say_their_base_beside_the_combined():
+    parts = [combined(2025), record("loss_ratio", 2025, D("0.55"), figure="55.0", reinsurance="gross"),
+             record("expense_ratio", 2025, D("0.22"), figure="22.0", reinsurance="gross")]
+    text = tables(entries=records(extra=parts))["metrics_insurer"]
+    assert "Siniestralidad, según la empresa, 2025: " in text
+    assert "Gastos, según la empresa, 2025: " in text
+    said = [line for line in text.splitlines() if line.startswith("- Siniestralidad, según la empresa")]
+    assert "bruto" in said[0]
+
+
+def test_a_date_that_is_not_the_close_of_the_year_is_said():
+    other = {**SOLO, "as_of": "2025-06-30"}
+    extra = [record("solvency_ratio_unadjusted", 2025, D("1.5"), figure="150", **other)]
+    text = tables(entries=records(extra=extra))["metrics_insurer"]
+    lines = {line.split(",")[0]: line for line in text.splitlines() if line.startswith("- Solvencia")
+             or line.startswith("- Ratio de solvencia")}
+    assert "2025-06-30" in lines["- Solvencia sin medidas transitorias ni de ajuste"]
+    assert "-12-31" not in lines["- Ratio de solvencia"]  # the close of each year: the column says it
+
+
+def test_no_note_is_said_under_both_parts_but_the_one_on_a_column():
+    parts = [combined(2025)]
+    found = report.metrics_tables(analysis(entries=records(extra=parts)))
+    pages = [text for name, text in found.items() if name.startswith("metrics_insurer")]
+    assert len(pages) == 2
+    first, second = ({line for line in text.splitlines() if line.startswith("- ")
+                      and not line.startswith("- [")} for text in pages)
+    assert first & second == {f"- {report.FIRST_YEAR_NOTE}"}
+    for text in pages:  # and each row keeps its own lines in its part
+        for row, line in (("| Ratio combinado", "- Ratio combinado 2025: la cifra"),
+                          ("| Siniestros de años anteriores", "- Siniestros de años anteriores, positivo"),
+                          ("| Ratio de solvencia |", "- Ratio de solvencia, 2022-2025")):
+            assert (row in text) is (line in text), (row, line)
+
+
 def test_no_screen_of_an_insurer_prints_the_id_of_a_measure():
     gone = ("investment_result", "invested_assets", "insurance_finance_result", "past_claims_estimate",
             "insurance_assets", "hybrid_capital", "non_attributable_expenses", "shares_outstanding",
@@ -210,3 +251,81 @@ def test_report_tables_of_an_insurer_prints_no_line_of_sales(capsys, tmp_path, m
     assert report.NO_SALES_NOTE in out["tables"]["accounts_is"]
     assert any(name.startswith("metrics_insurer") for name in out["tables"])
     assert out["tables"]["latest_quarter"] == "No se muestran, por regla, en una aseguradora: PER"
+
+
+def test_under_the_old_table_the_combined_ratio_says_its_basis_and_its_page():
+    ratio = {**record("combined_ratio", 2021, D("0.95"), figure="95.0", accounts="ifrs4", reinsurance="net"),
+             "definition": "gastos y siniestros netos entre primas imputadas", "definition_page": 7}
+    ratio["printed"][0]["page"] = 12
+    g = Grid(facts_of({"total_equity": [350, 400, 450, 500, 550]}, years=[2021, *YEARS]), (),
+             printed=printed(ratio), kind=INSURER, insurance={})
+    found = analysis()
+    found["insurer"]["old_standard"] = insurer._old_standard(g)
+    text = report.old_standard_tables(found)["old_standard"]
+    said = [line for line in text.splitlines() if line.startswith("- Ratio combinado 2021")]
+    assert said, text
+    for part in ("neto", "«gastos y siniestros netos entre primas imputadas» (página 7)", "página 12"):
+        assert part in said[0], (part, said[0])
+
+
+def parts_of_the_ratio(*extra):
+    return tables(entries=records(extra=[record("loss_ratio", 2025, D("0.55"), figure="55.0"),
+                                         record("expense_ratio", 2025, D("0.22"), figure="22.0"),
+                                         *extra]))["metrics_insurer"]
+
+
+def test_parts_recorded_with_no_basis_carry_that_of_the_combined_ratio():
+    text = parts_of_the_ratio(combined(2025))
+    assert "- Siniestralidad y gastos, 2025: son partes del ratio combinado y llevan su base." in text
+    assert "sin base anotada" not in text
+
+
+def test_with_no_combined_ratio_of_the_year_the_parts_have_no_basis():
+    text = parts_of_the_ratio(combined(2024))
+    assert "- Siniestralidad y gastos, 2025: sin base anotada." in text
+    assert "son partes del ratio combinado" not in text
+
+
+@pytest.mark.parametrize(("rows", "line"), [
+    (("| Siniestros de años anteriores: cambio", "| Cambio de siniestros anteriores, en puntos"),
+     ("- Siniestros de años anteriores, 2022-2025: ",
+      f"- Siniestros de años anteriores, {report.PAST_CLAIMS_SIGN}")),
+    (("| Siniestralidad, según", "| Gastos, según"), ("- Siniestralidad y gastos, 2025: ",))])
+def test_no_cut_of_the_table_parts_a_row_from_its_basis(monkeypatch, rows, line):
+    real = report.paged
+    found = analysis(entries=records(extra=[combined(2025),
+                                            record("loss_ratio", 2025, D("0.55"), figure="55.0"),
+                                            record("expense_ratio", 2025, D("0.22"), figure="22.0")]))
+
+    def pages(budget):  # from 16 lines up the two rows fit one page with their notes
+        monkeypatch.setattr(report, "paged", lambda *a, **k: real(*a, budget=budget, **k))
+        out = report.metrics_tables(found)
+        return [text for name, text in out.items() if name.startswith("metrics_insurer")]
+
+    for budget in range(16, 60):
+        for text in pages(budget):
+            if any(row in text for row in rows):
+                assert all(row in text for row in rows), budget
+                for said in line:
+                    assert text.count(said) == 1, (budget, said)
+    monkeypatch.setattr(report, "KEPT_TOGETHER", ())  # and a cut does fall between them if let
+    assert any(not any(all(row in text for row in rows) for text in pages(budget))
+               for budget in range(16, 60))
+
+
+def test_figures_of_another_date_are_of_another_basis_not_of_another_perimeter():
+    other = {**SOLO, "as_of": "2025-06-30"}
+    extra = [record("own_funds", 2025, 300, **SOLO), record("solvency_requirement", 2025, 150, **other),
+             record("scr_deferred_tax_adjustment", 2025, 30)]
+    text = tables(entries=records(extra=extra))["metrics_insurer"]
+    assert "bases distintas" in text and "perímetros distintos" not in text
+
+
+def test_under_the_old_table_a_ratio_of_the_local_rules_is_shown_and_says_so():
+    ratio = record("combined_ratio", 2021, D("0.95"), figure="95.0", accounts="local")
+    g = Grid(facts_of({"total_equity": [350, 400, 450, 500, 550]}, years=[2021, *YEARS]), (),
+             printed=printed(ratio), kind=INSURER, insurance={})
+    found = analysis()
+    found["insurer"]["old_standard"] = insurer._old_standard(g)
+    text = report.old_standard_tables(found)["old_standard"]
+    assert "95,0 %" in text and "- Ratio combinado 2021: norma local" in text

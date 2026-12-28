@@ -53647,14 +53647,6 @@ note = "the sentence of the minorities only above 10 % (D)"
 [[mutation]]
 task = "ins-9a"
 file = "src/valor/metrics/insurer.py"
-old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
-new = "old = ratio is not None"
-tests = ["tests/test_insurer_block.py"]
-note = "a ratio of the new standard is not a figure of the old one (F)"
-
-[[mutation]]
-task = "ins-9a"
-file = "src/valor/metrics/insurer.py"
 old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
 new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
 tests = ["tests/test_insurer_block.py"]
@@ -55794,34 +55786,10 @@ note = "an unproved definition is said (B)"
 [[mutation]]
 task = "ins-11"
 file = "src/valor/report.py"
-old = "if not check[\"agrees\"]:\n            out.append(f\"El ratio de solvencia"
-new = "if False:\n            out.append(f\"El ratio de solvencia"
-tests = ["tests/test_insurer_tables.py"]
-note = "a solvency ratio that does not add up is said (B)"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
 old = "for item in block[\"tag_differences\"]:"
 new = "for item in []:"
 tests = ["tests/test_insurer_tables.py"]
 note = "a record that replaces a tag is said with both figures"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "given.pop(\"as_of\", None)  # each year has its own date"
-new = "pass"
-tests = ["tests/test_insurer_tables.py"]
-note = "a date of its own each year is not a change of basis"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
-old = "if str(FIRST_COMPARABLE_YEAR) in years:"
-new = "if False:"
-tests = ["tests/test_insurer_tables.py"]
-note = "what the 2022 column is, is said"
 
 [[mutation]]
 task = "ins-11"
@@ -58325,14 +58293,6 @@ tests = ["tests/test_kind_cli.py"]
 note = "the kind is silently ignored for a SEC company"
 
 [[mutation]]
-task = "re-3"
-file = "plugin/skills/value-analyst/contract.toml"
-old = ", \"kind_refused\", \"kind_not_ready\", \"not_fetched\", \"stale_data\"]"
-new = ", \"not_fetched\", \"stale_data\"]"
-tests = ["tests/test_skill_contract.py"]
-note = "the contract does not list the refusals of the kind"
-
-[[mutation]]
 task = "bank-5"
 file = "src/valor/cli.py"
 old = '''printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
@@ -58720,3 +58680,163 @@ old = "if NOT_REPORTED.search(said):"
 new = "if NOT_REPORTED.search(said) and what == \"column\":"
 tests = ["tests/test_image_forty.py"]
 note = "a title, a unit or a row may say pro forma"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = 'old = ratio is not None and not new'
+new = 'old = ratio is not None'
+tests = ["tests/test_insurer_block.py"]
+note = "a ratio of the new standard is not a figure of the old one (F)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"agrees\"]:\n            solvency.append("
+new = "if False:\n            solvency.append("
+tests = ["tests/test_insurer_tables.py"]
+note = "a solvency ratio that does not add up is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'del given["as_of"]  # the close of the year: the column says it'
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "a date of its own each year is not a change of basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'return under, [FIRST_YEAR_NOTE] if'
+new = 'return under, [] if'
+tests = ["tests/test_insurer_tables.py"]
+note = "what the 2022 column is, is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = 'QUALIFIED = ("combined_ratio", "loss_ratio", "expense_ratio",'
+new = 'QUALIFIED = ("combined_ratio",'
+tests = ["tests/test_insurer_tables.py"]
+note = "the two parts of the combined ratio keep their basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"loss_ratio\", \"loss_ratio\", \"Siniestralidad, según la empresa\"),\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the loss ratio says its basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"expense_ratio\", \"expense_ratio\", \"Gastos, según la empresa\"),\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the expense ratio says its basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if given.get("as_of") == block["closes"].get(year):'
+new = 'if "as_of" in given:'
+tests = ["tests/test_insurer_tables.py"]
+note = "a date that is not the close is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = 'if old and out[str(y)]["combined_ratio"]["value"] is not None:'
+new = 'if False:'
+tests = ["tests/test_insurer_tables.py"]
+note = "the old ratio keeps what it is"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'said.append(_old_ratio_line(analysis, year, record))'
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "the old ratio is described under its table"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "parts.append(f\"la cifra está en la página {record['page']}\")"
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "the page of the old ratio is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'under[-1] = [*under[-1], *rest, *tail]'
+new = 'under = [[*lines, *rest, *tail] for lines in under]'
+tests = ["tests/test_insurer_tables.py"]
+note = "the notes of the whole table are said once"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'extra = [*column, *(line for line in extra if line not in tail)]'
+new = 'extra = [*column, *extra]'
+tests = ["tests/test_insurer_tables.py"]
+note = "the closing lines are not repeated in every part"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = 'old = ratio is not None and not new'
+new = 'old = ratio is not None and ratio.get("qualifiers", {}).get("accounts") == "ifrs4"'
+tests = ["tests/test_insurer_tables.py"]
+note = "a ratio of the local rules is of the old standard"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = '"combined_ratio_of_the_new_standard" if new'
+new = '"measure_not_recorded:combined_ratio" if new'
+tests = ["tests/test_insurer_block.py"]
+note = "a ratio of IFRS 17 is not said to be missing"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/reasons.py"
+old = '"perímetro, modelo o fecha", "bases distintas"),'
+new = '"perímetro, modelo o fecha", "perímetros distintos"),'
+tests = ["tests/test_insurer_tables.py"]
+note = "another date is not another perimeter"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'out.setdefault(key, []).append(said)'
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "parts with no basis say whose they carry"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'based = has("combined_ratio", year) and bool(block["qualifiers"]["combined_ratio"].get(year))'
+new = 'based = True'
+tests = ["tests/test_insurer_tables.py"]
+note = "no basis where the combined ratio has none"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]'
+new = 'if True]'
+tests = ["tests/test_insurer_tables.py"]
+note = "a cut does not part a row from its basis"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/analysis.py"
+old = "raw=equity.grid_raw(company.detail))"
+new = "raw=None)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "analyse drops the raw figures"
