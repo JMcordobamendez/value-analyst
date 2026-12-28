@@ -243,3 +243,11 @@ def test_a_record_of_a_charge_against_a_tag_of_release_is_neither():
     g = releasing(record("loan_impairment", 2025, thousands=8_000))
     got = bank.cost_of_risk(g, 2025)
     assert got.value is None and "record_against_tag" in got.reason, got
+
+
+def test_the_base_of_the_coverage_is_not_said_where_there_is_no_coverage():
+    g = bank_grid(entries=records(without=(("coverage_printed", 2023), ("coverage_printed", 2024),
+                                           ("coverage_printed", 2025), ("bad_loans", 2023),
+                                           ("bad_loans", 2024), ("bad_loans", 2025))))
+    out = block(g)
+    assert set(out["by_year"]["coverage_base"].values()) == {None}, out["by_year"]["coverage_base"]

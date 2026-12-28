@@ -24,6 +24,9 @@ COMPANY = f"lei:{LEI}"
 LOANS = {2024: "77,060,329", 2025: "80,675,874"}
 
 
+LINE_HOLDS = "The line is the lending to customers, without debt securities."
+
+
 def candidate(tmp_path, *, insurance=1_000, kind="bank", loans=LOANS, by_hand=False, small_insurance=None):
     """A stored candidate bank: its accounts, its tags and its loans recorded as of ``kind``."""
     facts = [replace(f, company_id=COMPANY, source=Source.ESEF_XBRL) for f in facts_of(lines(), years=YEARS)]
@@ -35,7 +38,8 @@ def candidate(tmp_path, *, insurance=1_000, kind="bank", loans=LOANS, by_hand=Fa
     rows = tuple((f"Loans to customers net of bonds in {y}", figure, None) for y, figure in loans.items())
     pdf = make_pdf(tmp_path / "accounts.pdf", [Page(
         title="Accounts", years=None, note="Invented.",
-        rows=(*rows, ("The accounts of the year were drawn up by the board and audited", None, None)))])
+        rows=(*rows, (LINE_HOLDS, None, None),
+              ("The accounts of the year were drawn up by the board and audited", None, None)))])
     store = Store(tmp_path / "valor.sqlite")
     try:
         store.upsert_company(Company(company_id=COMPANY, name="Banco", ticker="BCO", currency="EUR",
@@ -47,7 +51,8 @@ def candidate(tmp_path, *, insurance=1_000, kind="bank", loans=LOANS, by_hand=Fa
                 quotes=[f"Loans to customers net of bonds in {year} {figure}"], reason="the balance sheet",
                 facts=facts, today=date(2026, 12, 27), reporting_currency="EUR",
                 value=figure.replace(",", ""), scale="thousands", page=1, kind=kind,
-                qualifiers={"perimeter": "group"} if kind == "bank" else {})
+                qualifiers={"perimeter": "group"} if kind == "bank" else {},
+                definition=LINE_HOLDS, definition_page=1)
         if small_insurance is not None:
             add_insurance(store, tmp_path, small_insurance)
     finally:

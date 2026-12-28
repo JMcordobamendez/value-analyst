@@ -52,8 +52,8 @@ PERCENT = {
 }
 ABSENT = ("hybrid_capital", "hybrid_coupon", "share_repurchases")
 SHARES = {2023: 100, 2024: 100, 2025: 100}  # millions
-DEFINED = ("operating_costs", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions",
-           "regulatory_charges")
+DEFINED = ("customer_loans", "operating_costs", "bad_loans", "bad_loan_base", "bad_loan_ratio",
+           "credit_provisions", "regulatory_charges")
 INTANGIBLES = ("ifrs-full:Goodwill", "ifrs-full:IntangibleAssetsOtherThanGoodwill")
 COUNT = ("Ordinary shares issued and fully paid 101,000,000",
          "Treasury shares held by the company 1,000,000")

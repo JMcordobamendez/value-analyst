@@ -513,3 +513,32 @@ def test_each_judge_of_the_assets_holds_the_refusal_alone(years):
                   chart_lines=lines(total_assets=changed))
     said = bank.check(g)
     assert len(said) == 1 and "activo total" in said[0], said
+
+
+def bare(*years):
+    """The records, the loans of ``years`` typed with the bare row and no passage."""
+    out = [*records(), record("insurance_liabilities", 2025, absent=True)]
+    return [{**e, "definition": None} if e["measure"] == "customer_loans" and e["fiscal_year"] in years
+            else e for e in out]
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025])
+def test_loans_with_no_passage_are_asked_whether_they_hold_debt_securities(year):
+    (said,) = bank.check(bank_grid(entries=bare(year)))
+    assert f"de {year}" in said and "valores representativos de deuda" in said and "--definition" in said
+    assert "--lift" in said, said
+
+
+def test_a_bank_that_lives_on_fees_answers_the_question_first():
+    g = bank_grid(entries=[{**e, "definition": None} if e["measure"] == "customer_loans" else e
+                           for e in [*records(), record("insurance_liabilities", 2025, absent=True)]],
+                  chart_lines=lines(total_assets=[D(v) * 3000 for v in (113_011_600, 121_971_823,
+                                                                       131_018_892)]))
+    said = bank.check(g)
+    assert any("valores representativos de deuda" in s for s in said), said
+
+
+def test_a_look_lifts_the_question_and_says_so():
+    g = bank_grid(entries=bare(2025))
+    (look,) = bank.looks(g)
+    assert "sin pasaje" in look.what and bank.check(g, looked=checked(g)) == []

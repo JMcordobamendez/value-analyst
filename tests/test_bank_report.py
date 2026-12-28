@@ -352,7 +352,8 @@ def test_the_headlines_of_a_bank_are_figures_and_the_words_are_in_their_names():
 
 @pytest.mark.parametrize("kind", ["bank", "insurer"])
 def test_an_empty_column_of_definitions_is_not_printed(kind):
-    header = next(line for line in recorded_table(kind).splitlines() if line.startswith("| Cifra"))
+    header = next(line for line in recorded_table(kind, defined=False).splitlines()
+                  if line.startswith("| Cifra"))
     assert header == "| Cifra | Año | Valor | En el informe | Página |"
 
 
@@ -362,9 +363,10 @@ def test_a_definition_that_is_there_keeps_its_column():
     assert "| Definición |" in table and "Según el banco" in table
 
 
-def recorded_table(kind):
+def recorded_table(kind, *, defined=True):
     if kind == "bank":
-        built = tables(company())
+        bare = None if defined else [{**e, "definition": None} for e in records()]
+        built = tables(company() if defined else company(entries=bare))
     else:
         answer = insurer_support.analysis()
         built = report.printed_tables(answer)
