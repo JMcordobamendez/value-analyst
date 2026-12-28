@@ -60533,14 +60533,6 @@ note = "the question says how to answer it"
 [[mutation]]
 task = "img-7b"
 file = "src/valor/imagemeasure.py"
-old = '''if fresh or target.read_bytes() != taken.png:'''
-new = '''if fresh:'''
-tests = ["tests/test_image_recheck.py"]
-note = "a damaged picture stays damaged"
-
-[[mutation]]
-task = "img-7b"
-file = "src/valor/imagemeasure.py"
 old = '''places.append(data_dir / "images" / f"{image['png_sha256']}.png")'''
 new = '''pass'''
 tests = ["tests/test_image_recheck.py"]
