@@ -386,10 +386,11 @@ def _interrogation_holds(note: Path, text: str, run: dict[str, Any], record_file
 
 
 def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any],
-                   tagged: Callable[[str, int], Decimal | None] | None = None) -> Delivery:
+                   tagged: Callable[[str, int], Decimal | None] | None = None,
+                   data_dir: Path | None = None) -> Delivery:
     """Everything a delivered analysis needs, from what the steps left beside the note (``text``: the
     note, read by the command with LF line ends). ``tagged``: the accounts of the store today, which a
-    figure read in a picture is tied to."""
+    figure read in a picture is tied to; ``data_dir``: the data folder of today."""
     from valor.pdfmap import is_valor_pdf, note_hash_of
 
     result = Delivery()
@@ -412,7 +413,8 @@ def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any],
                        f"holds, so it has no tier: {first} (`valor snapshot` it)")
     for entry in (run.get("judgements") or {}).get("printed_measures", []):
         if entry.get("image"):  # the PDF, the picture, the returns and the arithmetic, again
-            for code, message in recheck(entry, tagged):
+            company = run.get("ticker") or run.get("company_id") or "<company>"
+            for code, message in recheck(entry, tagged, data_dir, company):
                 result.add(code, message)
             if tagged is None and entry["image"]["anchor"] is not None:
                 result.add("image_anchor_not_checked", f"printed measure {entry['id']} was tied to the "

@@ -9,9 +9,9 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from image_support import BALANCE
+from image_support import BALANCE, YIELDS
 from test_audit_copy import checked_note, copy
-from test_image_measure import minority, readers, run, world  # noqa: F401  (fixture)
+from test_image_measure import minority, niy, readers, run, world  # noqa: F401  (fixture)
 from test_printed import LEI
 
 from valor import auditcopy, cli
@@ -22,6 +22,7 @@ from valor.delivery import Delivery, check_delivery
 from valor.imagemeasure import recheck
 from valor.model import Source
 from valor.printed import printed_measures_for
+from valor.reasons import explain
 
 
 @pytest.fixture
@@ -135,9 +136,12 @@ def test_the_auditors_get_the_picture_and_what_was_read(recorded, tmp_path):
     auditcopy._copy_count_page(entry, folder, set(), "printed_measures")
     name = f"printed-measure-{entry['id']}"
     assert (folder / f"{name}.png").read_bytes() == Path(entry["image"]["path"]).read_bytes()
-    said = (folder / f"{name}.txt").read_text(encoding="utf-8")
+    quotable = (folder / f"{name}.txt").read_text(encoding="utf-8")
+    assert "Leído en una imagen" not in quotable and "(986)" not in quotable and "10.793" not in quotable
+    said = (tmp_path / "readings" / f"{name}.txt").read_text(encoding="utf-8")
     assert "Leído en una imagen, no es texto del informe" in said and "(986)" in said
-    assert "11.392 + 387 − 986 = 10.793" in said
+    assert "Lectura de sonnet" in said and "Lectura de opus" in said
+    assert "11.392 + 387 − 986 = 10.793" in said and "cash 2025 = 150391000" in said
     made = {"judgements": {"printed_measures": [entry]}, "documents": [], "snapshots": []}
     pointed = auditcopy._pointing_at(made, tmp_path, {name: "x"})["judgements"]["printed_measures"][0]
     assert pointed["image"]["path"] == str(folder / f"{name}.png") and "pdf_path" not in pointed
@@ -159,7 +163,8 @@ def test_the_copied_store_holds_no_path_of_this_machine(recorded, tmp_path):
     with sqlite3.connect(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite") as source, \
             sqlite3.connect(copied) as target:
         source.backup(target)
-    auditcopy._forget_paths(copied, tmp_path / "out", {})
+    auditcopy._forget_paths(copied, tmp_path / "out", {},
+                            {f"sources/printed-measure-{recorded[2]['id']}.png"})
     assert str(Path(env["VALOR_DATA_DIR"]).parent).encode() not in copied.read_bytes()
     with sqlite3.connect(copied) as db:
         image = json.loads(db.execute("SELECT image FROM printed_measure").fetchone()[0])
@@ -263,3 +268,200 @@ def test_a_damaged_return_is_a_finding_not_a_crash(recorded):
     entry = recorded[2]
     entry["image"]["checks"] = [{"kind": "row", "spec": "nothing at all"}]
     assert codes(entry) == ["image_check_invalid"]
+
+def test_a_damaged_picture_is_written_again_when_the_figure_is_recorded_again(world, tmp_path):  # noqa: F811
+    env, pdf = world
+    argv = minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE))
+    status, out = run(env, *argv)
+    assert status == 0, out
+    picture = Path(out["image"]["path"])
+    good = picture.read_bytes()
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    change(str(picture))
+    status, out = run(env, *argv)
+    assert status == 0, out
+    assert picture.read_bytes() == good
+
+
+def test_a_picture_deleted_is_seen(recorded):
+    Path(recorded[2]["image"]["path"]).unlink()
+    assert codes(recorded[2]) == ["image_picture_changed"]
+
+
+def moved(entry, tmp_path):
+    """The entry of a run made before the data folder was moved to where its pictures are now."""
+    return {**entry, "image": {**entry["image"], "path": str(tmp_path / "gone" / "x.png")}}
+
+
+def test_a_moved_data_folder_still_has_the_picture(recorded, tmp_path):
+    env, entry = recorded[0], moved(recorded[2], tmp_path)
+    data = Path(env["VALOR_DATA_DIR"])
+    assert codes(entry) == ["image_picture_changed"]
+    assert codes(entry, data_dir=data) == []
+    made = {"ticker": "MRL", "judgements": {"printed_measures": [entry]}, "tables": {}}
+    found = check_delivery(tmp_path / "n.md", "x\n", tmp_path / "run.json", made,
+                           lambda line, year: 150391000 if year == 2025 else None, data)
+    assert [f["code"] for f in found.findings if f["code"].startswith("image_")] == []
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    auditcopy._copy_count_page(entry, folder, set(), "printed_measures", data_dir=data)
+    assert (folder / f"printed-measure-{entry['id']}.png").is_file()
+    change(str(data / "images" / f"{entry['image']['png_sha256']}.png"))
+    assert codes(entry, data_dir=data) == ["image_picture_changed"]
+
+
+def test_the_commands_look_in_the_data_folder_of_today(recorded, tmp_path, monkeypatch):
+    env = recorded[0]
+    seen = []
+    made = {"company_id": LEI, "judgements": {"printed_measures": []}}
+    monkeypatch.setattr(cli, "load_run", lambda path: made)
+    monkeypatch.setattr(cli, "_known_template", lambda run: run)
+    monkeypatch.setattr(cli, "_named_since", lambda database, run: None)
+    monkeypatch.setattr(cli, "check_delivery", lambda *given: seen.append(given[5]) or Delivery())
+    monkeypatch.setattr(cli, "audit_copy", lambda *given: seen.append(given[6]) or {})
+    note = tmp_path / "n.md"
+    note.write_text("x\n", encoding="utf-8")
+    database = Path(env["VALOR_DATA_DIR"]) / "valor.sqlite"
+    given = argparse.Namespace(note=str(note), run="run.json", db_path=database, out="o", store=None,
+                               follow_up=False)
+    cli.cmd_check_delivery(None, given)
+    cli.cmd_audit_copy(None, given)
+    assert seen == [database.parent, database.parent]
+
+
+@pytest.mark.parametrize("edit, code", [
+    (lambda image: image.update(box=[image["box"][0] + 1, *image["box"][1:]]), "image_picture_gone"),
+    (lambda image: image.update(image=99), "image_picture_gone"),
+    (lambda image: image.update(page_text_sha256="0" * 64), "image_page_text_changed"),
+    (lambda image: image["anchor"].update(value="149000000"), "image_anchor_differs")],
+    ids=["moved on the page", "cannot be cut", "page text", "anchor of the record"])
+def test_what_the_record_says_of_the_page_is_checked_again(recorded, edit, code):
+    entry = copying.deepcopy(recorded[2])
+    edit(entry["image"])
+    assert codes(entry) == [code]
+
+
+@pytest.mark.parametrize("readings", [
+    lambda r: [r[0], r[0]], lambda r: [r[0], r[1], r[1]], lambda r: [r[0], r[1], r[0]], lambda r: [r[0]],
+    lambda r: []], ids=["one copied", "three", "three, the other copied", "one", "none"])
+def test_a_record_has_two_readings_one_of_each_model(recorded, readings):
+    entry = copying.deepcopy(recorded[2])
+    entry["image"]["readings"] = readings(entry["image"]["readings"])
+    assert codes(entry) == ["image_reading_changed"]
+
+
+ANCHOR_CODES = lambda entry: recheck(  # noqa: E731
+    entry, lambda line, year: 149000000 if year == 2025 else None, company="MRL")
+
+
+def test_after_a_restatement_it_says_how_to_remove_and_when_to_record_again(recorded, tmp_path):
+    entry = recorded[2]
+    ((_, message),) = ANCHOR_CODES(entry)
+    assert f"`valor printed-measure MRL remove {entry['id']}`" in message
+    assert "another picture" in message and "--quote" in message and "not read again" in message
+    made = {"ticker": "MRL", "judgements": {"printed_measures": [entry]}, "tables": {}}
+    found = check_delivery(tmp_path / "n.md", "x\n", tmp_path / "run.json", made,
+                           lambda line, year: 149000000 if year == 2025 else None)
+    assert any(f"remove {entry['id']}`" in f["message"] and "MRL" in f["message"] for f in found.findings)
+
+
+def test_a_lost_picture_says_it_can_be_recorded_with_the_same_folders(recorded):
+    entry = recorded[2]
+    Path(entry["image"]["path"]).unlink()
+    ((_, message),) = recheck(entry)
+    assert f"`valor printed-measure <company> remove {entry['id']}`" in message
+    assert "the same two reading folders" in message
+
+
+def test_the_gap_of_a_restated_anchor_says_how_to_remove_it():
+    said = explain("image_anchor_broken:minority_property")
+    assert "se quita su anotación" in said and "no se lee otra vez" in said
+
+
+def with_removed(aapl_world, tmp_path, capsys, removed):
+    """A checked note whose run keeps ``removed`` records."""
+    note, run_path, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    made = json.loads(run_path.read_text(encoding="utf-8"))
+    made["removed_measures"] = removed
+    run_path.write_text(json.dumps(made), encoding="utf-8")
+    environ = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    assert cli.main(["check-note", str(note), str(run_path)], env=environ) == 0
+    capsys.readouterr()
+    return note, run_path, made
+
+
+def removed_of(out, run_path):
+    return json.loads((out / run_path.name).read_text(encoding="utf-8"))["removed_measures"][0]
+
+
+def test_a_removed_figure_with_its_picture_lost_says_so(recorded, aapl_world, tmp_path, capsys):
+    entry = recorded[2]
+    Path(entry["image"]["path"]).unlink()
+    note, run_path, _ = with_removed(aapl_world, tmp_path / "a", capsys, [entry])
+    out = tmp_path / "copy"
+    code, made = copy(note, run_path, out, capsys)
+    assert code == 0, made
+    kept = removed_of(out, run_path)
+    assert kept["value"] == "986000000" and kept["image"]["path"] is None
+    assert "nothing in this copy backs" in kept["not_in_copy"]
+    assert not list(out.rglob("*.png")) and not (out / "readings").exists()
+
+
+def test_a_removed_figure_is_held_to_the_accounts_of_today(recorded, aapl_world, tmp_path, capsys):
+    """Another company's accounts say otherwise; a competitor's record is not held to them."""
+    mine = recorded[2]
+    theirs = {**mine, "id": mine["id"] + 1, "company": "Another"}
+    note, run_path, _ = with_removed(aapl_world, tmp_path / "a", capsys, [mine, theirs])
+    out = tmp_path / "copy"
+    code, made = copy(note, run_path, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))
+    assert code == 0, made
+    pictures = sorted(p.name for p in (out / "sources").glob("*.png"))
+    assert pictures == [f"printed-measure-{theirs['id']}.png"]
+    kept = json.loads((out / run_path.name).read_text(encoding="utf-8"))["removed_measures"]
+    assert ["not_in_copy" in e for e in kept] == [True, False]
+
+
+def test_the_copied_store_names_no_picture_the_copy_does_not_hold(recorded, tmp_path):
+    env = recorded[0]
+    for held in (True, False):
+        copied = tmp_path / f"copy-{held}.sqlite"
+        with sqlite3.connect(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite") as source, \
+                sqlite3.connect(copied) as target:
+            source.backup(target)
+        name = f"sources/printed-measure-{recorded[2]['id']}.png"
+        auditcopy._forget_paths(copied, tmp_path / "out", {}, {name} if held else set())
+        with sqlite3.connect(copied) as db:
+            image = json.loads(db.execute("SELECT image FROM printed_measure").fetchone()[0])
+        assert image["path"] == (name if held else "")
+
+
+def test_a_percentage_with_no_anchor_is_checked_and_copied_too(world, tmp_path):  # noqa: F811
+    env, pdf = world
+    status, entry = run(env, *niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS)))
+    assert status == 0, entry
+    assert codes(entry) == []
+    made = {"ticker": "MRL", "judgements": {"printed_measures": [entry]}, "tables": {}}
+    found = check_delivery(tmp_path / "n.md", "x\n", tmp_path / "run.json", made)
+    assert [f["code"] for f in found.findings if f["code"].startswith("image_")] == []
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    auditcopy._copy_count_page(entry, folder, set(), "printed_measures")
+    said = (tmp_path / "readings" / f"printed-measure-{entry['id']}.txt").read_text(encoding="utf-8")
+    assert "Sin contraste con las cuentas" in said
+
+
+@pytest.mark.parametrize("kind", ["column", "row", "ratio"])
+def test_every_check_of_the_record_is_made_again(recorded, kind):
+    entry = copying.deepcopy(recorded[2])
+    spec = {"column": "Cash and cash equivalents; Net debt = Investment properties at fair value",
+            "row": "Share of associates; Non controlling interest = Group as reported 2025",
+            "ratio": "Cash and cash equivalents / Net debt"}[kind]
+    entry["image"]["checks"].append({"kind": kind, "spec": spec})
+    assert codes(entry) != []
+
+
+def test_a_store_without_the_company_of_the_run_is_said(world):  # noqa: F811
+    made = {"company_id": "another", "judgements": {"printed_measures": [{"image": {"anchor": None}}]}}
+    with pytest.raises(cli.CliError) as refused:
+        _picture_tags(Path(world[0]["VALOR_DATA_DIR"]) / "valor.sqlite", made)
+    assert refused.value.code == "not_fetched"
