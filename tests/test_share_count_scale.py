@@ -8,6 +8,8 @@ from test_share_count_cli import record, run
 from test_share_count_cli import world as world  # the fixture of the command
 from test_sharecount import GOOD, LEI
 
+from valor import store as store_module
+from valor.sharecount import share_counts_for
 from valor.store import Company, Store
 
 ISSUED = "Ordinary Shares issued"
@@ -182,3 +184,20 @@ def test_without_a_scale_the_cover_is_not_asked(world):
     env, pdf = world
     with_cover(env, 1)
     assert record(env, pdf)[0] == 0
+
+
+def test_a_count_recorded_before_the_scale_survives_the_migration_in_units(tmp_path, monkeypatch):
+    path = tmp_path / "v13.sqlite"
+    monkeypatch.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:13])
+    old = Store(path)
+    old.upsert_company(Company(company_id=LEI, name="Acme N.V."))
+    with old.transaction() as db:
+        db.execute("INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path, "
+                   "pdf_page, quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                   (LEI, 100, 1, "2026-08-31", "a" * 64, "/x.pdf", 1, "[]", "r", "{}", "2026-09-01T00:00:00"))
+    old.close()
+    monkeypatch.undo()
+    new = Store(path)
+    [count] = share_counts_for(new, LEI)
+    assert (count.ordinary, count.treasury, count.scale) == (100, 1, None) and "scale" not in count.as_entry()
+    new.close()

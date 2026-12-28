@@ -339,8 +339,9 @@ def test_a_database_at_schema_10_gets_the_two_tables_and_loses_nothing(tmp_path,
     assert new.schema_version == len(store_module.MIGRATIONS)
     after_rows, after_sql = _dump(new.conn)
     assert rows["company"] and rows["fact"] and rows["printed_measure"]
-    # V12 adds printed_measure.qualifiers, NULL on what was there; V13 the name of a perimeter
-    redefined = {"printed_measure", "basis_reading", "basis_reading_event"}
+    # V12 adds printed_measure.qualifiers, NULL on what was there; V13 the name of a perimeter; V14 the
+    # scale of a share count
+    redefined = {"printed_measure", "basis_reading", "basis_reading_event", "share_count"}
     assert after_rows["printed_measure"] == [(*r, None) for r in rows["printed_measure"]]
     assert {n: r for n, r in after_rows.items() if n in rows and n not in redefined} == {
         n: r for n, r in rows.items() if n not in redefined}
