@@ -67,6 +67,8 @@ def record(measure, year, *, thousands=None, percent=None, shares=None, parts=No
     if measure == "hybrid_coupon" and not absent:
         effect = "raises"
     out = entry(measure, year, value=value, effect=effect)
+    if measure == "customer_loans":
+        out["definition"] = "Loans and advances to customers net of provisions, without debt securities"
     said = dict({"perimeter": "group"} if group else {}, **qualifiers)
     return {**out, "printed": figures, **({"qualifiers": said} if said else {})}
 

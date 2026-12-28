@@ -524,6 +524,11 @@ def _sentence_facts(g: Grid, y: int) -> dict[str, Any]:
             "hedges": hedges is not None and hedges["effect"] != "absent"}
 
 
+def _base_said(g: Grid, prefix: str, measures: tuple[str, ...], y: int, key: str) -> str | None:
+    """What the records say a series is measured on; nothing of the coverage where there is none."""
+    return None if prefix == "coverage" and coverage(g, y).value is None else _said(g, measures, y, key)
+
+
 def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """The ``bank`` block of ``valor metrics``: the yearly series, the two figures at today's price and what
     the fixed sentences of the report ask."""
@@ -532,7 +537,7 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
                        for name, by_year in series(g, shown).items()},
             "market": {"price_tbv": equity.price_tbv(g, last, m).as_dict(),
                        "per": equity.per(g, last, m).as_dict()},
-            "by_year": {f"{prefix}_{key}": {str(y): _said(g, measures, y, key) for y in shown}
+            "by_year": {f"{prefix}_{key}": {str(y): _base_said(g, prefix, measures, y, key) for y in shown}
                         for prefix, key, measures in (("bad_loan", "base", BAD_LOANS),
                                                       ("cet1", "rules", CAPITAL),
                                                       ("coverage", "base", COVERED[1:]),

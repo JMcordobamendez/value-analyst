@@ -60,7 +60,8 @@ write that it is a bank this version analyses until `valor metrics` answers with
 ## Recording
 
 Every record carries `--url`, the address the PDF came from, and `--published`, the date of the report, and so does
-`valor share-count`. Without them the text of the PDF is not kept, and `valor check-note` later refuses the note's
+`valor share-count`. If the PDF gives no date of publication, give `--url` without `--published`, never a guessed
+date. Without the address the text of the PDF is not kept, and `valor check-note` later refuses the note's
 quotation of it (`citation_text_missing`).
 
 `valor printed-measure` takes a quotation of three words, but citing it in the note asks five: when the line is shorter,
@@ -137,12 +138,21 @@ could close.
    `bonds_book`, `bonds_fair_value`, `shares_outstanding`, `hybrid_capital`, `hybrid_coupon`, `dividends_paid`; then
    `share_repurchases`, `bond_hedges`, `nsfr`, `insured_deposits`.
 
+- `customer_loans`: its `valor printed-measure` always takes `--definition` with `--definition-page`: the passage that says what the line holds.
+  The question is whether it holds debt securities. Where the report has no such passage, record it without one and
+  say what you looked at to `valor fetch`, with `--checked` and `--lift`: the report prints it as looked at by hand.
+- A definition speaks of the measure it is given for: the sentence of the bad-loan ratio defines no coverage and no
+  provisions.
+- `cet1_requirement` is the one that applies at the close of the fiscal year, not one of the year before.
+
 `operating_costs` is often not in the tags: then record it by hand. It is after the expenses recovered from customers.
 
 `customer_loans`, `hybrid_capital` and `shares_outstanding` also take the closing before the two years. It is read
 from the report of the year before. The cost of risk of the earlier year needs a mean of two balances. Graham's PER is a
 mean of three years of earnings per share. So `hybrid_coupon` takes the same three closings as `hybrid_capital`. With two,
-Graham's PER and price to tangible book are always «Desconocido». The third year also counts as «sin cifra» in dividends.
+Graham's PER is always «Desconocido»; price to tangible book is
+«pasa» when it is 1,5 or less on its own and «Desconocido» above that, where its product with the PER is needed. The third year also
+counts as «sin cifra» in dividends.
 
 `hybrid_coupon` is the coupon charged to equity in the year, of every issue, also when the principal is a liability. Its
 `valor printed-measure` takes `--effect raises`; with none, `--absent`. `hybrid_capital` is `--absent` when every

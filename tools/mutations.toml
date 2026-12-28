@@ -58620,9 +58620,11 @@ note = "loans recorded with bonds do not count"
 task = "bank-5"
 file = "src/valor/bank.py"
 old = '''    for y in g.years[-3:]:
-        entry = g.recorded("customer_loans", y)'''
+        entry = g.recorded("customer_loans", y)
+        if entry'''
 new = '''    for y in g.years[-2:]:
-        entry = g.recorded("customer_loans", y)'''
+        entry = g.recorded("customer_loans", y)
+        if entry'''
 tests = ["tests/test_bank_check.py"]
 note = "the third close is looked at too"
 
@@ -60532,3 +60534,47 @@ old = '''+ marks("valuation_adjustments"))'''
 new = '''+ "")'''
 tests = ["tests/test_marks_seen.py"]
 note = "the unrealised losses are said with no mark"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''[*_undefined_loans(g), *_does_not_fit'''
+new = '''[*_does_not_fit'''
+tests = ["tests/test_bank_check.py"]
+note = "loans with no passage are asked about"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    for y in g.years[-3:]:
+        entry = g.recorded("customer_loans", y)
+        lent'''
+new = '''    for y in g.years[-2:]:
+        entry = g.recorded("customer_loans", y)
+        lent'''
+tests = ["tests/test_bank_check.py"]
+note = "the third close is asked about too"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''None if entry is None or entry.get("definition") else'''
+new = '''None if entry is None else'''
+tests = ["tests/test_bank_check.py"]
+note = "a passage answers the question"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''what=f"{look.what}, sin pasaje que diga qué contiene la línea"'''
+new = '''what=look.what'''
+tests = ["tests/test_bank_check.py"]
+note = "the report says there was no passage"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/metrics/bank.py"
+old = '''return None if prefix == "coverage" and coverage(g, y).value is None else'''
+new = '''return None if False else'''
+tests = ["tests/test_bank_block.py"]
+note = "no base of a coverage that is not there"

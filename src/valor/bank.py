@@ -260,6 +260,22 @@ def _with_bonds(g: Grid) -> list[str]:
     return out
 
 
+def _undefined_loans(g: Grid) -> list[Look]:
+    """A bare row names no bonds: loans recorded with no passage of what the line holds are asked about."""
+    out = []
+    for y in g.years[-3:]:
+        entry = g.recorded("customer_loans", y)
+        lent = None if entry is None or entry.get("definition") else _noted(g, "customer_loans", y).value
+        if lent is None:
+            continue
+        look = _look("loans_undefined", y, [(LOANS, "customer_loans", y, lent)],
+                     f"los préstamos a clientes de {y}: ¿esa línea incluye valores representativos de deuda? "
+                     "La fila sola no lo dice: anótala con el pasaje que dice qué contiene (--definition y "
+                     "--definition-page); si el informe no lo trae")
+        out.append(replace(look, what=f"{look.what}, sin pasaje que diga qué contiene la línea"))
+    return out
+
+
 def _refuse_insurer(liabilities: Decimal, assets: Decimal, both: str) -> None:
     insurance = liabilities / assets
     if insurance > INSURANCE_NEVER:
@@ -334,7 +350,7 @@ def _asks(g: Grid) -> tuple[list[str], dict[str, Any]]:
 
 def _all_looks(g: Grid, read: Mapping[str, Any]) -> list[Look]:
     last, assets = g.years[-1], read["assets"]
-    out = _does_not_fit(g, read["values"])
+    out = [*_undefined_loans(g), *_does_not_fit(g, read["values"])]
     liabilities = read["values"]["insurance_liabilities", last]
     if (tag(g, "insurance_liabilities", last).value is None
             and g.recorded("insurance_liabilities", last) is not None and 0 < liabilities * UNITS <= assets):
