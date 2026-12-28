@@ -34000,8 +34000,8 @@ note = "a bad answer is judged after the network is asked"
 [[mutation]]
 task = "re-3"
 file = "src/valor/cli.py"
-old = "\"--kind\", \"--also\", \"--kind-reason\")"
-new = ")"
+old = "\"--kind\", \"--also\", \"--kind-reason\","
+new = ""
 tests = ["tests/test_kind_cli.py"]
 note = "the kind is silently ignored for a SEC company"
 
@@ -34064,8 +34064,8 @@ note = "three totals are said to be two"
 [[mutation]]
 task = "re-3"
 file = "plugin/skills/value-analyst/contract.toml"
-old = ", \"kind_refused\", \"kind_not_ready\"]"
-new = "]"
+old = ", \"kind_refused\", \"kind_not_ready\", \"not_fetched\", \"stale_data\"]"
+new = ", \"not_fetched\", \"stale_data\"]"
 tests = ["tests/test_skill_contract.py"]
 note = "the contract does not list the refusals of the kind"
 
@@ -50185,11 +50185,13 @@ note = "nothing is said to be the group's without its passage"
 task = "bank-5"
 file = "src/valor/cli.py"
 old = '''printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
-    try:
-        return bank.check'''
+
+
+def _looked_at'''
 new = '''printed=None, raw=equity.grid_raw(detail))
-    try:
-        return bank.check'''
+
+
+def _looked_at'''
 tests = ["tests/test_bank_door.py"]
 note = "the records reach the check"
 
@@ -50197,11 +50199,13 @@ note = "the records reach the check"
 task = "bank-5"
 file = "src/valor/cli.py"
 old = '''printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
-    try:
-        return bank.check'''
+
+
+def _looked_at'''
 new = '''printed=detail.get("printed_measures"))
-    try:
-        return bank.check'''
+
+
+def _looked_at'''
 tests = ["tests/test_bank_door.py"]
 note = "the tags reach the check"
 
@@ -50209,9 +50213,9 @@ note = "the tags reach the check"
 task = "bank-5"
 file = "src/valor/cli.py"
 old = '''kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
-             printed='''
+                printed='''
 new = '''kind=kind_in(company),
-             printed='''
+                printed='''
 tests = ["tests/test_bank_door.py"]
 note = "the check reads the company as a bank"
 
@@ -50318,18 +50322,18 @@ note = "a gross margin too large for the assets"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''    if unfit := _does_not_fit(g, values):
-        return unfit
-'''
-new = ''''''
+old = '''        return unfit
+    before, last'''
+new = '''        pass
+    before, last'''
 tests = ["tests/test_bank_check.py"]
 note = "figures that do not fit are not judged"
 
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''negative = [y for y in (before, last) if values["net_interest_income", y] < 0]'''
-new = '''negative = []'''
+old = '''        if interest < 0:'''
+new = '''        if False:'''
 tests = ["tests/test_bank_check.py"]
 note = "a negative margin is a matter of its sign"
 
@@ -55036,3 +55040,280 @@ old = '''r"\b(?:veces|vez\s+y\s+media|doble|triple|mitad|descuento|prima)\b"'''
 new = '''r"\b(?:veces)\b"'''
 tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
 note = '''a price as a discount or a multiple said in words'''
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''INTEREST_OVER_GROSS = Decimal(2)'''
+new = '''INTEREST_OVER_GROSS = Decimal("2.0001")'''
+tests = ["tests/test_bank_check.py"]
+note = "twice the gross margin, not more"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''INTEREST_OVER_GROSS = Decimal(2)'''
+new = '''INTEREST_OVER_GROSS = Decimal("1.9999")'''
+tests = ["tests/test_bank_check.py"]
+note = "twice the gross margin, not less"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''CLOSE_TO_CLOSE = Decimal(5)'''
+new = '''CLOSE_TO_CLOSE = Decimal("5.001")'''
+tests = ["tests/test_bank_check.py"]
+note = "five times, not more"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''CLOSE_TO_CLOSE = Decimal(5)'''
+new = '''CLOSE_TO_CLOSE = Decimal("4.999")'''
+tests = ["tests/test_bank_check.py"]
+note = "five times, not less"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''(Decimal("0.002"), Decimal("0.20"))'''
+new = '''(Decimal("0.002001"), Decimal("0.20"))'''
+tests = ["tests/test_bank_check.py"]
+note = "the floor of 0.2 per cent, not higher"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''(Decimal("0.002"), Decimal("0.20"))'''
+new = '''(Decimal("0.001999"), Decimal("0.20"))'''
+tests = ["tests/test_bank_check.py"]
+note = "the floor of 0.2 per cent, not lower"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''(Decimal("0.002"), Decimal("0.20"))'''
+new = '''(Decimal("0.002"), Decimal("0.2001"))'''
+tests = ["tests/test_bank_check.py"]
+note = "the ceiling of 20 per cent, not higher"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''(Decimal("0.002"), Decimal("0.20"))'''
+new = '''(Decimal("0.002"), Decimal("0.199999"))'''
+tests = ["tests/test_bank_check.py"]
+note = "the ceiling of 20 per cent, not lower"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''ROUNDING = Decimal("0.005")'''
+new = '''ROUNDING = Decimal("0.0051")'''
+tests = ["tests/test_bank_check.py"]
+note = "the tolerance of 0.5 per cent, not wider"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''ROUNDING = Decimal("0.005")'''
+new = '''ROUNDING = Decimal("0.0049")'''
+tests = ["tests/test_bank_check.py"]
+note = "the tolerance of 0.5 per cent, not narrower"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''UNITS = Decimal(1000)'''
+new = '''UNITS = Decimal("999.99")'''
+tests = ["tests/test_bank_check.py"]
+note = "a thousand, not less"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''UNITS = Decimal(1000)'''
+new = '''UNITS = Decimal("1000.01")'''
+tests = ["tests/test_bank_check.py"]
+note = "a thousand, not more"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''        if 0 < lent * UNITS <= total:'''
+new = '''        if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "loans divided by a thousand"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''            if 0 < interest * UNITS <= INTEREST_OVER_GROSS * gross:'''
+new = '''            if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "interest divided by a thousand"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''            and g.recorded("insurance_liabilities", last) is not None and 0 < liabilities * UNITS <= assets):'''
+new = '''            and False):'''
+tests = ["tests/test_bank_check.py"]
+note = "a small record of insurance with no tag"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if insurance.value == 0 and contradicted.startswith((CONFLICT_GAP, SIGN_GAP)):'''
+new = '''    if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "an absent does not pass over contradicted tags"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''contradicted.startswith((CONFLICT_GAP, SIGN_GAP))'''
+new = '''contradicted.startswith((CONFLICT_GAP,))'''
+tests = ["tests/test_bank_check.py"]
+note = "a negative tag takes no absent either"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if look.key() not in lifted]:'''
+new = '''if False]:'''
+tests = ["tests/test_bank_check.py"]
+note = "what is not lifted is asked"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    lifted = {_key(item) for entry in looked for item in entry["items"]}'''
+new = '''    lifted = {look.key() for look in _all_looks(g, read)} if looked else set()'''
+tests = ["tests/test_bank_check.py"]
+note = "a look lifts its own figures only"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    return self.limit, self.year, self.figures'''
+new = '''    return self.limit, self.year, ()'''
+tests = ["tests/test_bank_check.py"]
+note = "a figure that changes is asked again"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    held = {look.key() for look in looks(g)}'''
+new = '''    held = {_key(i) for entry in looked for i in entry["items"]}'''
+tests = ["tests/test_bank_check.py"]
+note = "only what is still so is kept"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''        return bank.check(_bank_grid(ctx, company), _looked_at(company))'''
+new = '''        return bank.check(_bank_grid(ctx, company))'''
+tests = ["tests/test_bank_door.py"]
+note = "what was looked at reaches the check"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''    if len(words.split()) < CHECKED_WORDS:'''
+new = '''    if False:'''
+tests = ["tests/test_bank_door.py"]
+note = "too few words are refused"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''    if args.kind not in KIND_LOOKS:
+        raise CliError("usage", "--checked'''
+new = '''    if False:
+        raise CliError("usage", "--checked'''
+tests = ["tests/test_bank_door.py"]
+note = "a look goes with the bank"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''        entry = {"reason": words, "at": date.today().isoformat(), "items": items}'''
+new = '''        entry = {"reason": words, "at": "", "items": items}'''
+tests = ["tests/test_bank_door.py"]
+note = "a look has its date"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/realestate.py"
+old = '''        looked = {"looked_at": before["looked_at"]} if "looked_at" in before else {}'''
+new = '''        looked = {}'''
+tests = ["tests/test_bank_door.py"]
+note = "the answer given again keeps the looks"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/report.py"
+old = '''        for entry in kind.set_by_hand.get("looked_at", ()):'''
+new = '''        for entry in ():'''
+tests = ["tests/test_bank_door.py"]
+note = "the report says what was looked at"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    _insurer_by_tag(g)
+    missing, read'''
+new = '''    missing, read'''
+tests = ["tests/test_bank_check.py"]
+note = "the tag of insurance refuses at once"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:'''
+new = '''    if True:'''
+tests = ["tests/test_bank_check.py"]
+note = "a tag over the limit needs nothing recorded"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if missing := [*_with_bonds(g), *missing]:'''
+new = '''    if missing:'''
+tests = ["tests/test_bank_check.py"]
+note = "loans recorded with bonds do not count"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    for y in g.years[-3:]:
+        entry = g.recorded("customer_loans", y)'''
+new = '''    for y in g.years[-2:]:
+        entry = g.recorded("customer_loans", y)'''
+tests = ["tests/test_bank_check.py"]
+note = "the third close is looked at too"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''    if measure == "customer_loans" and names_debt_securities('''
+new = '''    if False and names_debt_securities('''
+tests = ["tests/test_bank_marks.py"]
+note = "loans with bonds are not recorded"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''    return any(not LEFT_OUT.search(text[:found.start()]) for text in said'''
+new = '''    return any(True for text in said'''
+tests = ["tests/test_bank_marks.py"]
+note = "a line that leaves the bonds out is taken"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''r"\b(?:debt securities|bonds?|titoli|'''
+new = '''r"\b(?:debt securities|titoli|'''
+tests = ["tests/test_bank_marks.py"]
+note = "bonds are debt securities"
