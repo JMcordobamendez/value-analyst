@@ -50274,8 +50274,8 @@ note = "a rounding is no disagreement"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''if max(one, other) > CLOSE_TO_CLOSE * min(one, other):'''
-new = '''if False:'''
+old = '''if max(one, other) <= CLOSE_TO_CLOSE * min(one, other):'''
+new = '''if True:'''
 tests = ["tests/test_bank_check.py"]
 note = "five times from close to close"
 
@@ -50306,16 +50306,16 @@ note = "interest over twice the gross margin"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
-new = '''if gross > GROSS_ON_ASSETS[1] * total:'''
+old = '''if gross <= 0 or GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
+new = '''if gross <= 0 or gross <= GROSS_ON_ASSETS[1] * total:'''
 tests = ["tests/test_bank_check.py"]
 note = "a gross margin too small for the assets"
 
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
-new = '''if gross < GROSS_ON_ASSETS[0] * total:'''
+old = '''if gross <= 0 or GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:'''
+new = '''if gross <= 0 or GROSS_ON_ASSETS[0] * total <= gross:'''
 tests = ["tests/test_bank_check.py"]
 note = "a gross margin too large for the assets"
 
@@ -55156,17 +55156,16 @@ note = "a refusal with the LEI says to try with it"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''    _insurer_by_tag(g)
-    missing, read'''
-new = '''    missing, read'''
+old = '''    if doubts := _insurer_by_tag('''
+new = '''    if doubts := [] and _insurer_by_tag('''
 tests = ["tests/test_bank_check.py"]
 note = "the tag of insurance refuses at once"
 
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''    if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:'''
-new = '''    if True:'''
+old = '''or tagged <= INSURANCE_LATER * assets:'''
+new = '''or True:'''
 tests = ["tests/test_bank_check.py"]
 note = "a tag over the limit needs nothing recorded"
 
@@ -55199,15 +55198,171 @@ note = "loans with bonds are not recorded"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/printed.py"
-old = '''    return any(not LEFT_OUT.search(text[:found.start()]) for text in said'''
-new = '''    return any(True for text in said'''
+old = '''    return any(not LEFT_OUT.search(text[:found.start()])'''
+new = '''    return any(True'''
 tests = ["tests/test_bank_marks.py"]
 note = "a line that leaves the bonds out is taken"
 
 [[mutation]]
 task = "bank-5"
 file = "src/valor/printed.py"
-old = '''r"\b(?:debt securities|bonds?|titoli|'''
-new = '''r"\b(?:debt securities|titoli|'''
+old = '''|debt instruments?|bonds?|titoli|'''
+new = '''|debt instruments?|titoli|'''
 tests = ["tests/test_bank_marks.py"]
 note = "bonds are debt securities"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''[of_loans, of_assets], never=True))'''
+new = '''[of_loans, of_assets]))'''
+tests = ["tests/test_bank_check.py"]
+note = "loans over the assets are never lifted"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if third is not None and third > 0 and'''
+new = '''    if False and'''
+tests = ["tests/test_bank_check.py"]
+note = "nor those of the third close"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if liabilities > assets:
+        return'''
+new = '''    if False:
+        return'''
+tests = ["tests/test_bank_check.py"]
+note = "insurance over the assets is never lifted"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''if look.never or look.key() not in lifted]:'''
+new = '''if look.key() not in lifted]:'''
+tests = ["tests/test_bank_check.py"]
+note = "what cannot be true stays"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if liabilities > INSURANCE_UNHEARD * assets:'''
+new = '''    if False:'''
+tests = ["tests/test_bank_check.py"]
+note = "over half the balance is looked at first"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if earlier is not None:
+        out += _jump("close_to_close_insurance"'''
+new = '''    if False:
+        out += _jump("close_to_close_insurance"'''
+tests = ["tests/test_bank_check.py"]
+note = "a jump of the tag is looked at first"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''        out += _jump("close_to_close_assets", ASSETS, "total_assets", (last - 1, earlier), (last, assets))'''
+new = '''        pass'''
+tests = ["tests/test_bank_check.py"]
+note = "the assets are judged before the tag refuses"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if gross is not None:
+        out += _gross_on_assets(last, gross, assets)
+'''
+new = ''''''
+tests = ["tests/test_bank_check.py"]
+note = "the gross margin judges the assets too"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''        return doubts
+    _refuse_insurer'''
+new = '''        pass
+    _refuse_insurer'''
+tests = ["tests/test_bank_check.py"]
+note = "a doubt asks before it refuses"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''    items = [item for ident, item in pending.items() if ident in ids]'''
+new = '''    items = list(pending.values())'''
+tests = ["tests/test_bank_door.py"]
+note = "only the ids named are lifted"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''    if unknown := ids - pending.keys():'''
+new = '''    if unknown := set():'''
+tests = ["tests/test_bank_door.py"]
+note = "an id that is not asked is refused"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''    if not ids:
+        raise CliError("usage", "--checked takes --lift'''
+new = '''    if False:
+        raise CliError("usage", "--checked takes --lift'''
+tests = ["tests/test_bank_door.py"]
+note = "a look names what it lifts"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''valores|instrumentos)(?: representativos)? de'''
+new = '''valores|instrumentos) representativos de'''
+tests = ["tests/test_bank_marks.py"]
+note = "valores de deuda"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''|anleihen?|'''
+new = '''|'''
+tests = ["tests/test_bank_marks.py"]
+note = "Anleihen"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''|renta fija|'''
+new = '''|'''
+tests = ["tests/test_bank_marks.py"]
+note = "renta fija"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''*$", re.I)
+# bonds'''
+new = '''$", re.I)
+# bonds'''
+tests = ["tests/test_bank_marks.py"]
+note = "a list of what is left out"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = ''' and not ISSUED.match(text, found.end())'''
+new = ''''''
+tests = ["tests/test_bank_marks.py"]
+note = "bonds issued are no loans"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''|no incluy(?:e|en|endo)|'''
+new = '''|'''
+tests = ["tests/test_bank_marks.py"]
+note = "no incluye"

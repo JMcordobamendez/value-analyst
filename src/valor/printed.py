@@ -808,19 +808,29 @@ def _check_group_passage(passage: str, quotes: Sequence[str]) -> None:
 
 # the loans are recorded without debt securities: a line that names them holds them, unless it leaves them out
 DEBT_SECURITIES = re.compile(
-    r"\b(?:debt securities|bonds?|titoli|schuldverschreibungen|titres? de créances?|"
-    r"(?:valores|instrumentos) representativos de(?: la)? deuda)\b", re.I)
+    r"\b(?:debt securities|debt instruments?|bonds?|titoli|schuldverschreibungen|anleihen?|"
+    r"titres? de créances?|(?:valores|instrumentos)(?: representativos)? de(?: la)? deuda|renta fija|"
+    # «obligations» as a security: not what somebody is bound to
+    r"(?<!credit )(?<!performance )(?<!contractual )(?<!lease )(?<!payment )"
+    r"obligations(?! (?:of|under|to)\b))"
+    r"\b", re.I)
+# what else a line of loans says it leaves out, before the securities
+_ALSO_OUT = (r"(?:reverse repos?|reverse repurchase agreements?|repos|credit institutions|central banks|"
+             r"banks|money market (?:loans|assets)|adquisiciones temporales(?: de activos)?|"
+             r"entidades de crédito|bancos centrales)")
 LEFT_OUT = re.compile(
-    r"\b(?:net of|excluding|excl\.?|without|other than|not including|exclusive of|sin(?: incluir)?|"
-    r"excluid[oa]s?|excepto|al netto (?:dei|degli|delle)|esclus[oi]|ohne|hors|sans)\s+"
-    r"(?:(?:the|los|las)\s+)?$", re.I)
+    r"\b(?:net of|al netto (?:dei|degli|delle)|excluding|excl\.?|without|other than|not including|"
+    r"exclusive of|no incluy(?:e|en|endo)|sin(?: incluir)?|excluid[oa]s?|excepto|esclus[oi]|ohne|hors|sans)"
+    r"\s+(?:(?:the|los|las)\s+)?(?:" + _ALSO_OUT + r"(?:\s*,\s*|\s+(?:and|or|y|ni)\s+))*$", re.I)
+# bonds the bank has issued are owed by it: no line of what it holds
+ISSUED = re.compile(r"\s+(?:issued|emitidos|emitted|emessi|émises)\b(?!\s+by\b)", re.I)
 
 
 def names_debt_securities(words: Sequence[str]) -> bool:
     """Whether a line of loans, by what is quoted of it, holds debt securities too."""
     said = [" ".join(text.split()) for text in words]
-    return any(not LEFT_OUT.search(text[:found.start()]) for text in said
-               for found in DEBT_SECURITIES.finditer(text))
+    return any(not LEFT_OUT.search(text[:found.start()]) and not ISSUED.match(text, found.end())
+               for text in said for found in DEBT_SECURITIES.finditer(text))
 
 
 def add_printed_measure(
