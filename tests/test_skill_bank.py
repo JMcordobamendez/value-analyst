@@ -200,6 +200,7 @@ def test_what_the_kind_option_lifts_is_said_as_the_program_says_it():
 
 def test_the_guide_of_the_pdfs_names_the_two_commands_of_a_recorded_document():
     said = flat(SKILL / "references" / "pdf.md", "## 2. Get the PDF", "## 3. Find the statements")
-    for words in ("valor register-print <address>", "valor pdf-mark <pdf> parent", "valor pdf-mark <pdf> replaced",
+    for words in ("valor register-print <address>", "valor pdf-mark <pdf> parent",
+                  "valor pdf-mark <pdf> replaced",
                   "`to_record_again`"):
         assert words in said, words
