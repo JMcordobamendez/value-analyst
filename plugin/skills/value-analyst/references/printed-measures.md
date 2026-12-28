@@ -337,7 +337,8 @@ read both on their pages, the scale first, and record again the one that is wron
 looked at too: check its sign. A figure a thousand times smaller than what it may be is asked too: loans or a margin
 of interest, and insurance liabilities recorded with no tag under 0.1 % of the assets. A real bank can pass a limit:
 when the figures are read again and are right, Josemi may say so with `valor fetch` `--kind bank --kind-reason`
-`--checked "<what was looked at>"`, at least five words. It lifts those figures and no others, a figure that changes
+`--checked "<what was looked at>" --lift <ids>`, at least five words and the id each pending line ends with. It
+lifts those figures and no others, never a part larger than its whole, a figure that changes
 is asked again, the report says «comprobado a mano», and it never lifts a refusal by kind. Two insurance tags that
 contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not
 beat a tag it does not round to (0.5 %):

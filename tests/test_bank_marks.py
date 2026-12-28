@@ -214,11 +214,20 @@ def test_the_figures_own_quotation_is_no_passage_even_if_it_names_the_group(stor
 
 BONDS = ["Loans and debt securities", "Loans, advances and bonds", "Finanziamenti e titoli",
          "Préstamos y valores representativos de deuda", "Forderungen und Schuldverschreibungen",
-         "Prêts et titres de créance", "Loans net of impairment and debt securities"]
+         "Prêts et titres de créance", "Loans net of impairment and debt securities",
+         "Préstamos y valores de deuda", "Créditos y renta fija", "Loans and debt instruments",
+         "Kredite und Anleihen", "Prêts et obligations", "Loans without guarantee and bonds",
+         "Loans and bonds issued by public administrations"]
 NO_BONDS = ["Loans to customers net of bonds", "Loans excluding debt securities",
             "Préstamos sin valores representativos de deuda", "Crediti al netto dei titoli",
             "Forderungen ohne Schuldverschreibungen", "Prêts hors titres de créance",
-            "Loans without the debt securities", "Loans and advances to customers"]
+            "Loans without the debt securities", "Loans and advances to customers",
+            "Loans excluding reverse repos and debt securities",
+            "Loans excluding reverse repurchase agreements, credit institutions and bonds",
+            "La cartera de préstamos no incluye valores representativos de deuda",
+            "Préstamos sin incluir adquisiciones temporales de activos ni renta fija",
+            "Loans funding the covered bonds issued", "Préstamos y cédulas, bonos emitidos",
+            "Loans net of their credit obligations", "Loans under the obligations of the borrower"]
 
 
 @pytest.mark.parametrize("words", BONDS)

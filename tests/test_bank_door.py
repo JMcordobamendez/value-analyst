@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from datetime import date
 
@@ -103,14 +104,21 @@ def test_a_bank_with_nothing_recorded_is_pending(capsys, tmp_path):
 WORDS = "leídas las dos cifras en la página 12 del informe"
 
 
-def looked_at(capsys, tmp_path, monkeypatch, words=WORDS):
+def pending_ids(capsys, tmp_path):
+    _, out = run(capsys, tmp_path, "metrics", COMPANY)
+    return re.findall(r"\[([0-9a-f]{8})\]", out.get("message", ""))
+
+
+def looked_at(capsys, tmp_path, monkeypatch, words=WORDS, ids=None):
     """``fetch --checked`` of the stored candidate; the download itself is not the matter here."""
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
     monkeypatch.setattr(cli, "fetch_esef", lambda *a, **k: Fetched())
     monkeypatch.setattr(cli, "_no_pdf_company", lambda *a: None)
     monkeypatch.setattr(cli.GleifClient, "record", lambda *a: None)
+    ids = pending_ids(capsys, tmp_path) if ids is None else ids
+    lift = ["--lift", ",".join(ids)] if ids else []
     return run(capsys, tmp_path, "fetch", LEI, "--kind", "bank", "--kind-reason", "p. 3",
-               "--checked", words)
+               "--checked", words, *lift)
 
 
 class Fetched:
@@ -154,8 +162,8 @@ def test_a_look_with_no_words_is_refused(capsys, tmp_path, monkeypatch, words):
 
 def test_a_look_goes_with_the_bank_only(capsys, tmp_path):
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "general", "--kind-reason", "p. 3",
-                    "--checked", WORDS)
-    assert (code, out["error"]) == (1, "usage"), out
+                    "--checked", WORDS, "--lift", "0123abcd")
+    assert (code, out["error"]) == (1, "usage") and "--kind bank" in out["message"], out
 
 
 ENTRY = {"reason": "leído en la | página 12", "at": "2026-12-27",
@@ -198,3 +206,38 @@ def test_a_bank_looked_at_is_answered_until_the_figure_changes(capsys, tmp_path,
         store.close()
     code, out = run(capsys, tmp_path, "metrics", COMPANY)
     assert (code, out["error"]) == (1, "bank_check_pending"), out
+
+
+def test_a_look_lifts_only_the_ids_it_names(capsys, tmp_path, monkeypatch):
+    candidate(tmp_path, loans=SMALL, by_hand=True)
+    ids = pending_ids(capsys, tmp_path)
+    assert len(ids) == 2, ids
+    code, out = looked_at(capsys, tmp_path, monkeypatch, ids=ids[:1])
+    assert code == 0 and len(out["looked_at"]) == 1, out
+    assert pending_ids(capsys, tmp_path) == ids[1:]
+
+
+@pytest.mark.parametrize("ids", [[], ["00000000"]], ids=["none", "unknown"])
+def test_a_look_with_no_id_of_what_is_asked_is_refused(capsys, tmp_path, monkeypatch, ids):
+    candidate(tmp_path, loans=SMALL, by_hand=True)
+    pending = pending_ids(capsys, tmp_path)
+    code, out = looked_at(capsys, tmp_path, monkeypatch, ids=ids)
+    assert (code, out["error"]) == (1, "usage") and all(i in out["message"] or not ids for i in pending), out
+    assert "looked_at" not in kind_stored(tmp_path)
+
+
+def test_the_report_does_not_say_looked_at_of_a_figure_that_changed(capsys, tmp_path, monkeypatch):
+    candidate(tmp_path, insurance=None, by_hand=True, small_insurance="100,000")
+    code, out = looked_at(capsys, tmp_path, monkeypatch)
+    assert code == 0 and out["looked_at"], out
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        (held,) = [r for r in printed.printed_measures_for(store, COMPANY)
+                   if r.measure == "insurance_liabilities"]
+        printed.remove_printed_measure(store, COMPANY, held.id)
+        add_insurance(store, tmp_path, "200,000")
+    finally:
+        store.close()
+    code, out = run(capsys, tmp_path, "report-tables", COMPANY)
+    assert code == 0, out
+    assert "comprobado a mano" not in json.dumps(out, ensure_ascii=False), out

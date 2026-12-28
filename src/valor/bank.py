@@ -5,8 +5,9 @@ bank can have them, so a person may say they were looked at, and that lifts thos
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -24,7 +25,8 @@ INSURANCE_NEVER = Decimal("0.15")
 INTEREST_OVER_GROSS = Decimal(2)  # the margin of interest is most of the gross margin, never twice it
 CLOSE_TO_CLOSE = Decimal(5)  # no bank grows or shrinks its loans or its assets five times in a year
 GROSS_ON_ASSETS = (Decimal("0.002"), Decimal("0.20"))  # banks earn a few per cent of their assets a year
-# loans are never more than the assets: no constant is needed for that one
+INSURANCE_UNHEARD = Decimal("0.50")  # no bank carries half its balance in insurance: look at the scale
+# a part is never more than its whole (loans or insurance than the assets): no constant, and never lifted
 UNITS = Decimal(1000)  # a figure still within what it may be after times a thousand may be in another scale
 ROUNDING = Decimal("0.005")  # a record this close to the tag says the same, rounded (the spec's tolerance)
 NOT_READY_CODE = "kind_not_ready"
@@ -86,6 +88,12 @@ class Look:
     figures: tuple[tuple[str, str], ...]  # (measure@year, amount): a figure that changes is asked again
     what: str  # the figures in words, for the report
     said: str  # what is asked
+    never: bool = False  # it cannot be true: no person lifts it
+
+    @property
+    def id(self) -> str:
+        """What a person names to lift it: another when a figure changes."""
+        return hashlib.sha256(repr(self.key()).encode()).hexdigest()[:8]
 
     def key(self) -> tuple[str, int, tuple[tuple[str, str], ...]]:
         return self.limit, self.year, self.figures
@@ -105,18 +113,21 @@ def still_holds(g: Grid, looked: Iterable[Mapping[str, Any]]) -> list[dict[str, 
     return [entry for entry in out if entry["items"]]
 
 
-ANSWER = ("si está bien así, dilo con tus palabras: `valor fetch` con --kind bank, --kind-reason y "
-          "--checked")
+ANSWER = ("si está bien así, dilo con tus palabras: `valor fetch` con --kind bank, --kind-reason, "
+          "--checked y --lift")
+NEVER = "no puede ser: una parte es mayor que el todo; corrige la cifra o su escala"
 
 
-def _look(limit: str, year: int, parts: list[tuple[str, str, int, Decimal]], said: str | None = None) -> Look:
+def _look(limit: str, year: int, parts: list[tuple[str, str, int, Decimal]], said: str | None = None,
+          *, never: bool = False) -> Look:
     """``parts`` are (words, measure, year, amount); ``said`` is what is asked, when not that two figures do
     not fit."""
     what = " y ".join(f"{words} de {y} ({_millions(amount)})" for words, _, y, amount in parts)
     if said is None:
         said = f"{what} no encajan: mira la escala y la línea y corrige lo que esté mal"
     figures = tuple(sorted((f"{measure}@{y}", f"{amount.normalize():f}") for _, measure, y, amount in parts))
-    return Look(limit, year, figures, what, f"{said}; {ANSWER}")
+    look = Look(limit, year, figures, what, said, never)
+    return replace(look, said=f"{said}: {NEVER}" if never else f"{said}; {ANSWER} [{look.id}]")
 
 
 LOANS = "los préstamos a clientes"
@@ -124,6 +135,41 @@ ASSETS = "el activo total"
 INTEREST = "el margen de intereses"
 GROSS = "el margen bruto"
 INSURANCE = "los pasivos por seguros"
+
+
+def _jump(limit: str, words: str, measure: str, before: tuple[int, Decimal],
+          after: tuple[int, Decimal]) -> list[Look]:
+    one, other = before[1], after[1]
+    if max(one, other) <= CLOSE_TO_CLOSE * min(one, other):
+        return []
+    return [_look(limit, after[0], [(words, measure, *before), (words, measure, *after)])]
+
+
+def _gross_on_assets(y: int, gross: Decimal, total: Decimal) -> list[Look]:
+    if gross <= 0 or GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:
+        return []
+    return [_look("gross_on_assets", y, [(GROSS, "gross_income", y, gross),
+                                         (ASSETS, "total_assets", y, total)])]
+
+
+def _insurance_doubts(g: Grid, liabilities: Decimal, assets: Decimal) -> list[Look]:
+    """What makes liabilities of insurance over the limit doubtful: they are judged only when they fit."""
+    if liabilities <= INSURANCE_LATER * assets:
+        return []
+    last = g.years[-1]
+    of_insurance = (INSURANCE, "insurance_liabilities", last, liabilities)
+    of_assets = (ASSETS, "total_assets", last, assets)
+    if liabilities > assets:
+        return [_look("insurance_over_assets", last, [of_insurance, of_assets], never=True)]
+    out = []
+    if liabilities > INSURANCE_UNHEARD * assets:
+        out.append(_look("insurance_unheard", last, [of_insurance, of_assets]))
+    before = last - 1
+    earlier = tag(g, "insurance_liabilities", before).value if before in g.years else None
+    if earlier is not None:
+        out += _jump("close_to_close_insurance", INSURANCE, "insurance_liabilities", (before, earlier),
+                     (last, liabilities))
+    return out
 
 
 def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]:
@@ -140,9 +186,12 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]
             one, other = held[before], held[after]
             if one is None or other is None:
                 continue
-            if max(one, other) > CLOSE_TO_CLOSE * min(one, other):
-                pair = [(words, measure, before, one), (words, measure, after, other)]
-                out.append(_look(limit, after, pair))
+            out += _jump(limit, words, measure, (before, one), (after, other))
+    third = g.v("total_assets", closes[0]).value if len(closes) == 3 else None
+    if third is not None and third > 0 and (lent := loans[closes[0]]) is not None and lent > third:
+        out.append(_look("loans_over_assets", closes[0], [(LOANS, "customer_loans", closes[0], lent),
+                                                          (ASSETS, "total_assets", closes[0], third)],
+                         never=True))
     for y, total in assets.items():
         if total is None or total <= 0:
             continue
@@ -152,7 +201,7 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]
         of_interest = (INTEREST, "net_interest_income", y, interest)
         of_gross, of_assets = (GROSS, "gross_income", y, gross), (ASSETS, "total_assets", y, total)
         if lent > total:
-            out.append(_look("loans_over_assets", y, [of_loans, of_assets]))
+            out.append(_look("loans_over_assets", y, [of_loans, of_assets], never=True))
         if 0 < lent * UNITS <= total:
             out.append(_look("loans_scale", y, [of_loans, of_assets]))
         if interest < 0:
@@ -164,8 +213,7 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]
                 out.append(_look("interest_over_gross", y, [of_interest, of_gross]))
             if 0 < interest * UNITS <= INTEREST_OVER_GROSS * gross:
                 out.append(_look("interest_scale", y, [of_interest, of_gross]))
-            if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:
-                out.append(_look("gross_on_assets", y, [of_gross, of_assets]))
+        out += _gross_on_assets(y, gross, total)
     return out
 
 
@@ -214,16 +262,41 @@ def _refuse_insurer(liabilities: Decimal, assets: Decimal, both: str) -> None:
                          f"todavía no lo responde{both}.")
 
 
-def _insurer_by_tag(g: Grid) -> None:
-    """The tag alone refuses an insurer inside, before anything is asked: no record beats it downwards."""
+def _by_tag(g: Grid) -> tuple[Decimal, Decimal, str] | None:
+    """The liabilities, the assets and what is said of them when the tag alone is over the limit."""
     if not g.years:
-        return
+        return None
     last = g.years[-1]
     tagged, assets = tag(g, "insurance_liabilities", last).value, g.v("total_assets", last).value
-    if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:
-        return
+    if tagged is None or assets is None or assets <= 0 or tagged <= INSURANCE_LATER * assets:
+        return None
     liabilities, both = _insurance(g, last, figure(g, "insurance_liabilities", last))
-    _refuse_insurer(tagged if liabilities is None else liabilities, assets, both)
+    return (tagged if liabilities is None else liabilities), assets, both
+
+
+def _scale_doubts(g: Grid, liabilities: Decimal, assets: Decimal) -> list[Look]:
+    """Before the tag refuses with nothing else read: do the assets and the insurance fit what there is?"""
+    last = g.years[-1]
+    out = []
+    earlier = g.v("total_assets", last - 1).value if last - 1 in g.years else None
+    if earlier is not None:
+        out += _jump("close_to_close_assets", ASSETS, "total_assets", (last - 1, earlier), (last, assets))
+    gross = figure(g, "gross_income", last).value
+    if gross is not None:
+        out += _gross_on_assets(last, gross, assets)
+    return [*out, *_insurance_doubts(g, liabilities, assets)]
+
+
+def _insurer_by_tag(g: Grid, lifted: set[tuple[str, int, tuple[tuple[str, str], ...]]]) -> list[str]:
+    """The tag alone refuses an insurer inside, before anything is asked: no record beats it downwards. When
+    the figures do not fit, what to look at, and no refusal yet."""
+    if (found := _by_tag(g)) is None:
+        return []
+    liabilities, assets, both = found
+    if doubts := [look.said for look in _scale_doubts(g, liabilities, assets) if look.key() not in lifted]:
+        return doubts
+    _refuse_insurer(liabilities, assets, both)
+    return []
 
 
 def _asks(g: Grid) -> tuple[list[str], dict[str, Any]]:
@@ -257,24 +330,30 @@ def _all_looks(g: Grid, read: Mapping[str, Any]) -> list[Look]:
             and g.recorded("insurance_liabilities", last) is not None and 0 < liabilities * UNITS <= assets):
         out.append(_look("insurance_scale", last, [(INSURANCE, "insurance_liabilities", last, liabilities),
                                                    (ASSETS, "total_assets", last, assets)]))
-    return out
+    liabilities, _ = _insurance(g, last, read["found"]["insurance_liabilities", last])
+    return [*out, *_insurance_doubts(g, liabilities, assets)]
 
 
 def looks(g: Grid) -> list[Look]:
-    """Every limit the figures pass, looked at or not; none while a figure is still missing."""
+    """Every limit the figures pass, looked at or not. While a figure is still missing, only the doubts that
+    keep the tag of insurance from refusing."""
     missing, read = _asks(g)
-    return [] if missing else _all_looks(g, read)
+    found = _by_tag(g)
+    out = [] if found is None else _scale_doubts(g, found[0], found[1])
+    out += [] if missing else _all_looks(g, read)
+    return list({look.key(): look for look in out}.values())
 
 
 def check(g: Grid, looked: Iterable[Mapping[str, Any]] = ()) -> list[str]:
     """What is missing, as Spanish phrases; empty when the company is a bank. ``looked`` is what a person said
     was looked at (``Look.as_item`` under ``items``). Raises ``Refused``."""
-    _insurer_by_tag(g)
+    lifted = {_key(item) for entry in looked for item in entry["items"]}
+    if doubts := _insurer_by_tag(g, lifted - {look.key() for look in looks(g) if look.never}):
+        return doubts
     missing, read = _asks(g)
     if missing := [*_with_bonds(g), *missing]:
         return missing
-    lifted = {_key(item) for entry in looked for item in entry["items"]}
-    if unfit := [look.said for look in _all_looks(g, read) if look.key() not in lifted]:
+    if unfit := [look.said for look in _all_looks(g, read) if look.never or look.key() not in lifted]:
         return unfit
     before, last = g.years[-2], g.years[-1]
     found, values, assets = read["found"], read["values"], read["assets"]
