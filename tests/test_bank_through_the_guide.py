@@ -221,7 +221,7 @@ def flat(*parts: str) -> str:
 
 
 @pytest.mark.parametrize(("where", "said"), [
-    ("references/bank.md", "--years 12 --ticker <TICKER>"),
+    ("references/bank.md", "--years 12 --ticker <exchange ticker>"),
     ("references/bank.md", "citation_text_missing"),
     ("references/bank.md", "a ROTE the bank prints"),
     ("references/bank.md", "Quote the basis of ours yourself"),
@@ -244,8 +244,8 @@ def flat(*parts: str) -> str:
     ("templates/note-bank.md", "«la interpretación del VE y qué líneas se restaron»"),
     ("templates/note-bank.md", "«el destino de la caja y la deuda con sus vencimientos»"),
     ("templates/note-bank.md", "a ROTE the bank prints"),
-    ("SKILL.md", "--kind bank --kind-reason \"<pasaje y página>\" --years 12 --ticker <TICKER>"),
-    ("SKILL.md", "with no `--peers`, and no `valor compare`"),
+    ("SKILL.md", "--years 12 --ticker <exchange ticker> --kind bank --kind-reason \"<pasaje y página>\""),
+    ("SKILL.md", "without `--peers`, and no `valor compare`"),
     ("references/interrogation.md", "for a bank 1 is check and result, 2 credit, 3 capital and funding")])
 def test_the_guide_says_what_a_new_session_would_miss(where, said):
     assert said in flat(*where.split("/"))

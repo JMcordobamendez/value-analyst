@@ -81,8 +81,7 @@ competitor's count names the competitor, so that a reader of section 11 knows wh
 A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind", "id":
 1}`, asked by auditor C. The printed measures are asked by group: `judgements.printed_measures` gives each
 entry its `group`, and the question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2
-result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding), for the groups that hold a
-measure, asked by auditor A, B and C in that order. What the
+result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding), for the groups that hold a measure, asked by auditor A, B and C in that order. What the
 auditor checks in each is in its agent file: add nothing to it. `valor audit-return` writes in these two
 what was asked (`asked`, and for a group `listed`, a line for each measure): copy `mandatory` from
 `evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in
@@ -92,6 +91,15 @@ judge returned, and each is removed: write `falls` only as the judge returned it
 it out, dispatch another judge, and never put `[]` in its place. A question none of whose measures is in
 force any more stays in the record. When the figures of a question are gone and its last answer quotes their
 page (`evidence_not_backed`), change that evidence and give the answer to a new judge.
+
+**An insurer asks six things**, whoever asks them: does the definition match the ratio; is the good year the
+cycle; did the confidence level change, and what does the company say of why; are past claims before or after
+reinsurance; what is the solvency ratio without transitional measures and adjustments, and without deferred taxes;
+what would one more point of combined ratio cost. When the three returns are in, check each: it is in a question of
+some auditor, or the note already answers it with its source. For one that is neither, dispatch auditor C again with
+its folder and the points that are missing; it adds them with `valor audit-return --append`, and you collect it
+again. Never write one of these questions yourself. Its printed measures are asked in three groups of its own:
+in the number of a mandatory question, 1 is underwriting, 2 reserves, 3 capital.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor

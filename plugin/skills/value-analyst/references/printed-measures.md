@@ -270,7 +270,7 @@ that it adds is `--effect lowers`.
 
 ## Shared by banks and insurers
 
-An insurer is not analysed yet. The six shared measures are already in the catalogue. For a bank, each of
+Six measures are of both. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
