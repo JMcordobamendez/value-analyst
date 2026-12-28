@@ -1269,16 +1269,10 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
 
 SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> [--treasury-page <N>] '
                      '--ordinary <N> '
-                     '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>" '
+                     '--treasury <N> [--scale units|thousands|millions] --as-of YYYY-MM-DD '
+                     '--quote "<text>" [--quote ...] --reason "<text>" '
                      '[--url <address> [--published YYYY-MM-DD]]; '
                      'or: valor share-count remove <id>')
-
-
-def _whole_number(text: str) -> int:
-    """An option that is a count: ASCII digits only, the separator is the quotation's business."""
-    if not (text.isascii() and text.isdecimal() and len(text) <= 18):
-        raise CliError("usage", f"{text!r} is not a whole number of shares: ASCII digits only, no separators")
-    return int(text)
 
 
 def _count_pdf_origin(url: str | None, published: str | None, today: date) -> tuple[str | None, str | None]:
@@ -1302,6 +1296,15 @@ def _count_pdf_origin(url: str | None, published: str | None, today: date) -> tu
         if day > today or published != day.isoformat():
             raise CliError("usage", f"--published {published!r} is not a past date written YYYY-MM-DD")
     return url, published
+
+
+def _cover_of(company: Company, other: Company | None) -> dict[str, Any] | None:
+    """The count on the cover of the company's filings, or of those of its cross-check."""
+    for one in (company, other):
+        cover = (one.detail or {}).get("cover_count") if one is not None else None
+        if cover and cover.get("status") == "ok":
+            return cover
+    return None
 
 
 def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
@@ -1330,7 +1333,8 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
                                   facts=_facts(ctx, company), today=today, url=url, published=published,
                                   folder=ctx.config.docs_dir / "pdf",
                                   own_companies=[other.company_id] if other is not None else [],
-                                  report=report, treasury_page=args.treasury_page)
+                                  report=report, treasury_page=args.treasury_page, scale=args.scale,
+                                  cover=_cover_of(company, other))
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit({**created.as_entry(), **report, "next": "recorded; it takes effect at the next `valor metrics` or "
@@ -3104,8 +3108,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--page", type=int, help="the page of the PDF that prints the count")
     s.add_argument("--treasury-page", type=int, help="the page that prints the treasury shares, when it "
                                                      "is not that of --page")
-    s.add_argument("--ordinary", type=_whole_number, help="the ordinary shares issued (digits only)")
-    s.add_argument("--treasury", type=_whole_number, help="the treasury shares (digits only)")
+    s.add_argument("--ordinary", help="the ordinary shares issued, as the report prints them (no separators "
+                                      "of thousands; with --scale, a decimal point if it prints one)")
+    s.add_argument("--treasury", help="the treasury shares, as the report prints them")
+    s.add_argument("--scale", help="units (default), thousands or millions: what the report states its "
+                                   "shares in; it multiplies both figures")
     s.add_argument("--as-of", help="the date of the count, YYYY-MM-DD")
     s.add_argument("--quote", action="append", help="a passage of the page that prints the figures; "
                                                       "repeat for each")

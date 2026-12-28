@@ -358,10 +358,15 @@ ALTER TABLE document_mark_new RENAME TO document_mark;
 CREATE UNIQUE INDEX document_mark_active ON document_mark (pdf_sha256, mark) WHERE removed_at IS NULL;
 """
 
+# The scale a share count was printed in. NULL: units. The figures stored are always in shares.
+SCHEMA_SHARE_SCALE = """
+ALTER TABLE share_count ADD COLUMN scale TEXT;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
                          SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
                          SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES,
-                         SCHEMA_MARKS_WITHDRAWN]
+                         SCHEMA_MARKS_WITHDRAWN, SCHEMA_SHARE_SCALE]
 
 
 # The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
@@ -536,11 +541,16 @@ class Store:
             self.conn.executescript(
                 f"BEGIN;\n{SCHEMA_DOCUMENT_MARKS}\nPRAGMA user_version = {version + 1};\nCOMMIT;")
             version += 1
+        scaled = "scale" in {r[1] for r in self.conn.execute("PRAGMA table_info(share_count)")}
+        if scaled and "document_mark" not in tables:
+            version -= 1  # a store of the scale's branch: its step had the place of the marks'
         for number in range(version, len(MIGRATIONS)):
             step = MIGRATIONS[number]
             if step is SCHEMA_MARKS_WITHDRAWN and "removed_at" in {
                     r[1] for r in self.conn.execute("PRAGMA table_info(document_mark)")}:
                 step = ""  # already in the new form: copying it would bring a withdrawn mark back
+            if step is SCHEMA_SHARE_SCALE and scaled:
+                step = ""
             self.conn.executescript(f"BEGIN;\n{step}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
 
     @property

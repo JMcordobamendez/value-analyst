@@ -23407,9 +23407,9 @@ note = "_analysable never marks older_than_annual"
 
 [[mutation]]
 task = "p7-7"
-file = "src/valor/cli.py"
-old = '''text.isascii() and text.isdecimal()'''
-new = '''text.isdecimal()'''
+file = "src/valor/sharecount.py"
+old = 'fits = figure.isascii() and'
+new = 'fits ='
 tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
 note = "full-width digits are accepted as a count"
 
@@ -35248,8 +35248,8 @@ note = "a quotation is not sought on the page"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = "for what, value, number in ((\"ordinary\", ordinary, page), (\"treasury\", treasury, treasury_page)):"
-new = "for what, value, number in ((\"ordinary\", ordinary, page),):"
+old = 'for what, figure, number in (("ordinary", typed[0], page), ("treasury", typed[1], treasury_page)):'
+new = 'for what, figure, number in (("ordinary", typed[0], page),):'
 tests = ["tests/test_sharecount.py"]
 note = "the treasury shares need not be quoted"
 
@@ -35272,8 +35272,8 @@ note = "the form is not checked"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = "if value not in figures[number]:"
-new = "if False:"
+old = 'elif (value := int(figure)) not in figures[number]:'
+new = 'elif (value := 0):'
 tests = ["tests/test_sharecount.py"]
 note = "a number is not required among the figures of a quotation"
 
@@ -35328,8 +35328,8 @@ note = "an analysis without the bridge group has no bridge table"
 [[mutation]]
 task = "re-10"
 file = "src/valor/sharecount.py"
-old = "(\"treasury\", treasury, treasury_page)):"
-new = "(\"treasury\", treasury, page)):"
+old = '("treasury", typed[1], treasury_page)):'
+new = '("treasury", typed[1], page)):'
 tests = ["tests/test_sharecount.py"]
 note = "the treasury shares are not sought on their own page"
 
@@ -35978,8 +35978,8 @@ note = "an ordinary run names its removed counts"
 [[mutation]]
 task = "re-10"
 file = "src/valor/sharecount.py"
-old = ' if lets else None, way_out=lets)'
-new = ', way_out=lets)'
+old = 'diluted = _recorded_diluted(store, company_id, latest[0]) if lets else None'
+new = 'diluted = _recorded_diluted(store, company_id, latest[0])'
 tests = ["tests/test_sharecount.py"]
 note = "an ordinary company is checked against its recorded diluted shares"
 
@@ -58760,3 +58760,159 @@ file = "src/valor/references.py"
 old = 'kind, unit = printed_kind(definition)'
 new = 'kind, unit = ("pct" if definition.unit == "fraction" else printed_kind(definition)[0]), printed_kind(definition)[1]'
 tests = ["tests/test_price_discount.py"]
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'units = Decimal(figure) * SHARE_SCALES[scale]'
+new = 'units = Decimal(figure)'
+tests = ["tests/test_share_count_scale.py"]
+note = "the scale multiplies nothing"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'or (scale == "units" and "." in figure)'
+new = ''
+tests = ["tests/test_share_count_scale.py"]
+note = "a decimal figure in units"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'if units != units.to_integral_value():'
+new = 'if False:'
+tests = ["tests/test_share_count_scale.py"]
+note = "a fraction of a share is cut"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = """
+if scale not in SHARE_SCALES:
+        raise"""
+new = """
+if False:
+        raise"""
+tests = ["tests/test_share_count_scale.py"]
+note = "a scale that is none of the three"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'if "." in figure:  # with'
+new = 'if False:  # with'
+tests = ["tests/test_share_count_scale.py"]
+note = "a decimal figure is read as a whole one"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'check_quoted(figure, quotes, page, quoted_marks(pdf, page, quotes),'
+new = 'len(figure, ) if False else (quotes, page, quoted_marks(pdf, page, quotes),'
+tests = ["tests/test_share_count_scale.py"]
+note = "a decimal figure need not be quoted"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = '+ _printed_so(pdf, number, held[number], value, scale)'
+new = '+ ""'
+tests = ["tests/test_share_count_scale.py"]
+note = "the refusal does not say how the page prints it"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'said = _other_scale(facts, latest[0], Decimal(typed[0]) - Decimal(typed[1]), scale, diluted)'
+new = 'said = ""'
+tests = ["tests/test_share_count_scale.py"]
+note = "no scale is told after the cross-check"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = """
+        if name != scale:
+"""
+new = """
+        if name == scale:
+"""
+tests = ["tests/test_share_count_scale.py"]
+note = "the scale given is the one suggested"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'if scale == "units" or cover.get("status") != "ok" or cover.get("as_of") != as_of:'
+new = 'if True:'
+tests = ["tests/test_share_count_scale.py"]
+note = "the cover count is never asked"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'or cover.get("as_of") != as_of:'
+new = ':'
+tests = ["tests/test_share_count_scale.py"]
+note = "a cover of another date is held against it"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'if scale == "units" or cover'
+new = 'if cover'
+tests = ["tests/test_share_count_scale.py"]
+note = "a count in units is held to the cover"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'for f in figures if Decimal(f)), Decimal(0))'
+new = 'for f in figures), Decimal(0))'
+tests = ["tests/test_share_count_scale.py"]
+note = "a zero is taken as rounded"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = """
+SHARE_SCALES[scale] / 2
+"""
+new = """
+SHARE_SCALES[scale]
+"""
+tests = ["tests/test_share_count_scale.py"]
+note = "a whole unit of rounding each"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = '**_second_page(self), **_as_printed(self)}'
+new = '**_second_page(self)}'
+tests = ["tests/test_share_count_scale.py"]
+note = "the entry does not say the scale"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/sharecount.py"
+old = 'None if scale == "units" else scale))'
+new = 'None))'
+tests = ["tests/test_share_count_scale.py"]
+note = "the scale is not kept"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/cli.py"
+old = 'for one in (company, other):'
+new = 'for one in (company,):'
+tests = ["tests/test_share_count_scale.py"]
+note = "the cover of the 20-F is not asked"
+
+[[mutation]]
+task = "share-scale"
+file = "src/valor/cli.py"
+old = 'for one in (company, other):'
+new = 'for one in (other,):'
+tests = ["tests/test_share_count_scale.py"]
+note = "the cover of the company is not asked"
