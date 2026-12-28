@@ -3,6 +3,7 @@ what was copied. The uses are found by changing what was copied: a table that mo
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from decimal import Decimal
 
@@ -13,6 +14,7 @@ import test_keyfigures_real_estate as owner
 from metric_support import facts_of
 from realestate_support import GENERAL, INSUR_PRINTED, MERLIN_PRINTED, MIXED, of_kind
 
+from valor import report
 from valor.analysis import analyse
 from valor.docmarks import MARKS_ES, PARENT_ONLY, REPLACED, said
 from valor.fx import FxBook
@@ -169,3 +171,59 @@ def test_a_report_is_drawn_when_a_marked_document_leaves_its_figures_out(make, i
     """Parent only and no passage of the group, as when the document is marked after its records."""
     entries = CASES["property_owner"][1]()
     assert make(marked(entries, PARENT_ONLY), insur)["summary_figures"]
+
+
+class Named:
+    """Stands for the footnotes: each one is called by the figure it names."""
+
+    def reason(self, code):
+        return code.rpartition(":")[2]
+
+
+def cell(measure, value, year="2025"):
+    return {"value": value, "mark": "P", "entry": {}, "notes": [f"doc_mark:replaced:0:{measure}@{year}"]}
+
+
+def by_year(measure, before, last):
+    return {"2024": cell(measure, before, "2024"), "2025": cell(measure, last)}
+
+
+def test_each_sentence_of_the_first_page_of_a_bank_names_the_marks_of_what_it_quotes():
+    facts = {"compares_years": True, "equity_charges": "5000000", "discontinued": None,
+             "held_over_limit": False, "hedges": True, "rules": None, "average": None}
+    series = {"rote": {"2025": cell("rote", "0.10")}, "efficiency": by_year("efficiency", "0.50", "0.40"),
+              "efficiency_without_charges": by_year("without", "0.48", "0.46")}
+    held = {"rote_printed": {"2025": cell("rote_printed", "0.20")},
+            "regulatory_charges": {"2025": cell("regulatory_charges", "9")},
+            "bond_hedges": {"2025": cell("bond_hedges", "3000000")},
+            "bonds_book": by_year("bonds_book", "100", "100"),
+            "bonds_fair_value": by_year("bonds_fair_value", "80", "90")}
+    analysis = {report.BANK_BLOCK: {"series": series, "sentences": facts, "first_year": 2000},
+                "latest_balance": {"fiscal_year": 2025}, "currency": "EUR", "recorded": held}
+    said = [s for s in report._bank_sentences(analysis, Named()) if "[" in s]
+    assert [re.findall(r"\[(\w+)@(\d+)\]", s) for s in said] == [
+        [("rote_printed", "2025"), ("rote", "2025")],
+        [("efficiency", "2024"), ("efficiency", "2025"), ("without", "2024"), ("without", "2025")],
+        [("regulatory_charges", "2025")],
+        [("bond_hedges", "2025"), ("bonds_book", "2024"), ("bonds_fair_value", "2024"),
+         ("bonds_book", "2025"), ("bonds_fair_value", "2025")]]
+
+
+def test_each_sentence_of_the_first_page_of_an_insurer_names_the_marks_of_what_it_quotes():
+    names = ("solvency_ratio", "solvency_ratio_unadjusted", "solvency_without_deferred_tax",
+             "valuation_adjustments")
+    series = {name: {"2025": cell(name, value)} for name, value in
+              zip(names, ("2.0", "1.8", "1.9", "4000000"), strict=True)}
+    series |= {name: {"2025": {"value": None}} for name in ("float_cost", "underwriting_result",
+                                                           "tbv_per_share")}
+    basis = {"perimeter": "group", "model": "standard_formula", "as_of": "2025-12-31"}
+    block = {"series": series, "comparable_years": 9, "old_standard": False, "minorities": False,
+             "assets_held_for_sale": False, "confidence_fall": {"from": "0.80", "to": "0.70"},
+             "qualifiers": {m: {"2025": basis} for m in (*names[:2], "own_funds")}}
+    held = {"risk_adjustment_confidence": by_year("confidence", "0.80", "0.70")}
+    analysis = {report.INSURER_BLOCK: block, "latest_balance": {"fiscal_year": 2025}, "currency": "EUR",
+                "company": "x", "recorded": held}
+    said = [s for s in report._insurer_sentences(analysis, Named()) if "[" in s]
+    assert [re.findall(r"\[(\w+)@(\d+)\]", s) for s in said] == [
+        [("confidence", "2024"), ("confidence", "2025")], [("solvency_ratio_unadjusted", "2025")],
+        [("solvency_without_deferred_tax", "2025")], [("valuation_adjustments", "2025")]]

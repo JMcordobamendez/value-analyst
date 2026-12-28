@@ -573,10 +573,7 @@ def _real_estate_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
     said = []
 
     def marks(*cells: dict[str, Any] | None) -> str:
-        """The footnotes of the marked documents a sentence reads its figures from."""
-        codes = [code for cell in cells if cell for code in cell.get("notes", ())
-                 if code.startswith(docmarks.NOTE)]
-        return "".join(f" [{notes.reason(code)}]" for code in dict.fromkeys(codes))
+        return _marks(notes, *cells)
 
     fv, pretax = positive("fair_value_change"), block["pretax_profit"]
     if fv and pretax.get("value") is not None:
@@ -826,12 +823,22 @@ UNREALISED_SENTENCE = ("Ganancias o pérdidas todavía sin pasar por resultados,
                        "{amount} millones de {currency}.")
 
 
-def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
+def _marks(notes: Notes, *cells: dict[str, Any] | None) -> str:
+    """The footnotes of the marked documents a sentence reads its figures from."""
+    codes = [code for cell in cells if cell for code in cell.get("notes", ())
+             if code.startswith(docmarks.NOTE)]
+    return "".join(f" [{notes.reason(code)}]" for code in dict.fromkeys(codes))
+
+
+def _insurer_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
     """The fixed sentences of the first page of an insurer (spec D), each only when it is true."""
     block = analysis.get(INSURER_BLOCK)
     if not block:
         return []
     last = str(analysis["latest_balance"]["fiscal_year"])
+
+    def marks(name: str) -> str:
+        return _marks(notes, block["series"][name].get(last))
 
     def number(name: str) -> Decimal | None:
         value = (block["series"][name].get(last) or {}).get("value")
@@ -844,8 +851,10 @@ def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
     if cost is not None and cost < 0 and result is not None and result > 0:
         out.append(NEGATIVE_COST_SENTENCE)
     if fall := block["confidence_fall"]:
+        held = (analysis.get("recorded") or {}).get("risk_adjustment_confidence") or {}
         out.append(CONFIDENCE_SENTENCE.format(before=spanish(Decimal(fall["from"]) * 100, 0),
-                                              after=spanish(Decimal(fall["to"]) * 100, 0)))
+                                              after=spanish(Decimal(fall["to"]) * 100, 0))
+                   + _marks(notes, held.get(str(int(last) - 1)), held.get(last)))
     if block["old_standard"]:
         out.append(OLD_STANDARD_SENTENCE)
     ratio, without = number("solvency_ratio"), number("solvency_ratio_unadjusted")
@@ -859,16 +868,19 @@ def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
         return basis_es(analysis, "solvency_ratio", block["qualifiers"]["solvency_ratio"][last])
 
     if without is not None and same_basis("solvency_ratio_unadjusted") and without != ratio:
-        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis()))
+        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis())
+                   + marks("solvency_ratio_unadjusted"))
     if block["minorities"]:
         out.append(MINORITIES_SENTENCE)
     if block["assets_held_for_sale"] and number("tbv_per_share") is not None:
         out.append(FOR_SALE_SENTENCE)
     if (taxed := number("solvency_without_deferred_tax")) is not None and same_basis("own_funds"):
-        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()))
+        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis())
+                   + marks("solvency_without_deferred_tax"))
     if (unrealised := number("valuation_adjustments")) is not None:
         out.append(UNREALISED_SENTENCE.format(amount=spanish(unrealised / 1_000_000, 1),
-                                              currency=analysis["currency"]))
+                                              currency=analysis["currency"])
+                   + marks("valuation_adjustments"))
     return out
 
 
@@ -957,7 +969,7 @@ def _bank_efficiency(series: Mapping[str, Any], before: str, last: str) -> list[
         with_=pair(cells[0], cells[1], "bank_charges_at_least", "al menos"))]
 
 
-def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
+def _bank_sentences(analysis: dict[str, Any], notes: Notes) -> list[str]:
     """The fixed sentences under the key figures of a bank: each printed if and only if it is true."""
     block = analysis.get(BANK_BLOCK)
     if not block:
@@ -970,6 +982,9 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
         cell = ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
         return cell if has_value(cell) else None
 
+    def marks(*cells: dict[str, Any] | None) -> str:
+        return _marks(notes, *cells)
+
     said = [BANK_YEAR_END_SHARES]
     theirs, ours = recorded("rote_printed"), series["rote"][last]
     if theirs and has_value(ours):
@@ -977,11 +992,15 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
         if abs(a - b) > ROTE_APART:
             words = theirs["entry"].get("definition")
             said.append(BANK_PRINTED_ROTE.format(theirs=_percent_text(a), ours=_percent_text(b))
-                        + (BANK_ROTE_DEFINITION.format(words=clean(words)) if words else ""))
+                        + (BANK_ROTE_DEFINITION.format(words=clean(words)) if words else "")
+                        + marks(theirs, ours))
     if facts["compares_years"]:
-        said += _bank_efficiency(series, before, last)
+        ratios = (series[name].get(year) for name in ("efficiency", "efficiency_without_charges")
+                  for year in (before, last))
+        said += [sentence + marks(*ratios) for sentence in _bank_efficiency(series, before, last)]
     if facts["equity_charges"] is not None:
-        said.append(BANK_EQUITY_CHARGES.format(amount=_million_text(facts["equity_charges"], currency)))
+        said.append(BANK_EQUITY_CHARGES.format(amount=_million_text(facts["equity_charges"], currency))
+                    + marks(((analysis.get("recorded") or {}).get("regulatory_charges") or {}).get(last)))
     discontinued = Decimal(facts["discontinued"] or 0)
     if facts["held_over_limit"] is None:
         why = reasons.cell_sentence(facts["held_over_limit_reason"])
@@ -999,7 +1018,7 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
     if facts["compares_years"] and facts["hedges"] and hedges and all(books):
         old_book, old_fair, book, fair = (Decimal(c["value"]) for c in books)
         if old_book > old_fair and book - fair < old_book - old_fair:  # a latent loss, now smaller
-            said.append(BANK_HEDGES.format(amount=_amount(hedges, currency)))
+            said.append(BANK_HEDGES.format(amount=_amount(hedges, currency)) + marks(hedges, *books))
     if block["first_year"] >= CYCLE_FROM:
         said.append(BANK_NO_CYCLE)
     if facts["rules"] == "transitional":
@@ -1038,7 +1057,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis, (c.cell for c in choices)),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis, notes),
-             *_insurer_sentences(analysis), *_insurer_glosses(analysis), *_bank_sentences(analysis)]
+             *_insurer_sentences(analysis, notes), *_insurer_glosses(analysis),
+             *_bank_sentences(analysis, notes)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
