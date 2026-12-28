@@ -271,8 +271,8 @@ def _tags_of(g: Grid, measure: str, y: int) -> list[Decimal]:
 def off_scale_of(g: Grid, entry: Mapping[str, Any]) -> str | None:
     """A record a thousand or a million times its tag, or the other way round: one of the two was read at
     another scale, and nothing here can tell which. An insurer's lines are compared in ``insurer``."""
-    measure = entry.get("measure", "")
-    if entry.get("value") is None or not off_scale(signed(entry), _tags_of(g, measure, entry["fiscal_year"])):
+    measure, y = entry.get("measure", ""), entry.get("fiscal_year")
+    if y is None or entry.get("value") is None or not off_scale(signed(entry), _tags_of(g, measure, y)):
         return None
     return f"{OFF_SCALE}:{measure}"
 

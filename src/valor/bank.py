@@ -4,10 +4,12 @@ passed. Figures that do not fit together (a wrong scale, a wrong line) are named
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 
-from valor.calc import Grid, Val
+from valor.calc import Grid, Val, signed
 from valor.metrics.bank import NO_TAG_GAP, figure, tag
+from valor.metrics.blocks import OFF_SCALE
 from valor.reasons import explain
 
 LOANS_SHARE = Decimal("0.40")  # of total assets
@@ -81,7 +83,7 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[str]:
     closes, out = g.years[-3:], []
     loans = {y: values.get(("customer_loans", y)) for y in closes}
     if len(closes) == 3:
-        loans[closes[0]] = figure(g, "customer_loans", closes[0]).value
+        loans[closes[0]] = _noted(g, "customer_loans", closes[0]).value
     assets = {y: g.v("total_assets", y).value for y in closes[-2:]}
     for name, held in (("los préstamos a clientes", loans), ("el activo total", assets)):
         for before, after in zip(list(held), list(held)[1:], strict=False):
@@ -104,6 +106,15 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[str]:
             if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:
                 out.append(_unfit(f"el margen bruto de {y}", gross, f"el activo total de {y}", total))
     return out
+
+
+def _noted(g: Grid, measure: str, y: int) -> Val:
+    """The figure as noted, for the door: a record at another scale than its tag is no figure of any ratio,
+    and the door still judges by it, or a year nobody asks again would let the company in."""
+    found = figure(g, measure, y)
+    if found.value is None and str(found.reason).startswith(OFF_SCALE):
+        return replace(found, value=signed(g.recorded(measure, y)), reason=None)
+    return found
 
 
 def _insurance(g: Grid, y: int, found: Val) -> tuple[Decimal, str]:
@@ -134,7 +145,7 @@ def check(g: Grid) -> list[str]:
     wanted = [("customer_loans", before), ("customer_loans", last), ("net_interest_income", before),
               ("net_interest_income", last), ("gross_income", before), ("gross_income", last),
               ("insurance_liabilities", last)]
-    found = {(m, y): figure(g, m, y) for m, y in wanted}
+    found = {(m, y): _noted(g, m, y) for m, y in wanted}
     values = {key: value.value for key, value in found.items()}
     missing = [_asked(m, value, y) for (m, y), value in found.items() if value.value is None]
     assets = g.v("total_assets", last).value

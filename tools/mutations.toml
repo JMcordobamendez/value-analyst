@@ -51605,7 +51605,7 @@ note = "five times from close to close"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''loans[closes[0]] = figure(g, "customer_loans", closes[0]).value'''
+old = '''loans[closes[0]] = _noted(g, "customer_loans", closes[0]).value'''
 new = '''loans[closes[0]] = None'''
 tests = ["tests/test_bank_check.py"]
 note = "the third close of the loans is looked at"
@@ -56410,3 +56410,19 @@ old = '''|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b'''
 new = ''''''
 tests = ["tests/test_record_gates.py"]
 note = "individual accounts"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/bank.py"
+old = '''found = {(m, y): _noted(g, m, y) for m, y in wanted}'''
+new = '''found = {(m, y): figure(g, m, y) for m, y in wanted}'''
+tests = ["tests/test_bank_check.py"]
+note = "the door judges by the record as noted"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/bank.py"
+old = '''loans[closes[0]] = _noted(g,'''
+new = '''loans[closes[0]] = figure(g,'''
+tests = ["tests/test_bank_check.py"]
+note = "the loans of the third close, as noted"

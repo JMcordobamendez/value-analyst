@@ -569,6 +569,10 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'portfolio_unknown': (
         'no se puede saber si en el año entró o salió una cartera: lo que lo diría no se puede leer'
     ),
+    'record_off_scale:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas difieren en un factor de '
+        'escala (unas mil o un millón de veces): no se usa'
+    ),
     'solvency_measures_not_used': (
         'la empresa no usa medidas transitorias ni de ajuste: no hay un segundo ratio'
     ),

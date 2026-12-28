@@ -58,7 +58,7 @@ ROLES = {
     "net_profit_attrib": ("metric", ()),
     "eps_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
     "eps_diluted": ("metric", ()),
-    "shares_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
+    "shares_basic": ("metric", ()),  # blocks.py, sharecount.py: the cross-checks of a recorded share count
     "shares_diluted": ("metric", ()),
     "dps": ("metric", ()),
     "cash": ("metric", ()),
@@ -124,7 +124,7 @@ ROLES = {
     "other_investing": ("display", ()),
     "cfi": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
     "dividends_paid": ("metric", ()),
-    "buybacks": ("display", ()),
+    "buybacks": ("metric", ()),  # blocks.py: the scale of a recorded repurchase
     "share_issuance": ("display", ()),
     "debt_issued": ("metric", ()),
     "debt_repaid": ("metric", ()),

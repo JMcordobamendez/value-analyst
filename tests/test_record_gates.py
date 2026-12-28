@@ -14,7 +14,7 @@ from metric_support import C
 from test_bank_marks import add, pdf, store  # noqa: F401 - the fixtures of a parent's document
 
 from valor import banktags, docmarks, printed, reasons
-from valor.metrics import bank, insurer
+from valor.metrics import bank, blocks, insurer
 
 D = Decimal
 WEATHER = "The accounts of the year were drawn up by the board and audited"
@@ -116,3 +116,9 @@ def test_a_book_under_zero_is_named_and_not_called_the_whole_equity():
     assert got.value is None
     said = reasons.cell_text(got.reason)[0]
     assert said == "no significativa: «Patrimonio sin el capital híbrido» es cero o negativo"
+
+
+def test_one_tag_at_the_same_scale_is_enough_and_a_zero_says_nothing():
+    assert not blocks.off_scale(D(1000), [D(1000), D(1)])
+    assert not blocks.off_scale(D(0), [D(5)]) and not blocks.off_scale(D(5), [D(0)])
+    assert blocks.off_scale(D(1000), [D(0), D(1)])
