@@ -51004,10 +51004,10 @@ note = "the refusal of an impairment offers the two ways"
 task = "bank-3c"
 file = "src/valor/metrics/blocks.py"
 old = '''
-    return against_tag(g, entry)
+    return against_tag(g, entry) or off_scale_of(g, entry)
 '''
 new = '''
-    return None
+    return off_scale_of(g, entry)
 '''
 tests = ["tests/test_bank_records.py"]
 note = '''a record against its tag is not read'''
@@ -51023,8 +51023,8 @@ note = "one tag of the same sign is no conflict"
 [[mutation]]
 task = "bank-3c"
 file = "src/valor/metrics/blocks.py"
-old = 'if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]'
-new = 'if (value := figures.get(concept)) is not None]'
+old = "\n            if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]"
+new = "\n            if (value := figures.get(concept)) is not None]"
 tests = ["tests/test_bank_records.py"]
 note = "a tag in conflict is no figure"
 
@@ -56394,3 +56394,19 @@ old = '''div(profit, mean, "book_equity")'''
 new = '''div(profit, mean, "equity")'''
 tests = ["tests/test_record_gates.py"]
 note = "the equity the insurer's return is over"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''|\bunconsolidated\b'''
+new = ''''''
+tests = ["tests/test_record_gates.py"]
+note = "unconsolidated"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b'''
+new = ''''''
+tests = ["tests/test_record_gates.py"]
+note = "individual accounts"
