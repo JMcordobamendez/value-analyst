@@ -176,8 +176,10 @@ def _dividends(g: Grid, y: int) -> Val:
 
 
 def _eps(g: Grid, y: int) -> Val:
-    """The tagged diluted EPS; a kind valued on its equity has its own, over the owners' profit."""
-    return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)
+    """The tagged diluted EPS; a bank and an insurer have their own, over the profit after the coupon, which
+    is that of their PER."""
+    after = g.spec.valued_on_equity or g.spec.insurance
+    return equity.eps_after_coupon(g, y) if after else g.v("eps_diluted", y)
 
 
 def _sum3(name: str, g: Grid, last: int) -> Val:

@@ -502,7 +502,7 @@ def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str
                short="precio / valor contable"),
         Choice("Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last]),
                "pct", cell("insurer_roe"), short="ROE"),
-        Choice("PER, con el beneficio entre las acciones", "times", price["per"], short="PER"),
+        Choice("PER, con el beneficio tras el cupón", "times", price["per"], short="PER"),
         Choice("Margen técnico, neto de reaseguro", "pct", cell("underwriting_margin"),
                short="margen técnico"),
     ]
