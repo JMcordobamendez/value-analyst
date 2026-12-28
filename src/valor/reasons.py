@@ -403,6 +403,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("record_against_tag:",
          "la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: "
          "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
+    _gap("record_off_scale:",
+         "la cifra copiada del informe y la etiquetada en las cuentas electrónicas difieren en un factor de "
+         "escala (unas mil o un millón de veces): no se usa",
+         "la cifra copiada y la etiquetada difieren en un factor de escala"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
     _gap("ltm_coupon_unknown", "no se conoce el cupón de los AT1 de los últimos doce meses",
