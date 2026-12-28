@@ -1173,11 +1173,6 @@ def _not_read_page(doc, at: int, number: int, block: Block) -> None:
     page.insert_text((36, 64), "Ninguna cifra se toma de esta página.", fontsize=11)
 
 
-def _not_printed_page(doc, at: int, number: int, block: Block) -> None:
-    page = doc.new_page(at, width=float(block.width), height=float(block.height))
-    page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)
-
-
 @contextlib.contextmanager
 def _undated() -> Iterator[None]:
     """No time of day in the fonts written, so that the same page printed twice gives the same bytes."""
@@ -1190,6 +1185,11 @@ def _undated() -> Iterator[None]:
             del os.environ["SOURCE_DATE_EPOCH"]
         else:
             os.environ["SOURCE_DATE_EPOCH"] = before
+
+
+def _not_printed_page(doc, at: int, number: int, block: Block) -> None:
+    page = doc.new_page(at, width=float(block.width), height=float(block.height))
+    page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)
 
 
 def _print(style: str, blocks: list[Block], chunk: int,

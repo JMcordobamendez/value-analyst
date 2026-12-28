@@ -2677,11 +2677,23 @@ def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
     """Print the tagged page a register publishes (the CNMV's) to ``<docs_dir>/pdf/<sha256>.pdf``, one PDF
     page for each page block, only if the company asked files it and the close asked closes its period. The
     PDF is marked as ours, with the address of the page, before it is written. A 403 or a 429 is final."""
-    if not (args.lei or (args.name and args.tax_id)):
+    if args.find is not None:
+        if args.blocks is not None:
+            raise CliError("usage", "--find lists blocks and --blocks prints them: give one")
+    elif not (args.lei or (args.name and args.tax_id)):
         raise CliError("usage", "say whose page it is: --lei, or --name with --tax-id")
+    elif args.close is None:
+        raise CliError("usage", "say the close the page must be of: --close YYYY-MM-DD")
+    only = None if args.blocks is None else _page_numbers(args.blocks, MOST_BLOCKS, "--blocks")
     try:
+        if args.find is not None:
+            found = pdf_register.find_blocks(args.address, args.file, args.find, offline=config.offline)
+            _emit({"blocks": found.blocks, "found": [{"block": n, "line": line} for n, line in found.found],
+                   "not_read": list(found.not_read)})
+            return
         printed = pdf_register.print_page(args.address, args.file, close=args.close, lei=args.lei,
-                                          name=args.name, tax_id=args.tax_id, offline=config.offline)
+                                          name=args.name, tax_id=args.tax_id, offline=config.offline,
+                                          only=only)
     except pdf_register.RegisterError as exc:
         todo = REGISTER_TODO.get(exc.code)
         raise CliError(exc.code, str(exc) if todo is None else f"{exc}; {todo}") from exc
@@ -2705,7 +2717,9 @@ def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
         store.close()
     path = pdf_register.store_pdf(printed.pdf, config.docs_dir / "pdf")
     _emit({"path": str(path), "sha256": digest, "bytes": len(printed.pdf), "pages": printed.pages,
-           "url": printed.url, "perimeter": printed.perimeter})
+           "url": printed.url, "perimeter": printed.perimeter,
+           "not_read": [{"block": n, "code": code, "why": why} for n, code, why in printed.not_read],
+           "unread": [{"block": n, "drawings": count} for n, count in printed.unread]})
 
 
 def _mark(config: Config, digest: str, mark: str) -> None:
@@ -2806,21 +2820,24 @@ def cmd_pdf_recheck(ctx: Context, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
-def _page_numbers(spec: str, count: int) -> list[int]:
+MOST_BLOCKS = 100_000  # more than any page has: whether a block is of this one is said once it is read
+
+
+def _page_numbers(spec: str, count: int, option: str = "--pages") -> list[int]:
     """``5-7``, ``2,5-6``: the pages of a PDF of ``count`` pages, sorted and each once."""
     pages: set[int] = set()
     for part in spec.split(","):
         match = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
         if match is None:
-            raise CliError("usage", f"--pages is a list of pages and ranges such as 5-7 or 2,5-6, "
+            raise CliError("usage", f"{option} is a list of pages and ranges such as 5-7 or 2,5-6, "
                                     f"not {spec!r}")
         first = int(match[1])
         last = int(match[2]) if match[2] else first
         if last < first:
-            raise CliError("usage", f"--pages: the range {part.strip()} runs backwards")
+            raise CliError("usage", f"{option}: the range {part.strip()} runs backwards")
         if first < 1 or last > count:
             raise CliError("page_out_of_range",
-                           f"--pages: {part.strip()} is outside the {count} pages of the PDF")
+                           f"{option}: {part.strip()} is outside the {count} pages of the PDF")
         pages.update(range(first, last + 1))
     return sorted(pages)
 
@@ -3319,14 +3336,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_pdf_fetch, on_files=True)
     s = sub.add_parser("register-print", help="print the tagged page of a register to a PDF, by page blocks")
     s.add_argument("address", help="the address the register gives the page at (recorded with its figures)")
-    s.add_argument("--close", required=True, type=date.fromisoformat,
-                   help="the close of the year the page must be of (YYYY-MM-DD)")
+    s.add_argument("--close", type=date.fromisoformat,
+                   help="the close of the year the page must be of (YYYY-MM-DD); needed to print")
     s.add_argument("--lei", help="the LEI of the company that files it (or --name with --tax-id)")
     s.add_argument("--name", help="its registered name, as the page prints it (with --tax-id)")
     s.add_argument("--tax-id", help="its tax number, as the page prints it")
     s.add_argument("--file", help="the page already on disk: nothing is downloaded")
     s.add_argument("--accounts", choices=["parent"],
                    help="the page holds the parent company's own accounts, not the group's")
+    s.add_argument("--blocks", help="print these blocks alone, such as 12,144-146: the others are blank "
+                                    "pages, so that the page of a block is its number")
+    s.add_argument("--find", action="append", metavar="WORDS",
+                   help="list the blocks that hold the words (each --find must be held), with no PDF")
     s.set_defaults(func=cmd_register_print, on_files=True)
     s = sub.add_parser("pdf-mark", help="say that a PDF holds the parent's accounts or was replaced")
     s.add_argument("pdf", help="the PDF")

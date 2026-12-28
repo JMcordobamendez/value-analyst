@@ -12,14 +12,15 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
+import pymupdf
 import pytest
 from esef_support import LEI
 from pdf_support import Page, make_pdf
-from test_bank_register import ADDRESS, NAME, PRINTED, TAX_ID, said
+from test_bank_register import ADDRESS, NAME, PRINTED, TAX_ID, said, xhtml
 from test_kind_cli import run
 from test_realestate import property_company
 
-from valor import docmarks, kinds, printed
+from valor import docmarks, kinds, pagequote, printed
 from valor.model import Fact, Source, Status
 from valor.pdf import fetch as pdf_fetch
 from valor.pdf import register
@@ -299,3 +300,61 @@ def test_a_download_that_fails_says_what_to_do(capsys, tmp_path, monkeypatch, an
 def test_a_page_of_another_company_or_close_says_what_to_look_at(capsys, tmp_path, options):
     code, out = register_print(capsys, tmp_path, *options)
     assert code == 1 and "look at the address and at --close" in out["message"], out
+
+
+# ---- --blocks and --find ----------------------------------------------------------------------------------
+
+def three_blocks():
+    pages = [(f"{NAME} NIF {TAX_ID}", "Balance a 31 de diciembre de 2025"),
+             ("Total activo 131.018.892", "Préstamos a la clientela 80.675.874"),
+             ("Total pasivo 120.000.000",)]
+    return xhtml(*(f'<div class="pageView" style="width:595pt;height:842pt">'
+                   f'{"".join(f"<div>{line}</div>" for line in lines)}</div>' for lines in pages))
+
+
+def test_only_the_blocks_asked_are_printed_and_page_stays_block(capsys, tmp_path):
+    code, out = register_print(capsys, tmp_path, *WHOSE, "--blocks", "1,3", raw=three_blocks())
+    assert code == 0 and out["pages"] == 3, out
+    with pymupdf.open(out["path"]) as doc:
+        texts = [page.get_text().strip() for page in doc]
+    assert texts[1] == "bloque 2: no impreso" and "Total pasivo" in texts[2], texts
+    assert marks(tmp_path, out["sha256"]) == (docmarks.REGISTER_PAGE,)
+
+
+def test_a_figure_quoted_from_a_block_not_printed_says_to_print_it(capsys, tmp_path):
+    code, out = register_print(capsys, tmp_path, *WHOSE, "--blocks", "1", raw=three_blocks())
+    assert code == 0, out
+    with pytest.raises(pagequote.PageQuoteError) as caught:
+        pagequote.check_on_page(Path(out["path"]), 2, ["Total activo 131.018.892"], "a figure")
+    assert caught.value.code == "page_no_text_layer"
+    assert "print block 2 (register-print --blocks)" in str(caught.value), caught.value
+
+
+@pytest.mark.parametrize(("spec", "error"), [("4", "page_out_of_range"), ("0", "page_out_of_range"),
+                                             ("2-1", "usage"), ("x", "usage"), ("", "usage")])
+def test_blocks_that_are_not_blocks_are_refused(capsys, tmp_path, spec, error):
+    code, out = register_print(capsys, tmp_path, *WHOSE, "--blocks", spec, raw=three_blocks())
+    assert code == 1 and out["error"] in (error, "register_no_blocks"), out
+    assert not list(tmp_path.rglob("documents/**/*.pdf"))
+
+
+def test_the_blocks_that_hold_the_words_are_listed_with_no_pdf(capsys, tmp_path):
+    code, out = register_print(capsys, tmp_path, "--find", "total activo", raw=three_blocks())
+    assert code == 0, out
+    assert out["blocks"] == 3 and [f["block"] for f in out["found"]] == [2], out
+    assert "131.018.892" in out["found"][0]["line"] and out["not_read"] == [], out
+    assert not list(tmp_path.rglob("documents/**/*.pdf"))
+    code, out = register_print(capsys, tmp_path, "--find", "total", "--find", "pasivo", raw=three_blocks())
+    assert [f["block"] for f in out["found"]] == [3], out
+
+
+@pytest.mark.parametrize("options", [("--find", "total", "--blocks", "1", *WHOSE), ("--find", " "), ()],
+                         ids=["find-and-blocks", "no-words", "nothing-to-print"])
+def test_what_cannot_be_asked_together_is_refused(capsys, tmp_path, options):
+    code, out = register_print(capsys, tmp_path, *options, raw=three_blocks())
+    assert code == 1 and out["error"] in ("usage", "register_no_words"), out
+
+
+def test_printing_without_the_close_is_refused(capsys, tmp_path):
+    code, out = register_print(capsys, tmp_path, "--name", NAME, "--tax-id", TAX_ID)
+    assert (code, out["error"]) == (1, "usage") and "--close" in out["message"], out

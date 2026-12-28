@@ -77,7 +77,10 @@ page numbers are the numbers of the blocks. Look at what it says before you take
   and a report may hold both (the parent's statements in an annex). Ask for the passage that says whose
   accounts they are; with none, say that it is not known.
 - A whole report takes minutes and, at 80 MB, about 1.5 GB of memory to print. Print only the blocks needed
-  when the command lets you choose them.
+  with `valor register-print … --blocks 12,144-146`: the other pages only say «bloque N: no impreso», so page
+  and block stay one number; a figure in a block not printed is read in another PDF that prints it, and what was
+  recorded from the first keeps it. `--find "<words>"` (given again, every one must be held) lists the blocks
+  with a line of each and makes no PDF.
 
 ## 3. Find the statements
 
