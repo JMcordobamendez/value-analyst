@@ -55982,16 +55982,16 @@ note = "the same of the gloss of solvency"
 [[mutation]]
 task = "ins-10"
 file = "src/valor/report.py"
-old = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis()))'
-new = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=""))'
+old = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis())'
+new = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis="")'
 tests = ["tests/test_insurer_first_page.py"]
 note = "the ratio without transitionals says its basis"
 
 [[mutation]]
 task = "ins-10"
 file = "src/valor/report.py"
-old = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()))'
-new = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=""))'
+old = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis())'
+new = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis="")'
 tests = ["tests/test_insurer_first_page.py"]
 note = "the ratio without deferred taxes says its basis"
 
@@ -56722,9 +56722,9 @@ note = '''efficiency sentence only when the changes differ'''
 task = "bank-9"
 file = "src/valor/report.py"
 old = '''if facts["compares_years"]:
-        said += _bank_efficiency'''
+        ratios ='''
 new = '''if True:
-        said += _bank_efficiency'''
+        ratios ='''
 tests = ["tests/test_bank_report.py"]
 note = '''no comparison across a merger'''
 
@@ -60466,3 +60466,69 @@ old = "raw=equity.grid_raw(company.detail))"
 new = "raw=None)"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "analyse drops the raw figures"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''if words else "")
+                        + marks(theirs, ours))'''
+new = '''if words else "")
+                        + "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the printed ROTE is said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''sentence + marks(*ratios)'''
+new = '''sentence'''
+tests = ["tests/test_marks_seen.py"]
+note = "the efficiency of a bank is said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ marks(((analysis.get("recorded") or {}).get("regulatory_charges") or {}).get(last)))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the charges to equity are said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ marks(hedges, *books))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the hedges are said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ _marks(notes, held.get(str(int(last) - 1)), held.get(last)))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the fall of confidence is said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ marks("solvency_ratio_unadjusted"))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the ratio without transitionals is said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ marks("solvency_without_deferred_tax"))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the ratio without deferred taxes is said with no mark"
+
+[[mutation]]
+task = "first-page-marks"
+file = "src/valor/report.py"
+old = '''+ marks("valuation_adjustments"))'''
+new = '''+ "")'''
+tests = ["tests/test_marks_seen.py"]
+note = "the unrealised losses are said with no mark"
