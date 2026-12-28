@@ -38,7 +38,8 @@ def candidate(tmp_path, *, insurance=1_000, kind="bank", loans=LOANS, by_hand=Fa
     rows = tuple((f"Loans to customers net of bonds in {y}", figure, None) for y, figure in loans.items())
     pdf = make_pdf(tmp_path / "accounts.pdf", [Page(
         title="Accounts", years=None, note="Invented.",
-        rows=(*rows, (LINE_HOLDS, None, None), ("The accounts of the year were drawn up by the board and audited", None, None)))])
+        rows=(*rows, (LINE_HOLDS, None, None),
+              ("The accounts of the year were drawn up by the board and audited", None, None)))])
     store = Store(tmp_path / "valor.sqlite")
     try:
         store.upsert_company(Company(company_id=COMPANY, name="Banco", ticker="BCO", currency="EUR",
