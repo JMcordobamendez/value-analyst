@@ -42,12 +42,14 @@ write that it is a bank this version analyses until `valor metrics` answers with
   `valor printed-measure` refuses the record (`printed_measure_no_group_passage`). One made before is no figure:
   `record_of_parent_document`.
 - When the company's site refuses the PDF (403 or 429), do not try another way.
-- If the register of the CNMV gives the tagged page of the report, print it:
-  `valor register-print <address> --close 2025-12-31 --lei <LEI> --name "<razón social>" --tax-id <NIF>`. Give `--lei`
-  always: the filing carries it, and the first pages of a report may be images with no name (`--file` takes a page
-  already saved). Add `--accounts parent` for a parent's report. One PDF page is one
-  block of the page: cite the block number as the page. A whole report takes many minutes. `register_wrong_company` or
-  `register_wrong_close` means it is not the report you asked for: check the address.
+- If the register of the CNMV gives the tagged page of the report, never print the whole of it (on a real bank it
+  takes 9 minutes and 2.75 GB). First look for the blocks, which takes seconds and makes no PDF:
+  `valor register-print <address> --find "préstamos a la clientela"`. Then print only the blocks you need:
+  `valor register-print <address> --close 2025-12-31 --lei <LEI> --name "<razón social>" --tax-id <NIF> --blocks 12,144-146`.
+  Give `--lei` always: the filing carries it, and the first pages of a report may be images with no name (`--file` takes
+  a page already saved). Add `--accounts parent` for a parent's report. One PDF page is one block of the page: cite the
+  block number as the page. `register_wrong_company` or `register_wrong_close` means it is not the report you asked
+  for: check the address.
 - The Pillar 3 report is a second PDF, the bank's report of capital and risk. It fills what the annual report does not
   print. Its tables have fixed names: KM1 (capital, LCR, NSFR), CR1 (bad exposures), LIQ1 (stable retail deposits, only
   an approximation of the insured ones), IRRBB1 (what rate shocks do), CC1 (capital deductions).

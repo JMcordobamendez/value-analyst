@@ -222,6 +222,15 @@ def test_a_look_lifts_only_the_ids_it_names(capsys, tmp_path, monkeypatch):
     assert pending_ids(capsys, tmp_path) == ids[1:]
 
 
+def test_lift_given_twice_takes_both(capsys, tmp_path, monkeypatch):
+    candidate(tmp_path, loans=SMALL, by_hand=True)
+    first, second = pending_ids(capsys, tmp_path)
+    looked_at(capsys, tmp_path, monkeypatch, ids=[])
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "bank", "--kind-reason", "p. 3",
+                    "--checked", WORDS, "--lift", first, "--lift", second)
+    assert code == 0 and len(out["looked_at"]) == 2, out
+
+
 @pytest.mark.parametrize("ids", [[], ["00000000"]], ids=["none", "unknown"])
 def test_a_look_with_no_id_of_what_is_asked_is_refused(capsys, tmp_path, monkeypatch, ids):
     candidate(tmp_path, loans=SMALL, by_hand=True)
@@ -246,3 +255,18 @@ def test_the_report_does_not_say_looked_at_of_a_figure_that_changed(capsys, tmp_
     code, out = run(capsys, tmp_path, "report-tables", COMPANY)
     assert code == 0, out
     assert "comprobado a mano" not in json.dumps(out, ensure_ascii=False), out
+
+
+def test_the_question_of_the_loans_says_how_to_answer_it(capsys, tmp_path):
+    candidate(tmp_path, by_hand=True)
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        records = [r for r in printed.printed_measures_for(store, COMPANY) if r.measure == "customer_loans"]
+        with store.conn:
+            store.conn.execute("UPDATE printed_measure SET definition = NULL, definition_page = NULL")
+    finally:
+        store.close()
+    _, out = run(capsys, tmp_path, "metrics", COMPANY)
+    for r in records:
+        assert f"`valor printed-measure {COMPANY} remove {r.id}`" in out["message"], out
+    assert f"`valor printed-measure {COMPANY} --measure customer_loans --fiscal-year 2025" in out["message"]

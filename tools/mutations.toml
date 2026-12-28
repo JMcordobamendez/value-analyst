@@ -58234,8 +58234,8 @@ note = "only what is still so is kept"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/cli.py"
-old = '''        return bank.check(_bank_grid(ctx, company), _looked_at(company))'''
-new = '''        return bank.check(_bank_grid(ctx, company))'''
+old = '''        asked = bank.check(_bank_grid(ctx, company), _looked_at(company))'''
+new = '''        asked = bank.check(_bank_grid(ctx, company))'''
 tests = ["tests/test_bank_door.py"]
 note = "what was looked at reaches the check"
 
@@ -60504,3 +60504,27 @@ old = "description: \"Analyse"
 new = "description: Analyse"
 tests = ["tests/test_skill_front_matter.py"]
 note = "a description that no strict YAML reader takes"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''s.add_argument("--lift", action="append",'''
+new = '''s.add_argument("--lift",'''
+tests = ["tests/test_bank_door.py"]
+note = "--lift given twice takes both"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''phrase.replace("<empresa>", company.company_id)'''
+new = '''phrase'''
+tests = ["tests/test_bank_door.py"]
+note = "the commands name the company"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''f"dice qué contiene: {_redo(entry, y)}; si el informe'''
+new = '''f"dice qué contiene; si el informe'''
+tests = ["tests/test_bank_door.py"]
+note = "the question says how to answer it"

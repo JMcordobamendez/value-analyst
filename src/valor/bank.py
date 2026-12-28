@@ -247,6 +247,15 @@ def _asked(measure: str, value: Val, year: int) -> str:
     return f"{what} ({RECORD.format(measure=measure)}, {where}{said})"
 
 
+def _redo(entry: Mapping[str, Any], year: int) -> str:
+    """The two commands that record the loans of a close again: a record is not changed in place."""
+    return (f"`valor printed-measure <empresa> remove {entry.get('id', '<id>')}` y después `valor "
+            f"printed-measure <empresa> --measure customer_loans --fiscal-year {year} --perimeter group "
+            "--pdf <pdf> --page <N> --value <cifra> --scale <escala> --quote \"<fila>\" "
+            "--reason \"<por qué>\" "
+            "--definition \"<pasaje>\" --definition-page <N>`")
+
+
 def _with_bonds(g: Grid) -> list[str]:
     """The records of loans whose quotation names debt securities: the line with bonds is not the loans."""
     out = []
@@ -256,7 +265,7 @@ def _with_bonds(g: Grid) -> list[str]:
                 [*entry.get("quotes", ()), *([entry["definition"]] if entry.get("definition") else [])]):
             out.append(f"los préstamos a clientes de {y}: lo anotado incluye valores representativos de "
                        "deuda; quítalo y anota la línea sin bonos (la nota de préstamos a la clientela la "
-                       "trae)")
+                       f"trae): {_redo(entry, y)}")
     return out
 
 
@@ -270,8 +279,8 @@ def _undefined_loans(g: Grid) -> list[Look]:
             continue
         look = _look("loans_undefined", y, [(LOANS, "customer_loans", y, lent)],
                      f"los préstamos a clientes de {y}: ¿esa línea incluye valores representativos de deuda? "
-                     "La fila sola no lo dice: anótala con el pasaje que dice qué contiene (--definition y "
-                     "--definition-page); si el informe no lo trae")
+                     "La fila sola no lo dice: quita la anotación y hazla de nuevo con el pasaje que "
+                     f"dice qué contiene: {_redo(entry, y)}; si el informe no lo trae")
         out.append(replace(look, what=f"{look.what}, sin pasaje que diga qué contiene la línea"))
     return out
 
