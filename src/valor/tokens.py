@@ -293,7 +293,9 @@ FINANCIAL_NAMES = (r"\bCET(1)\b", r"\bAT(1)\b", rf"\b(?:NIIF|IFRS){_SPACE}(9|17)
 # pandemic. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a
 # number.
 NAMES = (r"\b(10)-[KQ]\b", r"\b(20|40)-F\b", r"\b([68])-K\b", r"\b[SF]-(1)\b", r"\b[QT]([1-4])\b",
-         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b")
+         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b",
+         # the accounting standards and the tiers of capital a financial company names
+         r"\b(?:NIIF|IFRS)[ \t]+(9|17|18)\b", r"\bTier[ \t]+([12])\b")
 PAGES = (  # up to three digits: no report a note cites has a thousand pages
          r"\b(?:pp?|págs?)\. ?(\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])",
          r"\bpáginas? (\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])")

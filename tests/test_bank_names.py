@@ -67,6 +67,7 @@ def test_another_company_asks_for_the_source_of_those_names(kind):
 
 def test_an_insurer_has_the_names_too_and_a_run_without_a_kind_has_not():
     assert flagged("La NIIF 17 y el Pilar 3.", "insurer") == []
-    assert flagged_in("La NIIF 17.", run()) == ["17"]
-    assert allowed_spans("La NIIF 17.") == []
-    assert allowed_spans("La NIIF 17.", "bank") != []
+    assert flagged_in("El Pilar 3.", run()) == ["3"]
+    assert allowed_spans("El Pilar 3.") == []
+    assert allowed_spans("El Pilar 3.", "bank") != []
+    assert allowed_spans("La NIIF 17.") != []  # an accounting standard by its name: free in every note

@@ -57091,14 +57091,6 @@ note = "a ratio moves with the lines it is built on"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
-new = 'if False:'
-tests = ["tests/test_bank_note.py"]
-note = "a paragraph that says they are not comparable"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
 old = 'if concept == "cet1_ratio" and len(printed) > 1:'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
@@ -57127,14 +57119,6 @@ old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.se
 new = 'if True:'
 tests = ["tests/test_bank_note.py"]
 note = "parent against group in words"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
-new = 'if inside:'
-tests = ["tests/test_bank_note.py"]
-note = "one figure compares nothing"
 
 [[mutation]]
 task = "bank-10"
@@ -57203,26 +57187,10 @@ note = "a record that says there is none"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
-new = 'if NOT_COMPARABLE.search(said):'
-tests = ["tests/test_bank_note.py"]
-note = "not comparable between banks"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
 old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):'
 new = 'if not (PARENT.search(sentence) and GROUP.search(sentence)):'
 tests = ["tests/test_bank_note.py"]
 note = "what the parent gives is a part"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
-new = 'if inside and figures >= 2:'
-tests = ["tests/test_bank_note.py"]
-note = "parent compared with the group in words"
 
 [[mutation]]
 task = "bank-10"
@@ -58832,6 +58800,374 @@ old = 'if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]'
 new = 'if True]'
 tests = ["tests/test_insurer_tables.py"]
 note = "a cut does not part a row from its basis"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = "\"valuation_adjustments\", *_ON_EQUITY, *_ON_PROFIT, "
+new = "\"valuation_adjustments\", *_ON_PROFIT, "
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = "\"investment_yield\",\n    *_ON_EQUITY, "
+new = "\"investment_yield\",\n    "
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = "if says_not_comparable(said):\n        return []"
+new = "if False:\n        return []"
+tests = ["tests/test_bank_note.py"]
+note = "a paragraph that says they are not comparable"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = "if inside and (figures >= 2 or compared):"
+new = "if inside:"
+tests = ["tests/test_bank_note.py"]
+note = "one figure compares nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = "return any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said))"
+new = "return bool(NOT_COMPARABLE.search(said))"
+tests = ["tests/test_bank_note.py"]
+note = "not comparable between banks"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = "if inside and (figures >= 2 or compared):"
+new = "if inside and figures >= 2:"
+tests = ["tests/test_bank_note.py"]
+note = "parent compared with the group in words"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "if not all(any(word in lower for word in group) for group in groups):"
+new = "if False:"
+tests = ["tests/test_insurer_note.py"]
+note = "a ratio without its qualifiers fails (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "and (section, ratio) not in named):"
+new = "and (0, ratio) not in named):"
+tests = ["tests/test_insurer_note.py"]
+note = "the first mention of each section, not of the note (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "if not years or min(years) >= FIRST_COMPARABLE_YEAR:"
+new = "if not years:"
+tests = ["tests/test_insurer_note.py"]
+note = "growth within the new standard passes (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "explained = DENIAL.search(sentence) and CAUSE.search(sentence)"
+new = "explained = DENIAL.search(sentence)"
+tests = ["tests/test_insurer_note.py"]
+note = "a ruled out measure needs the reason, not only a denial (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/notecheck.py"
+old = "    _of_its_kind(live, run, result, passages)\n"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "the three rules run on the note of an insurer"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "float|beneficios?|ganancias?|BPA|ROE|"
+new = "float|"
+tests = ["tests/test_insurer_note.py"]
+note = "profit and return on equity do not grow across the two standards either (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(\"descont\", \"con descuento\", \"sin descuento\", \"descuento: no se sabe\"))),"
+new = "(\"descont\",))),"
+tests = ["tests/test_insurer_note.py"]
+note = "the words the engine prints are accepted (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = 'ratios? combinados?|'
+new = 'ratio combinado|'
+tests = ["tests/test_insurer_note.py"]
+note = "the plural names the ratio too (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "sub(?:e|en|i[óod]|ier)"
+new = "sub(?:e|en|i[óod])"
+tests = ["tests/test_insurer_note.py"]
+note = "«subieron» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|pas(?:a|ó|an|aron|ado)\\s+del?\\s+(?=\\d)"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "«pasaron de ... a ...» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|\\bmillones\\b"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "a growth said in millions is a growth figure (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(?:FCF|EV"
+new = "(?:EV"
+tests = ["tests/test_insurer_note.py"]
+note = "FCF is the free cash flow by another name (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/judgements.py"
+old = "if owner.block == \"real_estate\":"
+new = "if False:"
+tests = ["tests/test_insurer_judgement.py"]
+note = "the sentence of a property judgement is the one it had"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''|\b(?:el|un|su) combinado\b'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«un combinado del 88 %» names the ratio too (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''changed = GROWTH.search(sentence) or MORE_OR_LESS.search(sentence)'''
+new = '''changed = GROWTH.search(sentence)'''
+tests = ["tests/test_insurer_note.py"]
+note = "«un 54 % más» is a change without a verb (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = ''' or (len(set(years)) == 1 and AGAINST.search(sentence))'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "one old year and «respecto a» is compared with today (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''|flujos? libres? de caja'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«flujo libre de caja» is the free cash flow (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = '''dobla\w*|dobló|avanz\w+|expand\w+|superior(?:es)?|inferior(?:es)?|'''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "«doblado», «avanzado», «expandido», «superior» are changes (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/notecheck.py"
+old = '''kinds.BANK: banknote, '''
+new = ''''''
+tests = ["tests/test_insurer_note.py"]
+note = "one rule 8: the note of a bank goes to its module"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/tokens.py"
+old = '''(9|17|18)'''
+new = '''(9|17)'''
+tests = ["tests/test_tokens.py"]
+note = "NIIF 18 is a name"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/tokens.py"
+old = '''         r"\b(?:NIIF|IFRS)[ \t]+'''
+new = '''         r"\b(?:NIIF)[ \t]+'''
+tests = ["tests/test_tokens.py"]
+note = "IFRS 17 is the same name as NIIF 17"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/printrefs.py"
+old = '''    "seguros.reservas": "Reservas",'''
+new = ''''''
+tests = ["tests/test_insurer_judgement.py"]
+note = "the judgement of the reserves prints in words"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "pas(?:a|ó|an|aron|ado)\\s+del?\\s+"
+new = "pas(?:a|ó|an|aron|ado)\\s+de\\s+"
+tests = ["tests/test_insurer_note.py"]
+note = "«pasó del» is a growth too"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "if _grows_across(\" \".join([sentence, *anchored])):"
+new = "if _grows_across(sentence):"
+tests = ["tests/test_insurer_note.py"]
+note = "the year of a figure may be only in its anchor"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "|del seguro"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "the result of the insurance is a line that breaks"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "amount = AMOUNT.search(sentence) or DOUBLED.search(sentence)"
+new = "amount = AMOUNT.search(sentence)"
+tests = ["tests/test_insurer_note.py"]
+note = "doubled is its own amount"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "if _unproved(sentence) and not backed:"
+new = "if False:"
+tests = ["tests/test_insurer_note.py"]
+note = "reserves called prudent with no proof"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "if _unproved(sentence) and not backed:"
+new = "if _unproved(sentence):"
+tests = ["tests/test_insurer_note.py"]
+note = "the judgement with its sources says it"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "and not HEDGED.search(sentence)"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "a doubt about the reserves is no claim"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "r\"\\d\", YEAR.sub(\" \", sentence))"
+new = "r\"\\d\", sentence)"
+tests = ["tests/test_insurer_note.py"]
+note = "a year proves no prudence"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "siniestralidad|ratios? de gastos|gastos, según la empresa"
+new = "gastos, según la empresa"
+tests = ["tests/test_insurer_note.py"]
+note = "the parts of the combined ratio say their basis"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "FIGURE.search(THRESHOLD.sub(\" \", lower))"
+new = "FIGURE.search(lower)"
+tests = ["tests/test_insurer_note.py"]
+note = "the threshold of a definition is no figure"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "and FIGURE.search(THRESHOLD.sub(\" \", lower))"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "a ratio with no figure needs no basis"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "found += _parent_and_group(text, prose, visible)"
+new = "pass"
+tests = ["tests/test_insurer_note.py"]
+note = "the parent beside the group"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "if figures >= 2 or (compared and figures):"
+new = "if figures >= 2:"
+tests = ["tests/test_insurer_note.py"]
+note = "parent and group compared in words"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "if (PART_YEAR.search(sentence) and"
+new = "if (False and"
+tests = ["tests/test_insurer_note.py"]
+note = "a quarter beside a year"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "YEAR.search(OF_PART_YEAR.sub(\" \", sentence))"
+new = "YEAR.search(sentence)"
+tests = ["tests/test_insurer_note.py"]
+note = "two quarters are not a year beside one"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "|ROCE|ROIC)"
+new = "|ROCE)"
+tests = ["tests/test_insurer_note.py"]
+note = "ROIC is ruled out"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "|margen (?:bruto|EBIT))"
+new = ")"
+tests = ["tests/test_insurer_note.py"]
+note = "the gross margin is ruled out"
+
+[[mutation]]
+task = "ins-net"
+file = "src/valor/insurernote.py"
+old = "|primeros (?:tres|seis) meses"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "the first months of a year are a part of it"
 
 [[mutation]]
 task = "re-4"

@@ -171,7 +171,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              judgement_keys=("banca.provisiones", "banca.depositos")),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
-             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True),
+             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True,
+             judgement_keys=("seguros.reservas",)),
 )}
 
 

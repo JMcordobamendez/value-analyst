@@ -366,6 +366,16 @@ def test_the_names_with_digits_are_a_closed_list(text, left):
     assert free_numbers(text) == left
 
 
+@pytest.mark.parametrize("text, left", [
+    ("la NIIF 17", []), ("la NIIF 9", []), ("la NIIF 18", []), ("la IFRS 17", []), ("Tier 1", []),
+    ("Tier 2", []), ("capital Tier 1 y Tier 2.", []), ("la NIIF 17, la NIIF 9 y la NIIF 18.", []),
+    ("la NIIF 16", ["16"]), ("Tier 3", ["3"]), ("NIIF 170", ["170"]), ("Tier 1,5", ["1,5"]),
+    ("NIIF 9.5", ["9.5"]), ("Tier 2 %", ["2"]), ("NIIF 17 millones", ["17"]), ("17 NIIF", ["17"]),
+])
+def test_the_standards_and_tiers_of_a_financial_company_are_names(text, left):
+    assert free_numbers(text) == left
+
+
 @pytest.mark.parametrize("text, token", [("Son 2*0*00 unidades.", "2000"), ("Son 12`3`4,5 M€.", "1234,5"),
                                          ("Son 4_5_,2 %.", "45,2")])
 def test_emphasis_or_code_marks_between_digits_do_not_part_the_number(text, token):
