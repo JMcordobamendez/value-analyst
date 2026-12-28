@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
+import insurer_support
 import pytest
 from bank_support import BANK, YEARS, lines, qualifiers_of, record, records, tagged
 from metric_support import facts_of
@@ -17,6 +18,7 @@ from valor.banktags import HELD_FOR_SALE, TAGS
 from valor.fx import FxBook
 from valor.metrics import bank
 from valor.metrics.graham import graham
+from valor.realestate import Kind
 from valor.references import build_references
 from valor.store import Company
 
@@ -202,7 +204,7 @@ def test_no_cycle_sentence_when_the_series_starts_before_2015():
 def test_the_first_page_says_at_least_and_names_the_worst_year():
     first = tables(company())["summary_figures"]
     assert "al menos: hay un cargo sin importe" in first  # the footnote of the efficiency row
-    assert "(peor de 2 años de la serie: 2024, 0,47 %)" in row_of(first, "Coste del riesgo")
+    assert "(peor de 2 años de la serie: 2024, 0,47 %) | 0,40 % |" in row_of(first, "Coste del riesgo")
 
 
 def footnotes_of(block, label):
@@ -329,7 +331,9 @@ def test_the_table_of_the_years_says_the_basis_even_when_it_does_not_change(line
 def test_the_roe_beside_the_rote_says_what_it_is_before_and_what_it_holds():
     with_roe = {**lines(), "equity_attrib": lines()["total_equity"]}
     assert report.BANK_ROE in yearly(tables(company(), chart_lines=with_roe))
-    assert report.BANK_ROE not in yearly(tables(company()))  # no ROE, nothing to tell apart
+    assert report.BANK_ROE in yearly(tables(company()))  # total equity alone gives the ROE too
+    bare = {line: values for line, values in lines().items() if line != "total_equity"}
+    assert report.BANK_ROE not in yearly(tables(company(), chart_lines=bare))  # no ROE, nothing to say
 
 
 def test_the_growth_with_dividends_of_a_merger_year_says_it_is_not_comparable():
@@ -337,3 +341,38 @@ def test_the_growth_with_dividends_of_a_merger_year_says_it_is_not_comparable():
     for block in (built["summary_figures"], yearly(built)):
         assert "no es comparable" in footnotes_of(block, "Valor contable tangible por acción más dividendos")
     assert "no es comparable" not in "\n".join(tables(company()).values())
+
+
+def test_the_headlines_of_a_bank_are_figures_and_the_words_are_in_their_names():
+    first = tables(company())["summary_figures"]
+    values = [row.split(" | ")[1] for row in first.splitlines() if row.startswith("| ")]
+    assert not [v for v in values if "peor año" in v or "créditos / depósitos" in v]
+    assert " y " in row_of(first, "Liquidez").split(" | ")[1]
+
+
+@pytest.mark.parametrize("kind", ["bank", "insurer"])
+def test_an_empty_column_of_definitions_is_not_printed(kind):
+    header = next(line for line in recorded_table(kind).splitlines() if line.startswith("| Cifra"))
+    assert header == "| Cifra | Año | Valor | En el informe | Página |"
+
+
+def test_a_definition_that_is_there_keeps_its_column():
+    defined = [{**e, "definition": "Según el banco"} if e["measure"] == "lcr" else e for e in records()]
+    table = "\n".join(t for n, t in tables(company(entries=defined)).items() if n.startswith("printed"))
+    assert "| Definición |" in table and "Según el banco" in table
+
+
+def recorded_table(kind):
+    if kind == "bank":
+        built = tables(company())
+    else:
+        answer = insurer_support.analysis()
+        built = report.printed_tables(answer)
+    return "\n".join(text for name, text in built.items() if name.startswith("printed_measures"))
+
+
+def test_the_ficha_of_a_bank_takes_nothing_from_an_enterprise_value_it_does_not_have():
+    identity = {"ev_cash": {"year": 2025}, "concept_changes": {}, "also_reported": {}}
+    for kind in (BANK, Kind("insurer", None, None, {}, None)):
+        assert "ev_cash" not in report.without_tagged_identity(identity, kind), kind.kind
+    assert "ev_cash" in report.without_tagged_identity(identity, Kind("general", None, None, {}, None))

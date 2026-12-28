@@ -132,6 +132,7 @@ from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
+    bank_accounts,
     identity_tables,
     in_spanish,
     label_es,
@@ -2094,6 +2095,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     # a property company's tagged debt is in no table, reference or restatement
     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
     accounts = without_sales_lines(accounts, kind)  # an insurer's revenue is in the table of the insurer
+    accounts = bank_accounts(accounts, analysis)
     readings = [r.as_entry() for r in that_count(company, readings_for(ctx.store, company.company_id))]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read

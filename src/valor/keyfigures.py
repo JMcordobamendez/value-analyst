@@ -434,8 +434,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
-def _percent(value: str) -> str:
-    return f"{Decimal(value) * 100:.1f}".replace(".", ",") + " %"
+def _percent(value: str, places: int = 1) -> str:
+    return f"{Decimal(value) * 100:.{places}f}".replace(".", ",") + " %"
 
 
 # the lines of the income statement an insurer does not have: named here only to be left out
@@ -537,15 +537,16 @@ def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
     def said(table: dict[str, str], key: str) -> str:
         return f" ({table[facts[key]]})" if facts[key] in table else ""
 
-    found, worst = block["worst_cost_of_risk"], None
+    # the worst year goes in the name of the row, as in an insurer: the headline of its card is one figure
+    found, worst = block["worst_cost_of_risk"], ""
     if found["year"]:
         since = f"desde {found['since']}" if found["since"] else "de la serie"
         if found["years"] == "1":
             label = f"un solo año comparable {since}"
         else:
             label = f"peor de {found['years']} años {since}"
-        worst = (f" ({label}: {found['year']}, {{x}})", series["cost_of_risk"][found["year"]],
-                 "pct_two")
+        worst = (f" ({label}: {found['year']}, "
+                 f"{_percent(series['cost_of_risk'][found['year']]['value'], 2)})")
     capital = [w for w in (RULES_NAMES.get(facts["rules"]), facts["capital_date"]) if w]
     return [
         row("Precio / valor contable tangible", "precio / valor tangible", "times_two",
@@ -557,13 +558,13 @@ def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
         row("Margen de intereses / activos medios", "margen de intereses", "pct_two",
             cell("net_interest_on_assets")),
         row("Eficiencia, con tasas y fondos de garantía", "eficiencia", "pct", cell("efficiency")),
-        row("Coste del riesgo", "coste del riesgo", "pct_two", cell("cost_of_risk"), then=worst),
+        row(f"Coste del riesgo{worst}", "coste del riesgo", "pct_two", cell("cost_of_risk")),
         row(f"Morosidad, según el banco{said(BASE_NAMES, 'base')}", "morosidad", "pct_two",
             cell("bad_loan_ratio")),
         row("CET1 y margen sobre lo exigido" + (f" ({', '.join(capital)})" if capital else ""), "CET1",
             "pct", cell("cet1_ratio"), then=("; margen {x}", cell("cet1_headroom"), "points")),
         row(f"Liquidez: LCR{said(AVERAGE_NAMES, 'average')} y créditos / depósitos", "liquidez", "pct",
-            cell("lcr"), then=("; créditos / depósitos {x}", cell("loans_to_deposits"), "pct")),
+            cell("lcr"), then=(" y {x}", cell("loans_to_deposits"), "pct")),
         row("Ganancia (+) o pérdida (−) latente en bonos / CET1", "bonos / CET1", "pct", cell("bond_gap")),
         row("Valor contable tangible por acción más dividendos", "valor tangible más dividendos", "pct",
             cell("tbv_growth_with_dividends")),

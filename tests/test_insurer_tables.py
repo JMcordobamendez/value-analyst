@@ -13,10 +13,11 @@ from realestate_support import printed
 from test_insurer_fetch import fetch, filing
 from test_kind_cli import run
 
-from valor import cli, kinds, report
+from valor import cli, kinds, reasons, report
 from valor import insurer as filed
 from valor.calc import Grid
 from valor.metrics import insurer
+from valor.printed import catalogue
 from valor.realestate import Kind
 
 
@@ -329,3 +330,7 @@ def test_under_the_old_table_a_ratio_of_the_local_rules_is_shown_and_says_so():
     found["insurer"]["old_standard"] = insurer._old_standard(g)
     text = report.old_standard_tables(found)["old_standard"]
     assert "95,0 %" in text and "- Ratio combinado 2021: norma local" in text
+
+
+def test_the_hybrid_capital_has_one_name_for_a_bank_and_for_an_insurer():
+    assert reasons.name_es("hybrid_capital") == catalogue()["hybrid_capital"].label_es

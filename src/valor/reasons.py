@@ -706,7 +706,6 @@ DERIVED_NAMES_ES = {
     "cost_of_risk": "Coste del riesgo", "coverage": "Cobertura",
     "credit_provisions": "Provisiones de crédito", "customer_loans": "Préstamos a clientes",
     "deposits": "Depósitos de clientes",
-    "hybrid_capital": "Capital híbrido dentro del patrimonio",
     "share_repurchases": "Recompra de acciones",
     "insurance_liabilities": "Pasivos por contratos de seguro", "held_for_sale": "Activos en venta",
     "discontinued": "Resultado de actividades interrumpidas", "loans": "Préstamos a clientes",

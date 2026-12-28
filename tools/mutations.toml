@@ -701,14 +701,6 @@ note = "a negative closing balance with a positive average gives a ratio"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/returns.py"
-old = 'y, equity, ["equity_attrib"])'
-new = 'y, equity, [])'
-tests = ["tests/test_returns.py"]
-note = "ROE misses the basis break on the equity attributable"
-
-[[mutation]]
-task = 7
-file = "src/valor/metrics/returns.py"
 old = '("numerator_attributable_profit_over_consolidated_revenue",))'
 new = '())'
 tests = ["tests/test_returns.py"]
@@ -50610,14 +50602,6 @@ note = '''IFRS 17 with an insurer cuts the assets'''
 
 [[mutation]]
 task = "bank-4a"
-file = "src/valor/reasons.py"
-old = '''"hybrid_capital": "Capital híbrido dentro del patrimonio",'''
-new = '''"hybrid_capital_x": "Capital híbrido dentro del patrimonio",'''
-tests = ["tests/test_bank_traps.py"]
-note = 'the hybrid capital is said in Spanish'
-
-[[mutation]]
-task = "bank-4a"
 file = "src/valor/metrics/bank.py"
 old = '''if held and assets is None and year < y:'''
 new = '''if False:'''
@@ -55277,14 +55261,6 @@ note = "there is one return on equity, that of the table of the insurer (E)"
 
 [[mutation]]
 task = "ins-9b"
-file = "src/valor/kinds.py"
-old = "\"revenue\", \"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
-new = "\"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
-tests = ["tests/test_insurer_rule.py"]
-note = "an insurer has no row of sales (E)"
-
-[[mutation]]
-task = "ins-9b"
 file = "src/valor/metrics/real_estate.py"
 old = "_ruled(out[\"counts\"], name, table.reason)"
 new = "pass"
@@ -56144,14 +56120,6 @@ tests = ["tests/test_insurer_rule.py"]
 note = "the balance sheet of the last period is ruled as the annual series"
 
 [[mutation]]
-task = "ins-9b"
-file = "src/valor/kinds.py"
-old = '''"revenue", "gross_profit", "gross_profit_margin",'''
-new = '''"revenue", "gross_profit",'''
-tests = ["tests/test_insurer_rule.py"]
-note = "the margin of the last period under its own name"
-
-[[mutation]]
 task = "ins-12"
 file = "src/valor/metrics/graham.py"
 old = "if g.spec.insurance:  # spec of insurers, E"
@@ -56218,20 +56186,10 @@ note = "liquidity is never failed by a bank"
 [[mutation]]
 task = "bank-8b"
 file = "src/valor/kinds.py"
-old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",
-'''
-new = '''
-'''
+old = "\"gross_profit\", \"ebit\", \"cfo\",\n"
+new = ""
 tests = ["tests/test_bank_latest.py"]
 note = "the lines of a latest period are ruled out for a bank"
-
-[[mutation]]
-task = "bank-8b"
-file = "src/valor/kinds.py"
-old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",'''
-new = '''"gross_profit", "ebit", "cfo",'''
-tests = ["tests/test_bank_latest.py"]
-note = "the gross margin of the last period is ruled out under its own name"
 
 [[mutation]]
 task = "bank-8b"
@@ -59184,3 +59142,124 @@ old = "scope = \"in profit and loss, net of reinsurance; + adds to the result, -
 new = "scope = \"in profit and loss\""
 tests = ["tests/test_insurer_catalogue.py"]
 note = "the scope no longer says which sign is which"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/metrics/real_estate.py"
+old = '''if name in table.measures or name.removesuffix("_margin") in table.measures:'''
+new = '''if name in table.measures:'''
+tests = ["tests/test_insurer_rule.py"]
+note = "the margin of the last period under its own name"
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/data/printed_measures.toml"
+old = '''
+id = "hybrid_capital"
+label_es = "Capital híbrido (deuda perpetua) dentro del patrimonio"'''
+new = '''
+id = "hybrid_capital"
+label_es = "hybrid_capital"'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the hybrid capital is said in Spanish'
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"revenue\", \"gross_profit\", \"ebit\", \"net_margin\","
+new = "\"gross_profit\", \"ebit\", \"net_margin\","
+tests = ["tests/test_insurer_rule.py"]
+note = "an insurer has no row of sales (E)"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '''average = g.average(f"average_equity_attrib@{y}", y, equity, touched)'''
+new = '''average = g.average(f"average_equity_attrib@{y}", y, equity, [])'''
+tests = ["tests/test_returns.py"]
+note = "ROE misses the basis break on the equity attributable"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''
+    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0])
+                          | cell_years(c.then[1] if c.then else None) for c in choices))'''
+new = '''
+    years = set().union(*(cell_years(c.cell)
+                          | cell_years(c.then[1] if c.then else None) for c in choices))'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the years of the range do not reach the ASC 606 note"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''extra += by_rule(refused) + closing + without'''
+new = '''extra += by_rule(refused) + without'''
+tests = ["tests/test_short_history.py"]
+note = "the closing line goes after the accounting basis lines"
+
+[[mutation]]
+task = "paper"
+file = "src/valor/keyfigures.py"
+old = '''row(f"Coste del riesgo{worst}", "coste del riesgo", "pct_two", cell("cost_of_risk")),'''
+new = '''row("Coste del riesgo", "coste del riesgo", "pct_two", cell("cost_of_risk")),'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year of the cost of risk is in the name of its row'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''    if not analysis.get(REAL_ESTATE) and not defined:'''
+new = '''    if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no empty column of definitions'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''if ruled is not None and ruled.evs and "ev_cash" in identity:'''
+new = '''if ruled is None and "ev_cash" in identity:'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank takes no cash from an EV it does not have'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/metrics/returns.py"
+old = '''return owners_equity(g, t) if found.value is None and g.spec.valued_on_equity else found'''
+new = '''return found'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''the ROE of a bank with total equity alone'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/metrics/returns.py"
+old = '''if found.value is None and g.spec.valued_on_equity else'''
+new = '''if g.spec.valued_on_equity else'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''a tagged figure of the owners stands'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''return {**accounts, "lines": [margin, *named]}'''
+new = '''return {**accounts, "lines": named}'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''the income statement of a bank shows its interest margin'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''named = [{**line, "label": BANK_LINE_NAMES.get(line["line_item"], line["label"])}'''
+new = '''named = [{**line, "label": line["label"]}'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''a bank has its own names'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/cli.py"
+old = '''    accounts = bank_accounts(accounts, analysis)
+'''
+new = ''''''
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = '''report-tables of a bank uses its accounts'''
