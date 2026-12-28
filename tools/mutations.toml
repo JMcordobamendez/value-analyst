@@ -50271,14 +50271,6 @@ note = "no basis where the combined ratio has none"
 [[mutation]]
 task = "ins-11"
 file = "src/valor/report.py"
-old = 'said.setdefault(claims, []).extend(said.pop("past_claims_estimate", []))'
-new = 'said.pop("past_claims_estimate", [])'
-tests = ["tests/test_insurer_tables.py"]
-note = "the basis of the past claims goes with the points row"
-
-[[mutation]]
-task = "ins-11"
-file = "src/valor/report.py"
 old = 'if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]'
 new = 'if True]'
 tests = ["tests/test_insurer_tables.py"]

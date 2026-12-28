@@ -2260,8 +2260,6 @@ def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[st
         said.setdefault(key, []).extend(lines)
     claims = next((key for key in shown if key in ("past_claims_estimate", "past_claims_points")), None)
     if claims:
-        if claims != "past_claims_estimate":  # its basis goes with the row that is printed
-            said.setdefault(claims, []).extend(said.pop("past_claims_estimate", []))
         said.setdefault(claims, []).append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
     under = [said.pop(key, []) for key in shown]
     rest = [line for lines in said.values() for line in lines]
