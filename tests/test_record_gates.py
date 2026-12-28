@@ -39,6 +39,27 @@ def test_a_passage_that_does_not_say_so_or_denies_it(quote):
     assert not printed.says_group(quote)
 
 
+@pytest.mark.parametrize("quote", [
+    "Cuentas de la sociedad dominante, no del grupo", "Cifras de la matriz y no del grupo",
+    "Estas cifras no son las del grupo", "Cuentas de todas las sociedades excepto las del grupo",
+    "Balance de la matriz, salvo el grupo", "Resultado excluido el grupo consolidado",
+    "Dividendo de la matriz en lugar del grupo", "Cifras que no incluyen al grupo",
+    "Accounts of the parent company and not of the group", "Figures that are not those of the group",
+    "Accounts of the company rather than the group", "Dividends of the parent, excluding the group",
+    "Balance sheet of the parent instead of the consolidated group", "Neither the figures of the group nor",
+    "The directors of the group met four times in the year", "El consejo del grupo se reunió cuatro veces",
+    "Sociedades dependientes", "The subsidiaries of the company"])
+def test_a_denial_or_a_passage_of_no_figures_is_no_proof(quote):
+    assert not printed.says_group(quote)
+
+
+@pytest.mark.parametrize("quote", [
+    "Cifras del grupo, no auditadas", "Non-recurring results of the group",
+    "Not only the parent: figures of the whole group", "El dividendo del grupo no varía"])
+def test_a_no_that_denies_something_else_stays(quote):
+    assert printed.says_group(quote)
+
+
 def test_a_passage_about_something_else_proves_nothing_of_a_parents_document(store, pdf):  # noqa: F811
     docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.PARENT_ONLY)
     with pytest.raises(printed.PrintedMeasureError) as caught:

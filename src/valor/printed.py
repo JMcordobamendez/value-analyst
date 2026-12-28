@@ -82,7 +82,6 @@ BACKS = "a printed figure"
 # a measure and the one that is a part of its capital: what both say of themselves has to agree
 SAME_CAPITAL = {"scr_deferred_tax_adjustment": "solvency_requirement",
                 "solvency_requirement": "scr_deferred_tax_adjustment"}
-GROUP_SAID = re.compile(r"\b(?:grup|group|consolid|dependientes|subsidiar)", re.I)
 AT_LEAST = "al menos"
 # digits, or groups of three marked by commas as ``--part 42,462@70`` writes them; a decimal point
 NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
@@ -404,16 +403,31 @@ CHECK_TOLERANCE = Decimal("0.005")
 LEASE_TAG_TOLERANCE = Decimal("0.01")
 
 
-_GROUP_SAID = re.compile(r"\b(?:grupos?|gruppo|groupes?|groups?|consolidad[oa]s?|consolidated|consolidée?s?"
-                         r"|consolidat[oaie]|konzern\w*)\b", re.IGNORECASE)
-_GROUP_DENIED = re.compile(r"\b(?:no|non|not)[\s\u00ad\u2010\u2011-]*(?:consolid[aé])"
-                           r"|\bunconsolidated\b|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b",
-                           re.IGNORECASE)
+# the words both refusals offer, and no other: a parent's accounts speak of its subsidiaries too
+GROUP_WORDS = ("grupo, consolidado, group, consolidated, groupe, consolidé, Konzern, consolidato, gruppo")
+_CONSOLIDATED = r"(?:consolidad[oa]s?|consolidated|consolidée?s?|consolidat[oaie])"
+_GROUP = r"(?:grupos?|gruppo|groupes?|groups?)"
+_GROUP_SAID = re.compile(rf"\b{_GROUP}\b", re.IGNORECASE)
+# what is consolidated is a perimeter by itself; a group named has to be said of accounts or figures
+_OF_ITSELF = re.compile(rf"\b(?:{_CONSOLIDATED}|konzern-?\w+)\b", re.IGNORECASE)
+_SUBJECT = re.compile(r"\b(?:cuentas?|cifras?|datos|estados?|balances?|resultados?|beneficios?|dividendos?"
+                      r"|per[ií]metro|importes?|accounts?|figures?|statements?|results?|profits?|dividends?"
+                      r"|perimeter|data|amounts?|comptes?|chiffres|résultats?|dividendes?|bilancio|conti|dati"
+                      r"|risultat[oi]|dividendi|income|revenue|ingresos|margen)\b", re.IGNORECASE)
+# between the denial and what it denies, only words that lead to it: «not audited» denies no group
+_LEADS = (r"(?:(?:es|son|the|those|of|for|to|a|al|de|del|la|las|los|el|lo|corresponden?|se|refieren?|its|are"
+          r"|is|cifras|cuentas|figures|accounts|entire|whole|todo|conjunto|incluyen?|include[sd]?)\s+){0,6}")
+_GROUP_DENIED = re.compile(
+    rf"\b(?:no|non|not)[\s\u00ad\u2010\u2011-]*consolid[aé]|\bunconsolidated\b"
+    rf"|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b"
+    rf"|\b(?:no|not|ni|nor|neither|excepto|salvo|sin|excluid[oa]s?|excluding|except|rather\s+than|instead\s+of"
+    rf"|en\s+(?:lugar|vez))\s+{_LEADS}(?:{_GROUP}|{_CONSOLIDATED})\b", re.IGNORECASE)
 
 
 def says_group(quote: str) -> bool:
-    """Whether a passage says by name that what it speaks of is the group's, and does not deny it."""
-    return bool(_GROUP_SAID.search(quote)) and not _GROUP_DENIED.search(quote)
+    """Whether a passage says that accounts or figures are the group's, and does not deny it."""
+    named = _OF_ITSELF.search(quote) or (_GROUP_SAID.search(quote) and _SUBJECT.search(quote))
+    return bool(named) and not _GROUP_DENIED.search(quote)
 
 
 def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
@@ -884,12 +898,12 @@ def _check_group_passage(passage: str, quotes: Sequence[str]) -> None:
     """The passage is one that says the figures are the group's: not the figure's own quotation."""
     own = " ".join(passage.split()).casefold()
     figures = [" ".join(q.split()).casefold() for q in quotes]
-    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):
+    if any(own in q or q in own for q in figures) or not says_group(passage):
         raise PrintedMeasureError("printed_measure_no_group_passage",
-                                  "--group-quote is the passage that says the figure is the group's: not "
-                                  "the quotation of the figure, and naming the group, what is consolidated "
-                                  "or the subsidiaries (grupo, group, consolidado, dependientes, "
-                                  "subsidiarias)")
+                                  "--group-quote is the passage that says the accounts or the "
+                                  "figures are the group's: not the quotation of the figure, saying what "
+                                  "is consolidated or naming the group "
+                                  f"({GROUP_WORDS}), and not denying it")
 
 
 # the loans are recorded without debt securities: a line that names them holds them, unless it leaves them out
@@ -1230,12 +1244,6 @@ def add_printed_measure(
             check_quotes([group_quote], BACKS)
             _check_group_passage(group_quote, quotes)
             check_on_page(pdf, group_page, [group_quote], BACKS)
-            if not says_group(group_quote):
-                raise PrintedMeasureError("printed_measure_no_group_passage",
-                                          "--group-quote: the passage has to say the figures are the group's "
-                                          "(grupo, consolidado, group, consolidated, groupe, consolidé, "
-                                          "Konzern, consolidato, gruppo) and not say they are individual or "
-                                          "not consolidated")
         if definition is not None:
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])
