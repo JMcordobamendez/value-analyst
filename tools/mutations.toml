@@ -23553,7 +23553,7 @@ note = "_analysable never marks older_than_annual"
 
 [[mutation]]
 task = "p7-7"
-file = "src/valor/cli.py"
+file = "src/valor/sharecount.py"
 old = 'fits = figure.isascii() and'
 new = 'fits ='
 tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
