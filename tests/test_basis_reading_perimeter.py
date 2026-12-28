@@ -341,10 +341,11 @@ def test_a_report_says_the_merger_under_each_table_it_cuts(world):  # noqa: F811
     run_cli(world, "basis-reading", "AAPL", "perimeter", *given)
     tables = run_cli(world, "report-tables", "AAPL")["tables"]
     said = LINE.format(year=2019, name="Example Seguros", document=ADOPTION, section="Note 1")
-    # a long table comes in parts; the market table of a bank has ratios of one year, which cross nothing
+    # a long table comes in parts; the market table of a bank has ratios of one year, which cross nothing, and
+    # its table of stability has no row left: the growth of sales is not one of a bank
     assert {re.sub(r"_\d+$", "", n) for n, t in tables.items() if said in t} == {
         "accounts_is", "accounts_bs", "accounts_cf", "metrics_bank", "metrics_returns", "metrics_cash",
-        "metrics_solidity", "metrics_growth", "metrics_stability"}
+        "metrics_solidity", "metrics_growth"}
 
 
 def test_the_tables_of_a_bank_use_its_names_and_take_no_cash_from_an_enterprise_value(world):  # noqa: F811
