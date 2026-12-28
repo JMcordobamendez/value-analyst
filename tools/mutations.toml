@@ -50763,8 +50763,8 @@ note = '''the enterprise values are ruled out too (E)'''
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/kinds.py"
-old = "\"revenue\", \"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
-new = "\"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
+old = "\"revenue\", \"gross_profit\", \"ebit\", \"net_margin\","
+new = "\"gross_profit\", \"ebit\", \"net_margin\","
 tests = ["tests/test_insurer_rule.py"]
 note = "an insurer has no row of sales (E)"
 
