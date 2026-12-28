@@ -49385,14 +49385,6 @@ note = "a company stored with no figure of insurance is analysed"
 [[mutation]]
 task = "img-4"
 file = "src/valor/imagemeasure.py"
-old = "if any(word in name for name in said):"
-new = "if False:"
-tests = ["tests/test_image_measure.py"]
-note = "the topped-up figure is recorded as the plain yield"
-
-[[mutation]]
-task = "img-4"
-file = "src/valor/imagemeasure.py"
 old = "if measure.unit == \"money\" and want.anchor is None:"
 new = "if False:"
 tests = ["tests/test_image_measure.py"]
@@ -59263,3 +59255,163 @@ old = '''    accounts = bank_accounts(accounts, analysis)
 new = ''''''
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = '''report-tables of a bank uses its accounts'''
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "    imagecheck.check_names((one, two), want, measure.id, measure.image_needs,\n                           measure.image_refuses, measure.image_title_refuses, measure.image_siblings)\n"
+new = ""
+tests = ["tests/test_image_measure.py"]
+note = "the topped-up figure is recorded as the plain yield"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "        if any(figure(c).run for c in row.cells):\n            if closed:"
+new = "        if not all(figure(c).blank for c in row.cells):\n            if closed:"
+tests = ["tests/test_image_names.py"]
+note = "a heading with the unit in its cells is no heading"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "            if closed:\n                break\n"
+new = "            break\n"
+tests = ["tests/test_image_names.py"]
+note = "only the headings right above the row are read"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "        closed = closed or not any(row.cells) or row.label.endswith(\":\")"
+new = "        closed = True"
+tests = ["tests/test_image_names.py"]
+note = "a row of dashes among the figures hides the heading of the block"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "re.sub(r\"[&/+]\", \" and \", said)"
+new = "said"
+tests = ["tests/test_image_names.py"]
+note = "«NIY & topped-up» is read as one name"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "    said = \"\".join(c for c in said if not unicodedata.combining(c))\n"
+new = ""
+tests = ["tests/test_image_names.py"]
+note = "an accent hides a word"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "r\"(?<=\\d) (?=%)\", \"\", said"
+new = "r\"(?!x)x\", \"\", said"
+tests = ["tests/test_image_names.py"]
+note = "«100 %» is not 100%"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "(r\"\\w*\" if stem else r\"(?![\\w])\")"
+new = "r\"(?![\\w])\""
+tests = ["tests/test_image_names.py"]
+note = "a longer form of a word goes unseen"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "(r\"\\w*\" if stem else r\"(?![\\w])\")"
+new = "r\"\\w*\""
+tests = ["tests/test_image_names.py"]
+note = "«grossed up» is read as «gross»"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "            text = re.sub(_pattern(one) + r\"(?: epra)? \" + _pattern(two), \" \", text)"
+new = "            pass"
+tests = ["tests/test_image_names.py"]
+note = "a title naming only the topped-up yield is taken for the plain one"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "        for name in names:\n            if word := _said(refuses, _words(name)):"
+new = "        for name in names[:0]:\n            if word := _said(refuses, _words(name)):"
+tests = ["tests/test_image_names.py"]
+note = "a row, heading or column of another figure enters"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "for text in (reading.title, reading.unit_text):"
+new = "for text in ():"
+tests = ["tests/test_image_names.py"]
+note = "the title of the table is not looked at"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "for text in (reading.title, reading.unit_text):"
+new = "for text in (reading.title,):"
+tests = ["tests/test_image_names.py"]
+note = "the unit of the table is not looked at"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "if word is None and not _lists_it_too(said, needs, siblings):"
+new = "if word is None:"
+tests = ["tests/test_image_names.py"]
+note = "the usual title of the EPRA table refuses the plain yield"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "        missing = [group for group in needs if not any(_said(group, _words(n)) for n in names)]"
+new = "        missing = []"
+tests = ["tests/test_image_names.py"]
+note = "a cell that does not say it is the figure enters"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "if not any(_said(group, _words(n)) for n in names)]"
+new = "if not any(_said(needs[0], _words(n)) for n in names)]"
+tests = ["tests/test_image_names.py"]
+note = "only the first group of words is asked"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagemeasure.py"
+old = "    imagecheck.check_needs((one, two), want, measure.id, measure.image_needs)\n"
+new = ""
+tests = ["tests/test_image_names.py"]
+note = "the gate does not ask what the cell is called"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/printed.py"
+old = "if self.image and not (self.image_needs and all(self.image_needs)):"
+new = "if False:"
+tests = ["tests/test_image_names.py"]
+note = "a measure read in a picture loads with no words"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "            if closed:\n                break\n"
+new = "            pass\n"
+tests = ["tests/test_image_names.py"]
+note = "the heading of another block says what a row is"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = " or row.label.endswith(\":\")\n"
+new = "\n"
+tests = ["tests/test_image_names.py"]
+note = "a block headed «Include:» with dashes does not close the run"

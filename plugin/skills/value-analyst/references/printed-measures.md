@@ -166,7 +166,9 @@ the engine accepts it only if their copies agree and the table's own numbers hol
   for a line of the chart (`cash`, `total_assets`, `total_equity`), and not the same figure the year before. A
   percentage takes none and the note says so.
 - **The definition** of the yield is quoted from the text (`--definition`, `--definition-page`), as ever.
-- **The figure is never the topped-up one** (`image_row_refused`).
+- **The row or the column says what the figure is** (`image_row_refused`): net initial yield for the yield, never
+  topped-up, gross, reversionary or at 100%; non-controlling interests and investment property for the minorities.
+  Another cell is never tried until one passes: the figure stays a gap.
 - `image_readings_differ` or `image_already_refused`: the figure goes to «Lo que no sé». **No second try**,
   no third reader, no typing it from your own reading. Never choose between two answers: run step 5 and let
   the engine compare them, and what it says of them is final.

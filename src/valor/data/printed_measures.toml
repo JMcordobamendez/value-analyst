@@ -386,6 +386,22 @@ effect = false
 read_by = "table price_discount"
 scope = "investment property at fair value of the non-controlling interests, as printed"
 image = true
+# read in a picture, the row or the column says whose it is and what it is (``imagecheck.check_names``): a
+# word ending in * also matches its longer forms
+image_needs = [
+    ["non controlling", "noncontrolling", "minority", "minorities", "minoritar*", "minoritair*",
+     "socios externos", "participaciones no dominantes", "ne donnant pas le controle", "minderheit*",
+     "nicht beherrschend*"],
+    ["investment property", "investment properties", "inversiones inmobiliarias", "inversion inmobiliaria",
+     "immeubles de placement", "immeuble de placement", "als finanzinvestition gehaltene immobilie*"],
+]
+# the minorities left out or taken off, and rows that name the property and are another figure of it
+image_refuses = ["exclud*", "excl", "excluid*", "ex", "without", "net of", "before", "after", "sin", "antes",
+                 "despues", "hors", "avant", "apres", "ohne", "change*", "variation*", "variacion*",
+                 "revaluation*", "revalorizacion*", "gain*", "loss*", "addition*", "altas", "disposal*", "bajas",
+                 "acquisition*", "adquisicion*", "capex", "capital expenditure", "income", "ingresos",
+                 "deferred tax*", "impuesto*", "under construction", "under development", "en curso",
+                 "en construccion", "en cours", "held for sale", "para la venta", "en venta"]
 
 [[measure]]
 id = "net_initial_yield"
@@ -397,7 +413,24 @@ effect = false
 read_by = "table price_discount"
 scope = "EPRA net initial yield when there is one; never the topped-up figure"
 image = true
-image_refuses = ["topped up"]
+image_needs = [
+    ["net initial yield*", "niy", "rentabilidad inicial neta", "rentabilidad neta inicial",
+     "rendimiento inicial neto", "rendimiento neto inicial", "rendement initial net*",
+     "rendement net initial*", "nettoanfangsrendite*"],
+]
+image_refuses = ["topped up", "toppedup", "ajustad*", "majore*", "gross", "brut", "brute*", "bruto*", "bruta*",
+                 "revers*", "occupan*", "ocupacion", "100%", "100 0%", "fully let", "fully leased",
+                 "fully occupied", "totalmente alquilad*", "plena ocupacion", "market rent*",
+                 "renta de mercado", "rentas de mercado", "loyer de marche", "valeur locative",
+                 "estimated rental value", "erv", "potential*", "potencial*", "potentiel*", "equivalent*",
+                 "change*", "variation*", "variacion*"]
+# a table of yields is often headed with the plain one and these: named there beside it, they take nothing
+image_siblings = ["topped up", "toppedup", "ajustad*", "majore*", "gross", "brut", "brute*", "bruto*",
+                  "bruta*"]
+image_title_refuses = ["100%", "100 0%", "occupan*", "ocupacion", "revers*", "fully let", "fully leased",
+                       "fully occupied", "market rent*", "renta de mercado", "rentas de mercado",
+                       "loyer de marche", "estimated rental value", "erv", "potential*", "potencial*",
+                       "potentiel*", "equivalent*", "change*", "variation*", "variacion*"]
 
 [[measure]]
 id = "diluted_shares"
