@@ -55,7 +55,7 @@ and marks them as printed.
   just above it, as one passage that runs as the page does.
 - A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared, when recording
   and in the note: as the document stores it. Where the file holds one column after the other, as a printed
-  web page does, a row that crosses two is not in it: quote one line of one column.
+  web page does, a row that crosses the two columns is not in it: quote one line of one column.
 - Two figures side by side with a space between them may be one figure grouped with it. Where the page prints
   them a column apart they are read as two; where it does not say so for certain, cut the quotation after the
   figure.

@@ -120,7 +120,7 @@ def test_the_quotation_of_a_record_is_accepted_in_the_note_as_it_is(store, pdf, 
     ("group_parts", {"figures": {"value": {"page": 6}}}, 6),
     ("group_parts", {"other_class_page": 7}, 7),
     ("group_parts", {"created_by_group_page": 8}, 8),
-    ("own_cash", {"pdf_page": 9}, 9),
+    ("own_cash", {"pdf_page": 9, "printed": "1.234"}, 9),  # here the figure as printed, a string
     ("share_counts", {"pdf_page": 1, "treasury_page": 10}, 10),
 ])
 def test_every_record_of_the_run_gives_its_quotations_and_pages(kind, record, page):
@@ -155,7 +155,8 @@ def test_two_figures_of_different_lines_are_not_one(tmp_path):
     filler = "Texto de relleno para que la página tenga capa de texto suficiente para leerla bien"
     drawn.drawString(40, 700, filler + " y además otras palabras de la misma línea de texto")
     drawn.drawString(40, 600, "El número de oficinas fue 12")
-    drawn.drawString(300, 780, "500 empleados más que el año anterior en la red")
+    width = drawn.stringWidth("El número de oficinas fue 12", font, 8)
+    drawn.drawString(40 + width + 1, 780, "500 empleados más que el año anterior en la red")
     drawn.showPage()
     drawn.save()
     check_on_page(path, 1, ["El número de oficinas fue 12"], "a test")
@@ -200,6 +201,7 @@ def test_two_columns_of_three_figures_are_two_numbers(store, tmp_path):  # noqa:
     [(OFFICES, "796", None, "877")],  # typed with a space: may be 796877
     [(OFFICES, "796", 7, "877")],  # too close to say
     [(OFFICES, "796", 30, "877"), ("Cajeros de la red", "796", None, "877")],  # the page prints it both ways
+    [("Cajeros de la red", "796", None, "877"), (OFFICES, "796", 30, "877")],  # in either order
 ])
 def test_two_figures_that_may_be_one_are_refused_and_the_message_says_what_to_do(store, tmp_path, rows):  # noqa: F811
     code, message = figure(store, columns(tmp_path, *rows), BOTH)

@@ -691,7 +691,8 @@ def _recorded_quotes(run: dict[str, Any]) -> dict[str, set[tuple[int, str]]]:
     judged = judgements_of(run)
     for record in (r for kind in RECORDS_WITH_QUOTES for r in judged.get(kind, ())):
         later = record.get("later") or {}
-        pages = [*(p.get("page") for p in record.get("printed") or ()),
+        printed = record.get("printed")  # of an own cash, the figure as printed: a string
+        pages = [*(p.get("page") for p in (printed if isinstance(printed, list) else ())),
                  *(p.get("page") for p in (record.get("figures") or {}).values()),
                  *(record.get(key) for key in ("pdf_page", "treasury_page", "definition_page",
                                                "other_class_page", "created_by_group_page")),
