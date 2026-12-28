@@ -41,8 +41,8 @@ and marks them as printed.
   and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
-  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
-  `company_ffo`.
+  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book`,
+  `company_ffo` and `combined_ratio`.
 - `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
   also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
   the figure attributable to the parent when it is printed, often in a footnote.

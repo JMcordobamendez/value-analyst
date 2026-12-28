@@ -186,7 +186,7 @@ Each step names the command it runs; the fields and codes written after a comman
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as
-   `references/pdf.md` says.
+   `references/pdf.md` says. Not for an insurer: `references/insurer.md` says what to do with its half-year.
 3. **Resolve the gaps.** For a property company, a bank or an insurer, read first «Before the tables» of its
    guide: the figures it records from the page come before `valor report-tables`. A bank and an insurer skip the
    bullets below on debt, leases and cash. Then `valor gaps <TICKER>`.

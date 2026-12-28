@@ -95,7 +95,8 @@ page (`evidence_not_backed`), change that evidence and give the answer to a new 
 **An insurer asks six things**, whoever asks them: does the definition match the ratio; is the good year the
 cycle; did the confidence level change, and what does the company say of why; are past claims before or after
 reinsurance; what is the solvency ratio without transitional measures and adjustments, and without deferred taxes;
-what would one more point of combined ratio cost. When the three returns are in, check each: it is in a question of
+what would one more point of combined ratio
+cost (if no engine figure says it, it is «no lo sé»). When the three returns are in, check each: it is in a question of
 some auditor, or the note already answers it with its source. For one that is neither, dispatch auditor C again with
 its folder and the points that are missing; it adds them with `valor audit-return --append`, and you collect it
 again. Never write one of these questions yourself. Its printed measures are asked in three groups of its own:

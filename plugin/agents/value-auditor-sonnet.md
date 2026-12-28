@@ -100,7 +100,8 @@ For `insurer` (three theses: the fourth of the other lists does not exist here):
 And ask of an insurer, where the note is silent: does the company's definition of the combined ratio match the
 figure; is the good year the cycle or the weather; did the confidence level change and what does the company say
 of why; are past claims before or after reinsurance; what is the solvency ratio without adjustments and without
-deferred taxes; what would one more point of combined ratio cost. The groups of the printed measures of an
+deferred taxes; what would one more point of combined ratio
+cost (if no engine figure says it, it is «no lo sé»). The groups of the printed measures of an
 insurer are not those of the other companies: 1 is underwriting, 2 reserves, 3 capital.
 
 And ask of an owner, where the note is silent: do the cited pages allot to the items taken off the profit
