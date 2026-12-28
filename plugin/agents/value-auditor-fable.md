@@ -59,8 +59,8 @@ then and the run is today's: ask about what `judgements` of the run holds now, n
   never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
   start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
 
-**When the run says the kind.** Only if the run file has `kind` and its `kind` is `bank`, `property_owner` or
-`developer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
+**When the run says the kind.** Only if the run file has `kind` and its `kind` is `bank`, `property_owner`,
+`developer` or `insurer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
 list of that `kind` against the note before settling on your contrary thesis, which stays yours: A
 (`value-auditor-sonnet`) the first, B (`value-auditor-opus`) the second, C (`value-auditor-fable`) the
 third; the fourth is for whoever finds it stronger.
@@ -90,6 +90,18 @@ For `developer`:
 2. This margin is the top of the cycle.
 3. The profit is appraisal and work for its own joint ventures, not homes sold to third parties.
 4. The debt fell because it is not buying land.
+
+For `insurer` (three theses: the fourth of the other lists does not exist here):
+
+1. The profit comes from new estimates of old claims or from a lower confidence level.
+2. The growth was bought with low prices that will show in later claims.
+3. The capital is weaker than its solvency ratio says, or cannot reach the shareholder.
+
+And ask of an insurer, where the note is silent: does the company's definition of the combined ratio match the
+figure; is the good year the cycle or the weather; did the confidence level change and what does the company say
+of why; are past claims before or after reinsurance; what is the solvency ratio without adjustments and without
+deferred taxes; what would one more point of combined ratio cost. The groups of the printed measures of an
+insurer are not those of the other companies: 1 is underwriting, 2 reserves, 3 capital.
 
 And ask of an owner, where the note is silent: do the cited pages allot to the items taken off the profit
 the tax and the share of the minorities tied to what was removed, or more than that? Is the company's own recurring
@@ -174,12 +186,12 @@ PDF this company's annual report, and does the cited page print this amount as c
 apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
 revenue and the profit by segment of the latest report show that the company is what
 `judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question, in Spanish words
-(«propietaria de inmuebles», «promotora»). A figure a
+(«propietaria de inmuebles», «promotora», «banco», «aseguradora»). A figure a
 later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
 report that restated it and what that report says.
 
 A group of printed measures (`printed_measures`) is one question for all the entries of
-`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding). The text of the pages each
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value; for a bank 1 is check and result, 2 credit, 3 capital and funding. The text of the pages each
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this

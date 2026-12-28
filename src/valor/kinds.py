@@ -84,7 +84,7 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
     "roe", "payout", "dps_over_eps",
     # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
-    "revenue", "gross_profit", "gross_profit_margin", "ebit", "net_margin", "net_profit_attrib_margin",
+    "revenue", "gross_profit", "ebit", "net_margin", "net_profit_attrib_margin",
     "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
     "falling_revenue_years"}),
     reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)
@@ -104,7 +104,7 @@ BANK_RULE_OUT = RuleOut(frozenset({
     "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
     "current_ratio", "client_float",
     # the lines of a latest period (``latest.comparison``) that no annual series holds under these names
-    "gross_profit", "gross_profit_margin", "ebit", "cfo",
+    "gross_profit", "ebit", "cfo",
     "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
     "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
     # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
@@ -171,7 +171,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              judgement_keys=("banca.provisiones", "banca.depositos")),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
-             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True),
+             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True,
+             judgement_keys=("seguros.reservas",)),
 )}
 
 

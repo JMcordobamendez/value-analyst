@@ -20,17 +20,16 @@ Words used below:
 
 ## Step 2: naming it
 
-A lender is answered with
-`valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>" --years 12 --ticker <TICKER>`, the reason in Spanish.
-Without `--ticker`, `valor metrics` and `valor quote` do not find the company by it. It is stored as a candidate. Recording and document commands work. `valor metrics` and every other figure command stop
+A lender is answered with `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind bank --kind-reason "<pasaje y página>"`, the reason in Spanish.
+It is stored as a candidate. Recording and document commands work. `valor metrics` and every other figure command stop
 with `bank_check_pending`, which names what is missing. Four things must be there, and none is ever taken as zero:
 
 - `customer_loans`, always from the page, net and without bonds, for the two closings of the last two years;
 - `net_interest_income` and `gross_income` of the two latest years (tagged, or recorded when the tag is missing);
 - `insurance_liabilities` of the latest year: tagged, recorded, or recorded as none with a page that shows it
-  (see «Recording» for a record of none).
+  (`valor printed-measure ... --absent`).
 
-With the four, the program applies its limits by itself. It answers `kind_not_ready` when loans are under 40 % of
+With the four, `valor metrics` applies the limits by itself. It answers `kind_not_ready` when loans are under 40 % of
 assets, when net interest is under half of gross income, or when insurance is above 3 % of assets. It answers
 `bank_with_insurer` when insurance is above 15 %. In both cases stop and tell Josemi: no option lifts them. Do not
 write that it is a bank this version analyses until `valor metrics` answers with figures.
@@ -172,6 +171,10 @@ itself: do not type it before the reference.
 The price to tangible book and the PER also need the count of shares of `valor share-count` (`references/esef.md`):
 `shares_outstanding` does not do this.
 Take the latest the bank prints, no older than six months before the price: with an older one there is no figure.
+## Before the tables
+
+Record what «Recording» lists, two years, in the three groups it gives. It is done when `valor metrics <TICKER>` shows
+no gap in the latest year that a record could close.
 
 ## Where each figure is
 
@@ -248,7 +251,7 @@ has a reason. Do this:
   basis, and say it.
 - `bank_business_for_sale`: a business is for sale, and no income is set over an average balance. Say so.
 - `charge_place_unknown`: there is no efficiency without levies. Say which charge has no place.
-- `record_without_qualifier`: the record does not say that it is of the group. Remove it and record it again.
+- `record_without_qualifier`: the record does not say its perimeter. Remove it and record it again with it.
 - `ltm_coupon_unknown`: there is no PER on the last twelve months. Use that of the fiscal year.
 
 And these marks on a figure that is there:
@@ -293,7 +296,9 @@ differ: keep the page and say both.
 
 Two banks' printed ROTE, efficiency, bad-loan ratio or LCR when their definitions or bases differ. Capital under
 transitional rules with capital under full ones. Risk-weighted assets or CET1 across 2024 and 2025: the rules changed
-(CRR3). Totals across a merger or a sale: record it with `valor basis-reading`, event `perimeter`.
+(CRR3). Totals across a merger or a sale: record it, `--name` being the other company or business as the quotation names it:
+
+    valor basis-reading <company> perimeter --first-year <FY> --name "<other>" --document <id> --section "<section>" --quote "<text>" --reason "<text>"
 
 ## Said in the prose with a passage, not measured
 

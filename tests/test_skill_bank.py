@@ -36,13 +36,16 @@ def test_the_guide_is_read_where_the_bank_is_named():
 
 
 def test_the_other_steps_say_what_a_bank_changes():
-    assert "A European lender is the exception" in flat(
-        SKILL / "SKILL.md", "1. **Resolve the company.**", "2. **Fetch twelve years.**")
-    assert "**A bank, before `valor report-tables`.**" in flat(
+    assert ("bank or insurance elements answers `out_of_scope` until it is named: do not stop there, step 2 "
+            "says how to name it") in flat(SKILL / "SKILL.md", "1. **Resolve the company.**",
+                                           "2. **Fetch twelve years.**")
+    assert "For a property company, a bank or an insurer, read first «Before the tables»" in flat(
         SKILL / "SKILL.md", "3. **Resolve the gaps.**", "4. **Classify")
-    assert "For a property company or a bank pass neither" in flat(
+    assert ("It is done when `valor metrics <TICKER>` shows no gap in the latest year that a record could "
+            "close.") in flat(GUIDE, "## Before the tables", "## Where each figure is")
+    assert "For a property company, a bank or an insurer pass neither" in flat(
         SKILL / "SKILL.md", "4. **Classify", "5. **The figures.**")
-    assert "A bank is not compared yet" in flat(
+    assert "A bank, an insurer and a property company are not compared yet" in flat(
         SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
     assert "`banca.provisiones`" in flat(SKILL / "references" / "research.md")
     assert "`references/bank.md`" in flat(SKILL / "references" / "printed-measures.md")
@@ -100,7 +103,7 @@ def test_each_auditor_has_the_four_theses_of_a_bank():
               "Growth was bought with cheap loans, concentration or a purchase.", "the CET1 transitional")
     for path in AUDITORS:
         said = flat(path)
-        assert "its `kind` is `bank`, `property_owner` or" in said, path.name
+        assert "its `kind` is `bank`, `property_owner`, `developer` or `insurer`" in said, path.name
         for words in theses:
             assert words in said, (path.name, words)
 
@@ -151,3 +154,53 @@ def test_the_pieces_hold_the_tables_and_the_two_judgements_of_a_bank():
                   "### De qué vive: el margen y los tipos", "### Los créditos: qué puede salir mal",
                   "### Los depósitos y la liquidez", "### El capital y lo que llega al accionista"):
         assert words in pieces, words
+
+
+FETCH = 'valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind {} --kind-reason "<pasaje y página>"'
+
+
+def test_a_bank_and_an_insurer_are_named_with_their_ticker():
+    """Without ``--ticker`` the company is stored with none and ``valor quote`` answers ``no_ticker``."""
+    step = flat(SKILL / "SKILL.md", "2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
+    for kind, after in (("bank", "## The documents"), ("insurer", "## Before the tables")):
+        said = flat(SKILL / "references" / f"{kind}.md", "## Step 2: naming it", after)
+        assert FETCH.format(kind) in step and FETCH.format(kind) in said, kind
+    five = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
+    assert "makes `valor quote` answer `no_ticker`. Fetch it again with `valor fetch <LEI> --years 12 " \
+        "--ticker <exchange ticker>`" in five
+
+
+def test_a_bank_inside_another_business_stops_and_kind_not_ready_is_never_answered_general():
+    step = flat(SKILL / "SKILL.md", "2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
+    assert ("the company does not live on lending (a holding, a group with a bank inside), stop and tell "
+            "Josemi") in step
+    assert "`kind_not_ready` means stop and tell Josemi: never answer `--kind general` instead" in step
+    for case in ("a bank with insurance inside", "one that lives on fees", "a life or composite insurer",
+                 "a reinsurer"):
+        assert case in step, case
+
+
+def test_nobody_is_fetched_as_a_competitor_before_it_is_said_who_is_not_compared():
+    five = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
+    assert five.index("are not compared yet, so fetch no competitor") < five.index("valor fetch <PEER>")
+    assert "Choose no bank and no insurer: its `fetch` answers `out_of_scope`" in five
+
+
+def test_the_reading_of_a_perimeter_is_given_whole():
+    assert ('valor basis-reading <company> perimeter --first-year <FY> --name "<other>" --document <id> '
+            '--section "<section>" --quote "<text>" --reason "<text>"') in flat(GUIDE)
+
+
+def test_what_the_kind_option_lifts_is_said_as_the_program_says_it():
+    step = flat(SKILL / "SKILL.md", "1. **Resolve the company.**", "2. **Fetch twelve years.**")
+    assert "are out of scope, and no `--kind` lifts it" in step
+    assert "`--kind` helps with a bank, an insurer and a property company" in step
+    assert "Never use it to force another company through" in step
+
+
+def test_the_guide_of_the_pdfs_names_the_two_commands_of_a_recorded_document():
+    said = flat(SKILL / "references" / "pdf.md", "## 2. Get the PDF", "## 3. Find the statements")
+    for words in ("valor register-print <address>", "valor pdf-mark <pdf> parent",
+                  "valor pdf-mark <pdf> replaced",
+                  "`to_record_again`"):
+        assert words in said, words

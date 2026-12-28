@@ -778,6 +778,10 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     return row
 
 
+def _without_definition(row: Row) -> Row:
+    return lambda notes: [cell for i, cell in enumerate(row(notes)) if i != 4]
+
+
 def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """Every recorded figure of a property company, an insurer or a bank with what the page prints, in the
     order of the catalogue. A general company has no such table."""
@@ -790,10 +794,15 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
             for year, cell in sorted((recorded.get(measure) or {}).items())]
     if not rows:
         return {}
+    header, words = ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], (3, 4, 5)
+    # a bank or an insurer quotes few definitions, and an empty column takes the width of the others
+    defined = any(cell["entry"]["definition"] for years in recorded.values() for cell in years.values())
+    if not analysis.get(REAL_ESTATE) and not defined:
+        header, words = [*header[:4], header[5]], (3, 4)
+        rows = [_without_definition(row) for row in rows]
     return paged("printed_measures",
                  f"Cifras copiadas del informe anual (importes en millones de {analysis['currency']})",
-                 ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], rows,
-                 text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
+                 header, rows, text_columns=words, wrap=PRINTED_WRAP)
 
 
 CYCLE_SENTENCE = "Con menos de cinco años comparables no se puede hablar de un ciclo."
@@ -1809,10 +1818,30 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
                 kind="aseguradora" if kind_spec(kind.kind).insurance else "inmobiliaria", totals=totals)}
 
 
+# what a bank calls the lines of the chart that are named after an ordinary business
+# «Margen bruto» alone is the name of the ratio, which a bank is not shown
+BANK_LINE_NAMES = {"gross_profit": "Margen bruto (ingresos netos totales)",
+                   "interest_expense_debt": "Gasto por intereses (depósitos y demás)"}
+
+
+def bank_accounts(accounts: dict[str, Any], analysis: Mapping[str, Any]) -> dict[str, Any]:
+    """The accounts of a bank: its own names, and the interest margin at the head of its income statement
+    (the figure of its block). Those of another kind come back as they are."""
+    block = analysis.get(BANK_BLOCK)
+    if not block:
+        return accounts
+    margin = {"line_item": "net_interest_income", "label": "Margen de intereses", "statement": "is",
+              "unit": "currency", "values": block["accounts"]["net_interest_income"]}
+    named = [{**line, "label": BANK_LINE_NAMES.get(line["line_item"], line["label"])}
+             for line in accounts["lines"] if line["line_item"] != margin["line_item"]]
+    return {**accounts, "lines": [margin, *named]}
+
+
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind_spec(kind.kind).insurance:  # no enterprise value, so nothing is taken from it as cash
+    ruled = kind_spec(kind.kind).rule_out
+    if ruled is not None and ruled.evs and "ev_cash" in identity:  # no EV, so no cash is taken from it
         identity = {key: value for key, value in identity.items() if key != "ev_cash"}
     if not kind_spec(kind.kind).debt_lines_hidden:
         return identity
@@ -2458,9 +2487,6 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
-        if name == "metrics_insurer":
-            row_extra, own = insurer_table_lines(analysis, rows_def, [e[0] for e in entries], years)
-            extra += own
         if name in REVENUE_TABLES and analysis.get(INSURER_BLOCK):
             extra.append(NO_SALES_NOTE)
         extra += by_rule(refused) + closing + without
@@ -2472,8 +2498,16 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra += basis_extra((int(y) for y in years), analysis)
         elif name != "metrics_per_share":  # no figure per share is cut
             extra += perimeter_extra((int(y) for y in years), analysis)
+        ends: list[int] = []
+        if name == "metrics_insurer" and entries:  # the notes on a column stay under every part
+            tail = [*by_rule(refused), *closing, *without]
+            row_extra, column = insurer_table_lines(analysis, rows_def, [e[0] for e in entries], years, tail)
+            extra = [*column, *(line for line in extra if line not in tail)]
+            keys = {label: key for key, label, _ in rows_def}
+            shown = [keys[entry[0]] for entry in entries]
+            ends = [i for i in range(1, len(shown)) if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
-                     row_extra=row_extra, first_year=first_stored_year(analysis))
+                     ends=ends, row_extra=row_extra, first_year=first_stored_year(analysis))
     return out
 
 
@@ -2491,6 +2525,17 @@ OLD_STANDARD_NOTE = ("Norma antigua (NIIF 4): estas cifras no se comparan con la
                      "entran en ninguna media ni en ningún crecimiento")
 
 
+def _old_ratio_line(analysis: Mapping[str, Any], year: str, record: Mapping[str, Any]) -> str:
+    """The basis of a combined ratio of the old standard, its definition and the pages that print them."""
+    parts = [clean(basis_es(analysis, "combined_ratio", record["qualifiers"]))]
+    if record["definition"]:
+        page = f" (página {record['definition_page']})" if record["definition_page"] else ""
+        parts.append(f"definición: «{clean(record['definition'])}»{page}")
+    if record["page"]:
+        parts.append(f"la cifra está en la página {record['page']}")
+    return f"Ratio combinado {year}: {'; '.join(parts)}."
+
+
 def old_standard_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """The years of an insurer before the new standard, each figure as it was published (spec F)."""
     found = (analysis.get(INSURER_BLOCK) or {}).get("old_standard") or {}
@@ -2500,20 +2545,52 @@ def old_standard_tables(analysis: dict[str, Any]) -> dict[str, str]:
     notes = Notes(first_stored_year(analysis))
     rows = [[label, *(figure(found[y][key], kind, notes, marked=False) for y in years)]
             for key, label, kind in OLD_STANDARD_ROWS]
+    said = [OLD_STANDARD_NOTE]
+    for year in years:
+        if record := found[year].get("combined_ratio_record"):
+            said.append(_old_ratio_line(analysis, year, record))
     return {"old_standard": table("old_standard", f"Norma antigua (millones de {analysis['currency']}, salvo "
-                                  "ratios)", ["Cifra", *years], rows, notes, [OLD_STANDARD_NOTE])}
+                                  "ratios)", ["Cifra", *years], rows, notes, said)}
 
 
 BASIS_ROWS = (("combined_ratio", "combined_ratio", "Ratio combinado"),
+              ("loss_ratio", "loss_ratio", "Siniestralidad, según la empresa"),
+              ("expense_ratio", "expense_ratio", "Gastos, según la empresa"),
               ("past_claims_estimate", "past_claims_estimate", "Siniestros de años anteriores"),
               ("solvency_ratio", "solvency_ratio", "Ratio de solvencia"),
               ("solvency_without_deferred_tax", "own_funds",
                "Solvencia sin el ajuste por impuestos diferidos"),
               ("solvency_ratio_unadjusted", "solvency_ratio_unadjusted",
                "Solvencia sin medidas transitorias ni de ajuste"))
+# the two parts of the combined ratio, and the rows that a cut of a long table does not part
+PARTS = (("loss_ratio", "Siniestralidad"), ("expense_ratio", "Gastos"))
+KEPT_TOGETHER = (("loss_ratio", "expense_ratio"), ("past_claims_estimate", "past_claims_points"))
 FIRST_YEAR_NOTE = ("2022 sale de las cifras comparativas del informe de 2023. La norma de instrumentos "
                    "financieros (NIIF 9) no obliga a rehacerlas: las cifras de inversiones de 2022 pueden no "
                    "llevar la provisión por pérdidas esperadas.")
+
+
+def _parts_with_no_basis(block: Mapping[str, Any], years: Sequence[str],
+                         has: Callable[[str, str], bool]) -> list[tuple[str, str]]:
+    """The line of the loss and expense ratios recorded without a basis: they are parts of the combined
+    ratio and carry its basis, where that year has one."""
+    found: dict[bool, dict[str, list[int]]] = {}
+    for year in years:
+        based = has("combined_ratio", year) and bool(block["qualifiers"]["combined_ratio"].get(year))
+        for row, label in PARTS:
+            if has(row, year) and not block["qualifiers"][row].get(year):
+                found.setdefault(based, {}).setdefault(year, []).append(label)
+    said: dict[tuple[bool, str, str], list[int]] = {}
+    for based, by_year in found.items():
+        for year, labels in by_year.items():
+            row = "loss_ratio" if labels[0] == PARTS[0][1] else "expense_ratio"
+            label = " y ".join([labels[0], *(x.lower() for x in labels[1:])])
+            said.setdefault((based, row, label), []).append(int(year))
+    out = []
+    for (based, row, label), of in said.items():
+        what = "son partes del ratio combinado y llevan su base" if based else "sin base anotada"
+        out.append((row, f"{label}, {year_ranges(sorted(of))}: {what}."))
+    return out
 
 
 def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[str, list[str]]:
@@ -2530,7 +2607,8 @@ def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[st
         by_basis: dict[str, list[int]] = {}
         for year in years:
             given = dict(block["qualifiers"][measure].get(year) or {})
-            given.pop("as_of", None)  # each year has its own date
+            if given.get("as_of") == block["closes"].get(year):
+                del given["as_of"]  # the close of the year: the column says it
             if given and has(row, year):
                 by_basis.setdefault(basis_es(analysis, measure, given), []).append(int(year))
         found = [f"{year_ranges(found_years)}: {clean(said)}" for said, found_years in by_basis.items()]
@@ -2539,15 +2617,18 @@ def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[st
         elif found:
             out[row] = [f"{label} cambia de base y las cifras de bases distintas no se comparan. "
                         + ". ".join(found) + "."]
+    for key, said in _parts_with_no_basis(block, years, has):
+        out.setdefault(key, []).append(said)
     if any(has("risk_adjustment_service_change", y) for y in years):
         out["risk_adjustment_service_change"] = [RISK_ADJUSTMENT_SIGN]
     return out
 
 
-def insurer_check_lines(analysis: dict[str, Any]) -> list[str]:
-    """Where a record replaced a tag, and what the arithmetic says of the printed ratios (spec B)."""
+def insurer_check_lines(analysis: dict[str, Any]) -> dict[str, list[str]]:
+    """What the arithmetic says of the printed ratios, under the row it is about, and under "" where a record
+    replaced a tag (spec B)."""
     block = analysis[INSURER_BLOCK]
-    out, unproven = [], []
+    out, combined, solvency, unproven = [], [], [], []
     for item in block["tag_differences"]:
         recorded, tagged = (spanish(Decimal(item[k]) / MILLION, 1) for k in ("recorded", "tagged"))
         label = catalogue()[item["line"]].label_es
@@ -2568,36 +2649,43 @@ def insurer_check_lines(analysis: dict[str, Any]) -> list[str]:
             differs.append(f"Ratio combinado {year}: la definición anotada no es la que da la cifra.")
         if not check["proven"]:
             unproven.append(int(year))
-    out += [f"Ratio combinado {year_ranges(years)}: {found}." for found, years in said.items()]
-    out += differs
+    combined += [f"Ratio combinado {year_ranges(years)}: {found}." for found, years in said.items()]
+    combined += differs
     if unproven:
-        out.append(f"La aritmética no demuestra qué definición usa la empresa ({year_ranges(unproven)}).")
+        years = year_ranges(unproven)
+        combined.append(f"La aritmética no demuestra qué definición usa la empresa ({years}).")
     for year, check in sorted(block["parts_checks"].items()):
         if not check["agrees"]:
-            out.append(f"La siniestralidad y los gastos de {year} suman "
+            combined.append(f"La siniestralidad y los gastos de {year} suman "
                        f"{spanish(Decimal(check['sum']) * 100, 1)} % y el ratio combinado impreso es "
                        f"{spanish(Decimal(check['printed']) * 100, 1)} %: no cuadran.")
     for year, check in sorted(block["solvency_checks"].items()):
         if not check["agrees"]:
-            out.append(f"El ratio de solvencia de {year} no sale de los fondos propios entre el capital "
+            solvency.append(f"El ratio de solvencia de {year} no sale de los fondos propios entre el capital "
                        f"obligatorio: impreso {spanish(Decimal(check['printed']) * 100, 0)} %, calculado "
                        f"{spanish(Decimal(check['computed']) * 100, 0)} %.")
-    return out
+    return {"combined_ratio": combined, "solvency_ratio": solvency, "": out}
 
 
 def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[str, str, str]],
-                        labels: Sequence[str], years: Sequence[str]) -> tuple[list[list[str]], list[str]]:
-    """What goes under the table of the insurer: the lines of each row that is printed, which stay with the
-    part that holds it, and those of the whole table."""
+                        labels: Sequence[str], years: Sequence[str],
+                        tail: Sequence[str]) -> tuple[list[list[str]], list[str]]:
+    """What goes under the table of the insurer, each line once: under the part that holds its row, or, for
+    those of the whole table (``tail``, and those of a row that is not printed), under the last one. The
+    second value goes under every part: it is about a column."""
     keys = {label: key for key, label, _ in rows_def}
+    shown = [keys[label] for label in labels]
     said = insurer_row_lines(analysis, years)
-    shown = {keys[label] for label in labels}
-    extra = []
-    if {"past_claims_estimate", "past_claims_points"} & shown:
-        extra.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
-    if str(FIRST_COMPARABLE_YEAR) in years:
-        extra.append(FIRST_YEAR_NOTE)
-    return [said.get(keys[label], []) for label in labels], extra + insurer_check_lines(analysis)
+    for key, lines in insurer_check_lines(analysis).items():
+        said.setdefault(key, []).extend(lines)
+    claims = next((key for key in shown if key in ("past_claims_estimate", "past_claims_points")), None)
+    if claims:
+        said.setdefault(claims, []).append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
+    under = [said.pop(key, []) for key in shown]
+    rest = [line for lines in said.values() for line in lines]
+    if under:
+        under[-1] = [*under[-1], *rest, *tail]
+    return under, [FIRST_YEAR_NOTE] if str(FIRST_COMPARABLE_YEAR) in years else []
 
 
 NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
@@ -3415,7 +3503,8 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              **printed_tables(analysis),
                              **price_discount_tables(analysis), **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
-                             **market_tables(analysis), **latest_tables(latest),
+                             **market_tables(analysis),
+                             **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))

@@ -371,7 +371,8 @@ def test_an_absent_does_not_pass_over_insurance_tags_that_contradict(answer, fig
 
 def checked(g):
     """The entry ``fetch --checked`` stores for what the check asks of ``g``."""
-    return [{"reason": "seen", "at": "2026-12-27", "items": [look.as_item() for look in bank.looks(g)]}]
+    items = [look.as_item() for look in bank.looks(g) if not look.never]
+    return [{"reason": "seen", "at": "2026-12-27", "items": items}]
 
 
 HIGH = dict(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_000)})
@@ -443,3 +444,72 @@ def with_bonds(year, quote):
 def test_a_record_of_loans_that_names_debt_securities_does_not_count(year):
     (said,) = bank.check(with_bonds(year, "Loans and debt securities at amortised cost 80,675,874"))
     assert f"de {year}" in said and "sin bonos" in said and "quítalo" in said, said
+
+
+# ---- the third round ----------
+
+TAGS = "InsuranceContractsThatAreLiabilities"
+
+
+@pytest.mark.parametrize("changes", [dict(loans={2025: 196_528_338}), dict(loans={2023: 196_528_338})],
+                         ids=["last", "third"])
+def test_a_part_larger_than_its_whole_is_never_lifted(changes):
+    g = grid(**changes)
+    over = [look for look in bank.looks(g) if look.limit == "loans_over_assets"]
+    assert over and all(look.never for look in over)
+    said = bank.check(g, looked=[{"reason": "x", "at": "2026-12-28",
+                                  "items": [look.as_item() for look in bank.looks(g)]}])
+    assert any("no puede ser" in s and "--checked" not in s for s in said), said
+
+
+def test_insurance_larger_than_the_balance_is_never_lifted():
+    g = bank_grid(entries=[*records(), record("insurance_liabilities", 2025, thousands=196_528_338)])
+    said = bank.check(g, looked=[{"reason": "x", "at": "2026-12-28",
+                                  "items": [look.as_item() for look in bank.looks(g)]}])
+    assert any("no puede ser" in s for s in said), said
+
+
+def scaled(*, assets=1, insurance=(None, 1_000, 1_000), entries=()):
+    """A candidate with nothing recorded but ``entries``: its assets divided by ``assets``."""
+    changed = [D(v) * 1000 / assets for v in (113_011_600, 121_971_823, 131_018_892)]
+    return bank_grid(entries=list(entries), raw=tagged(**{TAGS: insurance}),
+                     chart_lines=lines(total_assets=changed))
+
+
+@pytest.mark.parametrize("changes", [
+    dict(assets=1000, insurance=(None, 100_000, 100_000)),       # the assets divided: 76,3 per cent
+    dict(insurance=(None, 100_000_000, 100_000_000)),            # the tag times a thousand: over half
+    dict(insurance=(None, 1_000, 26_000_000)),                   # a jump from the year before
+    dict(insurance=(None, 200_000_000, 200_000_000))],           # over the whole balance
+    ids=["assets-divided", "tag-over-half", "tag-jumps", "tag-over-all"])
+def test_the_scale_is_judged_before_the_tag_refuses(changes):
+    said = bank.check(scaled(**changes))
+    assert said and any("seguros" in s or "activo total" in s for s in said), said
+
+
+def test_an_insurer_whose_figures_fit_is_refused_at_once():
+    g = scaled(insurance=(None, 25_000_000, 26_000_000))
+    assert refusal(g) == "bank_with_insurer"
+
+
+def test_a_doubt_looked_at_leaves_the_refusal():
+    g = scaled(insurance=(None, 100_000_000, 100_000_000))
+    with pytest.raises(bank.Refused):
+        bank.check(g, looked=checked(g))
+
+
+def test_each_look_has_an_id_that_changes_with_its_figures_and_is_printed():
+    (one,) = bank.looks(grid(**HIGH))
+    (two,) = bank.looks(grid(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_001)}))
+    assert one.id != two.id and f"[{one.id}]" in bank.check(grid(**HIGH))[0]
+
+
+@pytest.mark.parametrize("years", [(1000, 1000, 167), (100, 100, 100)], ids=["a-jump", "the-gross-margin"])
+def test_each_judge_of_the_assets_holds_the_refusal_alone(years):
+    """Assets too small and a tag over the limit: a jump that the margin does not see, or the reverse."""
+    changed = [D(v) * part for v, part in zip((113_011_600, 121_971_823, 131_018_892), years,
+                                                     strict=True)]
+    g = bank_grid(entries=[], raw=tagged(**{TAGS: (None, 1_000_000, 1_000_000)}),
+                  chart_lines=lines(total_assets=changed))
+    said = bank.check(g)
+    assert len(said) == 1 and "activo total" in said[0], said

@@ -38,7 +38,7 @@ computed figure comes from: it goes by its year.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -100,7 +100,7 @@ BASES = ("perimeter", "base", "rules", "average")  # the qualifiers that make tw
 NOT_COMPARABLE = re.compile(
     r"\bno\s+admiten?\s+comparación|\bno\s+(?:son|es|resultan?)\s+(?:homogéne[oa]s?|posible\s+compara\w+)"
     r"|\bimpiden?\s+compara\w+"
-    r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
+    r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?|sean?|fueran?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
     r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)"
     r"|\bdejan?\s+de\s+ser\s+comparables?"
     r"|\bno\s+(?:estrictamente\s+|directamente\s+)?comparables\b|\bno\s+son\s+estrictamente\s+comparables",
@@ -126,7 +126,10 @@ PARENT = re.compile(
 GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)", re.IGNORECASE)
 # «peor que el grupo»: the two are compared in words, and one figure is enough
 COMPARED = re.compile(r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior)\b[^.]*?\b(?:que|al?)\s+"
-                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
+                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)"
+                      # «distinto del que tiene el grupo», «distinto de la matriz»
+                      r"|\bdistint[oa]s?\s+(?:del?|al)\s+(?:que\s+\w+\s+)?(?:(?:el|la)\s+(?:del?\s+)?|del?\s+)?"
+                      r"(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
 # what one gives to the other is a part of it, not a comparison
 PART_OF = re.compile(r"\b(?:repart\w+|aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
 TYPED = re.compile(r"\d+(?:[.,]\d+)*\s*(?:%|millones|puntos)")
@@ -351,9 +354,10 @@ def _blocks(text: str) -> list[tuple[int, int]]:
     return out
 
 
-def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> re.Match[str] | None:
-    """The first figure of a sentence of ``said`` (the block, as read) that names the parent and the group
-    and holds two figures."""
+def parent_beside_group(said: str, start: int, held: Sequence[re.Match[str]]
+                        ) -> Iterator[tuple[int, list[re.Match[str]], int, bool]]:
+    """The sentences of ``said`` (a block, as read) that name the parent and the group: where each starts in
+    the block, its anchored figures, how many figures it holds, and whether it compares the two in words."""
     prose = list(said)
     for m in [*held, *MARKER.finditer(said)]:
         a = m.start() - start if m.re is ANCHOR else m.start()
@@ -366,7 +370,17 @@ def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> r
         inside = [m for m in held if a <= m.start() - start < b]
         quoted = sum(1 for m in MARKER.finditer(said) if a <= m.start() < b)
         figures = len(inside) + quoted + len(TYPED.findall(sentence))
-        if inside and (figures >= 2 or COMPARED.search(sentence)):
+        yield a, inside, figures, bool(COMPARED.search(sentence))
+
+
+def says_not_comparable(said: str) -> bool:
+    return any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said))
+
+
+def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> re.Match[str] | None:
+    """The first figure of a sentence of ``said`` with two figures of the parent and the group."""
+    for _, inside, figures, compared in parent_beside_group(said, start, held):
+        if inside and (figures >= 2 or compared):
             return inside[0]
     return None
 
@@ -419,7 +433,7 @@ def _said(prose: str, anchors: Sequence[re.Match[str]], latest: int) -> list[Pro
 
 def _compared(company: _Company, said: str, start: int, held: Sequence[re.Match[str]]) -> list[Problem]:
     """What a block compares that cannot be compared: one problem of each sort for a concept."""
-    if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):
+    if says_not_comparable(said):
         return []
     months_said = bool(MONTHS_SAID.search(said))
     concepts: dict[str, list[re.Match[str]]] = {}

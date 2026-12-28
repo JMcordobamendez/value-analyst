@@ -86,12 +86,16 @@ Each step names the command it runs; the fields and codes written after a comman
      LEI and ask. Never choose. If `more` is true GLEIF has more candidates than the list shows: say the
      list is not whole. A European company with a 20-F is often both: an SEC candidate and an ESEF one
      with the same name. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+   - **A bank or an insurer with no ESEF report is out of scope: stop and tell Josemi.** Do not import it as
+     PDF (`references/pdf.md`).
    - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
      candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
-     `out_of_scope` (exit code 3), stop and say why: insurers, funds, US property companies and banks outside the
-     EU's ESEF register are out of scope (for an ESEF filer `fetch` says it from the bank or insurer elements of
-     its own statements). A European lender is the exception: the refusal names it and step 2 says how it comes in.
-     `--kind general` never lifts it.
+     `out_of_scope` (exit code 3), stop and say why: funds, US property companies, US banks and US insurers
+     are out of scope, and no `--kind` lifts it.
+   - For an ESEF filer `fetch` reads this in the company's own statements. One with bank or insurance elements
+     answers `out_of_scope` until it is named: do not stop there, step 2 says how to name it. There `--kind` helps
+     with a bank, an insurer and a property company (and `--kind general` where the message offers it, for a small
+     insurance activity). Never use it to force another company through.
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
    `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or by one of its
    ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
@@ -152,12 +156,24 @@ Each step names the command it runs; the fields and codes written after a comman
    its accents. The values are `property_owner` and `developer`; `--also none` says there is one business
    only, and `--kind general` an ordinary company. The same options correct a kind the rule got wrong,
    `valor fetch <LEI> --kind auto` hands it back to the rule, and `kind_refused` says the pair makes no kind.
+   To `--kind bank`, `--kind insurer`, `--kind reinsurer` or `--kind composite`, `kind_not_ready` means stop and tell Josemi: never
+   answer `--kind general` instead. With banks and insurers open it still answers a bank with insurance inside
+   (above 3 % of assets), one that lives on fees (loans under 40 % of assets, or net interest under half of gross
+   income), a life or composite insurer and a reinsurer. After `--kind developer`,
    `kind_not_ready` is a developer that lets no property: tell Josemi before going on with it as an ordinary
    company (to go on: `valor fetch <LEI> --kind general --kind-reason "<pasaje y página>"`). Until a candidate
    is answered, `valor report-tables` stops with `kind_undecided`. When `kind.kind` or `kind.also` is
    `property_owner`, read `references/property-owner.md` now; when it is `developer`,
    `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
    is answered and those files are read.
+
+   **A bank or an insurer.** The first `valor fetch` answers `out_of_scope` (exit code 3), stores nothing and
+   names which it is. When it names a bank and the company does not live on lending (a holding, a group with a
+   bank inside), stop and tell Josemi. For a lender read `references/bank.md` now, for an insurer `references/insurer.md`, and
+   name it as the step 2 of that guide says, with its ticker:
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind bank --kind-reason "<pasaje y página>"`, or
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind insurer --kind-reason "<pasaje y página>"`.
+   Read `references/printed-measures.md` too.
 
    A second question of the same kind, asked by `valor fetch`: when half the assets or more are stakes, or may
    be, the candidate is `holding`. It is a fund if the report calls it an alternative investment fund, a UCITS
@@ -167,15 +183,14 @@ Each step names the command it runs; the fields and codes written after a comman
    `kind_not_ready` today, so stop and say so. Answer `--kind general --kind-reason "…"` only for a group whose
    stakes serve its own business.
 
-   **A bank.** When the refusal of an ESEF `fetch` names a bank, read `references/bank.md` now, then answer
-   `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>" --years 12 --ticker <TICKER>`, the reason in
-   Spanish, and go on as that guide says.
-
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as
    `references/pdf.md` says.
-3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
+3. **Resolve the gaps.** For a property company, a bank or an insurer, read first «Before the tables» of its
+   guide: the figures it records from the page come before `valor report-tables`. A bank and an insurer skip the
+   bullets below on debt, leases and cash. Then `valor gaps <TICKER>`.
+   If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
    override on it takes effect when the LEI is fetched again together with its 20-F by the SEC ticker, as the
@@ -268,9 +283,6 @@ Each step names the command it runs; the fields and codes written after a comman
      the text is stored all the same (so too in the other commands that take a `--pdf`).
      Every quotation must be on one of those pages; a refusal says what to fix, and you never loosen a
      quotation to make it pass.
-     **A property company records `diluted_shares` of the latest year before `valor share-count`**
-     (`valor printed-measure`): its tagged accounts give no average of shares, and the count is checked
-     against that figure.
    - A company that holds client funds and whose annual report states how much of its cash is its own:
      record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the
      note argues from it),
@@ -282,24 +294,11 @@ Each step names the command it runs; the fields and codes written after a comman
      bases, and the first page and the prose of the summary use own cash. If the report does not state it,
      record nothing: say so in «Lo que no sé» and warn in the summary that the single basis overstates the
      cash.
-   - **A property company, before `valor report-tables`.** Record with `valor printed-measure` as
-     `references/printed-measures.md` says: `total_debt` first, then `fair_value_change`,
-     `jv_result_in_operating_result` and `disposal_and_bargain_gains`, each with its effect or as `absent`, then
-     the rest of the list of your reference. Close the two latest years. Go further back only for
-     `diluted_shares`, from the oldest report that can be opened (five years back or more if possible), and
-     for what the note argues with, such as the margin of the previous cycle. It is done when
-     `valor metrics <TICKER>` shows no gap in the latest year that a record of this step (a printed measure, an
-     override, a share count, an own cash) could close, and each item of your reference's list that the report
-     prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
-     stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
-     `diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
-     about the FFO is read and settled before `valor report-tables`.
    - Every override, every reading, every share count, every own cash, every group of printed figures, a
      kind set by hand and the parts of the sum will be asked in the interrogation, always. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
      `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
-   - **A bank, before `valor report-tables`.** Record what `references/bank.md` lists under «Recording».
    - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
      (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
      backs (`pdf.single_year`) and the printed labels no chart line names (`pdf.label_not_mapped`). Handle them
@@ -313,8 +312,8 @@ Each step names the command it runs; the fields and codes written after a comman
    in step 5 with `--fcf-window` and `--lynch cyclical`. The window widens the range printed beside the
    yield on the first page, adds to that row a note that says the company was analysed as a cyclical (the
    range cells carry J) and sets the window of `fcf_cash_means`; it no longer chooses the figure the yield
-   is made of. For a property company or a bank pass neither `--fcf-window` nor `--lynch` (one is refused
-   without the other): its free cash flow is not used, and the category goes only in the note.
+   is made of. For a property company, a bank or an insurer pass neither `--fcf-window` nor `--lynch` (one
+   is refused without the other): its free cash flow is not used, and the category goes only in the note.
    - The «FCF normalizado» is one figure per fiscal year. It starts from the consolidated net profit;
      adds back the depreciation and amortisation and the impairments of non-current assets; takes out the
      gains on disposals (a loss is added back), the result of discontinued operations and the
@@ -360,28 +359,31 @@ Each step names the command it runs; the fields and codes written after a comman
      price: the quote stays null and the price-dependent figures are «no lo sé».
    - Any other value: stop and tell Josemi.
 
+   An ESEF company fetched without a ticker makes `valor quote` answer `no_ticker`. Fetch it again with
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker>`, then ask `valor quote <TICKER>` again.
+
    Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable`, so the
    price comes from Josemi, in the currency of its home exchange (`--currency EUR`, `GBP`; never pence), or
    there is none.
 
    Then `valor fx <CCY>...` (every reporting currency of the company and of its peers: USD, EUR,
-   GBP; read `currencies`), and fetch
-   three to five competitors chosen with a stated reason (`valor fetch <PEER> --years 12` each). Finally
+   GBP; read `currencies`).
+   A bank, an insurer and a property company are not compared yet, so fetch no competitor of theirs: run
+   `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
+   `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
+   passages of their reports, with no figure of theirs from the engine; delete the `compare` marker.
+
+   For an ordinary company fetch three to five competitors chosen with a stated reason
+   (`valor fetch <PEER> --years 12` each). Choose no bank and no insurer: its `fetch` answers `out_of_scope`.
+   Also, do not give a property company to `valor report-tables` as one of `--peers`: one is enough for the command to
+   refuse them all. Finally
    `valor report-tables <TICKER> --peers <PEER>... --run "<run file>"` (with the window of step 4). Read
    `order`, `tables` and `latest_note`; the overrides of the peers' figures enter `judgements.overrides` with
    their `company`: the interrogation asks about them too. It already carries Graham and the peers' table;
    look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
    cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
    data: say so and replace it).
-   A bank is not compared yet either: run `valor report-tables <TICKER> --run "<run file>"` with no `--peers`,
-   and no `valor compare` (`references/bank.md`, «The note»).
-   A property company is not compared yet: with `property_owner` or `developer` in the kind, run
-   `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
-   `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
-   passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
-   ordinary company, do not give a property company to `valor report-tables` as one of `--peers`: one is enough
-   for the command to refuse them all.
-   - **A group with parts of their own.** If the company is not a property one and owns a listed subsidiary,
+   - **A group with parts of their own.** If the company is an ordinary one and owns a listed subsidiary,
      a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md`
      before step 7: the answer about lenders first, then each part with `valor group-part`, or nothing and
      the reason in «Lo que no sé».
@@ -397,7 +399,7 @@ Each step names the command it runs; the fields and codes written after a comman
    its sentences must already be proved in the body. When something is not known, try once more to find it
    before you write «no lo sé»: in section 10, say apart what cannot be known from public sources and what
    you did not find or did not try.
-   - **Captive finance arm.** Read the segment note of the latest annual report (the text of the filing is
+   - **Captive finance arm** (not in a bank or an insurer). Read the segment note of the latest annual report (the text of the filing is
      `documents[].text_path` in the run file, `documents[].kind` and `documents[].filed` say which it is). If
      a financing business is a material part of the company (a captive finance arm), tell Josemi and keep
      analysing: the company is in scope, but its leverage and EV figures include that arm's debt until phase
@@ -408,8 +410,9 @@ Each step names the command it runs; the fields and codes written after a comman
      `no_lo_se`: a group with a material lender has no parts.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too; for a
-   bank those of `templates/note-bank.md`; each where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las
-   partes y lo que paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
+   bank those of `templates/note-bank.md`; for an insurer those of `templates/note-insurer.md`; each where its
+   heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las partes y lo que
+   paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
    that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run

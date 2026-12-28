@@ -172,7 +172,9 @@ the engine accepts it only if their copies agree and the table's own numbers hol
   for a line of the chart (`cash`, `total_assets`, `total_equity`), and not the same figure the year before. A
   percentage takes none and the note says so.
 - **The definition** of the yield is quoted from the text (`--definition`, `--definition-page`), as ever.
-- **The figure is never the topped-up one** (`image_row_refused`).
+- **The row or the column says what the figure is** (`image_row_refused`): net initial yield for the yield, never
+  topped-up, gross, reversionary or at 100%; non-controlling interests and investment property for the minorities.
+  Another cell is never tried until one passes: the figure stays a gap.
 - `image_readings_differ` or `image_already_refused`: the figure goes to «Lo que no sé». **No second try**,
   no third reader, no typing it from your own reading. Never choose between two answers: run step 5 and let
   the engine compare them, and what it says of them is final.
@@ -274,7 +276,7 @@ that it adds is `--effect lowers`.
 
 ## Shared by banks and insurers
 
-An insurer is not analysed yet. The six shared measures are already in the catalogue. For a bank, each of
+Six measures are of both. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
@@ -341,7 +343,8 @@ read both on their pages, the scale first, and record again the one that is wron
 looked at too: check its sign. A figure a thousand times smaller than what it may be is asked too: loans or a margin
 of interest, and insurance liabilities recorded with no tag under 0.1 % of the assets. A real bank can pass a limit:
 when the figures are read again and are right, Josemi may say so with `valor fetch` `--kind bank --kind-reason`
-`--checked "<what was looked at>"`, at least five words. It lifts those figures and no others, a figure that changes
+`--checked "<what was looked at>" --lift <ids>`, at least five words and the id each pending line ends with. It
+lifts those figures and no others, never a part larger than its whole, a figure that changes
 is asked again, the report says «comprobado a mano», and it never lifts a refusal by kind. Two insurance tags that
 contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not
 beat a tag it does not round to (0.5 %):

@@ -30,8 +30,8 @@ The rules, numbered as the spec numbers them:
 6. anything else fails;
 7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
    allow what it states (``judgements``; Plan 4).
-8. what the note of a financial company may not say, by the kind of the run: a bank's (``banknote``), and an
-   anchor of a figure ruled out for a bank.
+8. what the note of a financial company may not say, by the kind of the run: a bank's (``banknote``), an
+   insurer's (``insurernote``), and an anchor of a figure ruled out for a bank.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from valor import banknote, kinds
+from valor import banknote, insurernote, kinds
 from valor.citations import (
     CITA,
     QUOTE,
@@ -81,7 +81,7 @@ from valor.tokens import (
 
 CHECK_FORMAT = "valor-check/1"
 # rule 8: one module for each kind of financial company
-RULE_OF_KIND = {kinds.BANK: banknote}
+RULE_OF_KIND = {kinds.BANK: banknote, kinds.INSURER: insurernote}
 PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
 FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
@@ -356,8 +356,8 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
-    _of_its_kind(live, run, result, passages)
     _parts_heading(live, run, result)
+    _of_its_kind(live, run, result, passages)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",

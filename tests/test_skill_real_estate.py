@@ -30,6 +30,7 @@ PIECES = {name: SKILL / "templates" / f"{name}.md" for name in ("note-property-o
 MOVED = [*REFERENCES.values(), *PIECES.values()]
 STEP_TWO = ("2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
 STEP_THREE = ("3. **Resolve the gaps.**", "4. **Classify")
+BEFORE = ("## Before the tables", "## What the engine gives")  # of the guide of an owner
 
 
 def test_the_five_files_of_the_drafts_are_in_the_skill_and_none_says_it_is_a_draft():
@@ -49,9 +50,12 @@ def test_step_two_says_what_to_do_with_the_kind_of_a_european_company():
 
 
 def test_step_three_asks_for_the_total_debt_and_the_three_items_before_the_tables():
+    assert "read first «Before the tables»" in flat(SKILL / "SKILL.md", *STEP_THREE)
     step = flat(SKILL / "SKILL.md", *STEP_THREE)
-    for words in ("without lease liabilities", "`total_debt`", "an ordinary company",
-                  "`fair_value_change`", "`jv_result_in_operating_result`",
+    for words in ("without lease liabilities", "`total_debt`", "an ordinary company"):
+        assert words in step, words
+    step = flat(REFERENCES["property-owner"], *BEFORE)
+    for words in ("`total_debt`", "`fair_value_change`", "`jv_result_in_operating_result`",
                   "`disposal_and_bargain_gains`", "`absent`", "before `valor report-tables`"):
         assert words in step, words
     measures = flat(REFERENCES["printed-measures"])
@@ -156,7 +160,7 @@ def test_the_guide_says_which_of_the_figures_on_the_pages_to_take():
 
 
 def test_only_the_two_latest_years_are_closed_and_the_history_is_counted_by_its_data():
-    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    step = flat(REFERENCES["property-owner"], *BEFORE)
     for words in ("the two latest years", "`diluted_shares`", "five years", "as do earlier gaps",
                   "They are said, not closed"):
         assert words in step, words
@@ -204,7 +208,8 @@ def test_the_summary_of_a_property_company_and_its_untagged_leases():
 
 def test_a_property_company_is_reported_without_peers_and_section_8_is_still_written():
     step = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
-    for words in ("A property company is not compared yet", "without `--peers`", "no `valor compare`",
+    for words in ("A bank, an insurer and a property company are not compared yet",
+                  "without `--peers`", "no `valor compare`",
                   "`kind_not_comparable`", "three to five competitors",
                   "write section 8 from quoted passages", "delete the `compare` marker",
                   "do not give a property company to `valor report-tables`"):
@@ -214,7 +219,7 @@ def test_a_property_company_is_reported_without_peers_and_section_8_is_still_wri
 
 
 def test_step_three_is_done_without_a_third_year():
-    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    step = flat(REFERENCES["property-owner"], *BEFORE)
     for words in ("no gap in the latest year that a record of this step", "recorded for the two latest years",
                   "a figure that needs a third year stays a gap", "`debt_cost`", "`development_return`",
                   "`diluted_shares_growth`"):
@@ -353,7 +358,7 @@ def test_a_property_company_with_no_esef_report_is_out_of_scope_and_the_skill_st
 
 
 def test_step_three_records_the_diluted_shares_before_the_share_count_of_a_property_company():
-    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    step = flat(REFERENCES["property-owner"], *BEFORE)
     assert "A property company records `diluted_shares` of the latest year before `valor share-count`" in step
     count = flat(SKILL / "references" / "esef.md", "## The share count", "- Record it with one command")
     assert "record `diluted_shares` with `valor printed-measure` first" in count

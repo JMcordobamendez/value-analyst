@@ -132,6 +132,7 @@ from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
+    bank_accounts,
     identity_tables,
     in_spanish,
     label_es,
@@ -684,9 +685,12 @@ def _looked_at(company: Company) -> list[dict[str, Any]]:
 CHECKED_WORDS = 5  # fewer say nothing of what was looked at
 
 
-def _checked_words(args: argparse.Namespace) -> str | None:
-    """The words of ``--checked``, refused before anything is read when they say too little."""
+def _checked_words(args: argparse.Namespace) -> tuple[str, set[str]] | None:
+    """The words of ``--checked`` and the ids of ``--lift``, refused before anything is read when they say
+    too little."""
     if args.checked is None:
+        if args.lift is not None:
+            raise CliError("usage", "--lift goes with --checked: say what was looked at")
         return None
     if args.kind not in KIND_LOOKS:
         raise CliError("usage", "--checked goes with --kind bank: it is said of the figures of its check")
@@ -694,15 +698,23 @@ def _checked_words(args: argparse.Namespace) -> str | None:
     if len(words.split()) < CHECKED_WORDS:
         raise CliError("usage", f"--checked says what was looked at and why it is right, in at least "
                                 f"{CHECKED_WORDS} words")
-    return words
+    ids = {one for one in re.split(r"[\s,\[\]]+", args.lift or "") if one}
+    if not ids:
+        raise CliError("usage", "--checked takes --lift with the ids of what was looked at, as the check "
+                                "prints them")
+    return words, ids
 
 
-def _look_at(ctx: Context, company_id: str, words: str) -> list[str]:
+def _look_at(ctx: Context, company_id: str, words: str, ids: set[str]) -> list[str]:
     """Store that a person looked at what the check of the bank asks now, and nothing else; what it was."""
     company = _analysable(ctx, company_id)
-    items = [look.as_item() for look in bank.looks(_bank_grid(ctx, company))]
     held = bank.still_holds(_bank_grid(ctx, company), _looked_at(company))
-    items = [item for item in items if not any(item in entry["items"] for entry in held)]
+    pending = {look.id: look.as_item() for look in bank.looks(_bank_grid(ctx, company))
+               if not look.never and not any(look.as_item() in entry["items"] for entry in held)}
+    if unknown := ids - pending.keys():
+        raise CliError("usage", f"--lift: nothing is asked with the id {', '.join(sorted(unknown))}; what "
+                                f"can be lifted now is {', '.join(pending) or 'nothing'}")
+    items = [item for ident, item in pending.items() if ident in ids]
     if items:
         stored = ctx.store.company(company_id)
         kind = kind_in(stored)
@@ -853,7 +865,7 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
 
 
 ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker", "--kind", "--also", "--kind-reason",
-             "--checked")
+             "--checked", "--lift")
 
 
 def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
@@ -933,8 +945,8 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         ctx.store.upsert_company(replace(company, detail={**(company.detail or {}), "sources": link}))
         out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
                                                 "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
-    if words := _checked_words(args):
-        out["looked_at"] = _look_at(ctx, report.company_id, words)
+    if checked := _checked_words(args):
+        out["looked_at"] = _look_at(ctx, report.company_id, *checked)
     return out
 
 
@@ -2098,6 +2110,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     # a property company's tagged debt is in no table, reference or restatement
     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
     accounts = without_sales_lines(accounts, kind)  # an insurer's revenue is in the table of the insurer
+    accounts = bank_accounts(accounts, analysis)
     readings = [r.as_entry() for r in that_count(company, readings_for(ctx.store, company.company_id))]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
@@ -3013,6 +3026,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
     s.add_argument("--checked", help="ESEF only, with --kind bank: what was looked at of the figures its "
                                      "check asks about, and why they are right")
+    s.add_argument("--lift", help="with --checked: the ids of what was looked at, as the check prints them")
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
