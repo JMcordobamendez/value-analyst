@@ -52542,8 +52542,8 @@ note = 'the years of falling earnings do not read the tag'
 [[mutation]]
 task = "bank-8"
 file = "src/valor/metrics/graham.py"
-old = 'return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)'
-new = 'return g.v("eps_diluted", y)'
+old = 'after = g.spec.valued_on_equity or g.spec.insurance'
+new = 'after = g.spec.insurance'
 tests = ["tests/test_bank_analysis.py"]
 note = 'Graham does not read the tagged EPS of a bank'
 
@@ -60258,3 +60258,27 @@ old = '''    # no sales: what a filing tags as revenue is not what a bank earns,
 new = '''    # no sales: what a filing tags as revenue is not what a bank earns, so its growth says nothing'''
 tests = ["tests/test_bank_report.py"]
 note = "a bank shows no growth of sales"
+
+[[mutation]]
+task = "ins-per"
+file = "src/valor/metrics/graham.py"
+old = 'after = g.spec.valued_on_equity or g.spec.insurance'
+new = 'after = g.spec.valued_on_equity'
+tests = ["tests/test_insurer_per.py"]
+note = "Graham takes the coupon off the profit of an insurer, as its PER does"
+
+[[mutation]]
+task = "ins-per"
+file = "src/valor/keyfigures.py"
+old = '"PER, con el beneficio tras el cupón"'
+new = '"PER, con el beneficio entre las acciones"'
+tests = ["tests/test_insurer_per.py"]
+note = "the first page of an insurer says its PER is after the coupon"
+
+[[mutation]]
+task = "ins-per"
+file = "src/valor/report.py"
+old = 'after = bank or bool(analysis.get(INSURER_BLOCK))'
+new = 'after = bank'
+tests = ["tests/test_insurer_per.py"]
+note = "the table of an insurer says its PER is after the coupon"

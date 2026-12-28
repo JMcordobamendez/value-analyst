@@ -11,7 +11,7 @@ from insurer_support import SOLO, YEARS, analysis, record, records
 from valor import report
 
 LABELS = ["Precio / valor contable", "Rentabilidad sobre el patrimonio",
-          "PER, con el beneficio entre las acciones", "Margen técnico, neto de reaseguro",
+          "PER, con el beneficio tras el cupón", "Margen técnico, neto de reaseguro",
           "Margen técnico medio de 2022–2025 (el peor año, 2023: -6,4 %)",
           "Ratio combinado, según la empresa",
           "Coste del dinero de los asegurados",

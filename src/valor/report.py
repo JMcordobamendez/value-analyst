@@ -3093,7 +3093,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
         close()
     bank = bool(analysis.get(BANK_BLOCK))
-    add(f"PER (beneficio tras el cupón, {last})" if bank else f"PER (BPA {last})", market["ratios"]["per"],
+    after = bank or bool(analysis.get(INSURER_BLOCK))  # their PER is over the profit after the coupon
+    add(f"PER (beneficio tras el cupón, {last})" if after else f"PER (BPA {last})", market["ratios"]["per"],
         "times")
     close()
     if "ev_ebit" in (own.get("ratios") or {}):
