@@ -272,10 +272,11 @@ Each step names the command it runs; the fields and codes written after a comman
      for the official share count in the company's annual report (`valor pdf-fetch` downloads it;
      `valor pdf-locate "<pdf>" <printed page>` gives the PDF page and
      `valor pdf-rasterise "<pdf>" --pages 60-62 "<folder>"` draws it) and record it:
-     `valor share-count <TICKER> --pdf <path> --page <N> --ordinary <N> --treasury <N> [--scale thousands] [--treasury-page <N>] --as-of <date> --quote "<line as printed>" --reason "<why>" [--url "<address>" --published <date>]`,
+     `valor share-count <TICKER> --pdf <path> --page <N> --ordinary <N> --treasury <N> [--scale thousands] [--treasury-scale units] [--treasury-page <N>] --as-of <date> --quote "<line as printed>" --reason "<why>" [--url "<address>" --published <date>]`,
      the digits only and in one command, never a heredoc. `--ordinary` are the shares issued;
      type both figures as the report prints them, and if it states its shares in thousands or millions say
-     so with `--scale thousands|millions`, which multiplies them (`references/esef.md`);
+     so with `--scale thousands|millions`, which multiplies them (`--treasury-scale` when the
+     treasury shares are stated in another; `references/esef.md`);
      `--treasury-page` is for treasury shares printed on another page than `--page`. When the PDF came from
      the web, pass its address (`--url`, the address it was downloaded from) and its publication date
      (`--published`): the report is then stored with them and its text, and the sources table shows them.

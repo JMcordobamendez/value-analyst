@@ -24,7 +24,10 @@ OLDER = {
     "the trial at 45f765b": [*MARKS, store_module.SCHEMA_IMAGES],
     "banks that withdraw": [*store_module.MIGRATIONS[:BEFORE], WITHDRAWABLE],
     "share scale": [*store_module.MIGRATIONS[:BEFORE], store_module.SCHEMA_SHARE_SCALE],
-    "the joining before the scale": store_module.MIGRATIONS[:-1],
+    "the joining before the scale": store_module.MIGRATIONS[
+        :store_module.MIGRATIONS.index(store_module.SCHEMA_SHARE_SCALE)],
+    "the joining before the scale of treasury": store_module.MIGRATIONS[
+        :store_module.MIGRATIONS.index(store_module.SCHEMA_TREASURY_SCALE)],
 }
 
 
@@ -48,7 +51,7 @@ def test_a_store_of_each_branch_opens_with_the_joined_schema(tmp_path, branch):
     tables = {r[0] for r in store.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {"group_page", "image", "qualifiers"} <= columns
     assert {"document_mark", "image_refusal"} <= tables
-    assert "scale" in {r[1] for r in store.conn.execute("PRAGMA table_info(share_count)")}
+    assert {"scale", "treasury_scale"} <= {r[1] for r in store.conn.execute("PRAGMA table_info(share_count)")}
     if "document_mark" in held:
         assert docmarks.marks_of(store, "d") == ("replaced",)  # a withdrawn one does not count again
         docmarks.remove_mark(store, "d", "replaced")

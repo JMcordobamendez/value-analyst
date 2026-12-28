@@ -89,7 +89,9 @@ share-count` after it (`references/printed-measures.md`).
   them, without separators of thousands, and add `--scale thousands` or `--scale millions` (`units` when you
   give none). A page that says «in thousands» and prints «3,021,543» takes `--ordinary 3021543 --scale
   thousands`, never `3021543000`. With a scale a figure may have a decimal point (`141.3`). The engine never
-  guesses the scale: read it on the page. A refusal may say which scale would agree with the accounts; check it
+  guesses the scale: read it on the page. When the report states the treasury shares in another (the shares
+  in millions, the treasury shares in units), give it with `--treasury-scale`; without it they take that of
+  `--scale`. A refusal may say which scale would agree with the accounts; check it
   on the page before you give it. The record keeps the scale and the printed figures, and the count of the
   cover of a filing of the same date, when there is one, must agree within the rounding of the scale
   (`share_count_cover_mismatch`).

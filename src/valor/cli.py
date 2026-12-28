@@ -1281,7 +1281,8 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
 
 SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> [--treasury-page <N>] '
                      '--ordinary <N> '
-                     '--treasury <N> [--scale units|thousands|millions] --as-of YYYY-MM-DD '
+                     '--treasury <N> [--scale units|thousands|millions] '
+                     '[--treasury-scale <s>] --as-of YYYY-MM-DD '
                      '--quote "<text>" [--quote ...] --reason "<text>" '
                      '[--url <address> [--published YYYY-MM-DD]]; '
                      'or: valor share-count remove <id>')
@@ -1346,6 +1347,7 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
                                   folder=ctx.config.docs_dir / "pdf",
                                   own_companies=[other.company_id] if other is not None else [],
                                   report=report, treasury_page=args.treasury_page, scale=args.scale,
+                                  treasury_scale=args.treasury_scale,
                                   cover=_cover_of(company, other))
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
@@ -3144,6 +3146,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--treasury", help="the treasury shares, as the report prints them")
     s.add_argument("--scale", help="units (default), thousands or millions: what the report states its "
                                    "shares in; it multiplies both figures")
+    s.add_argument("--treasury-scale", help="that of the treasury shares, when the report states them in "
+                                            "another: by default that of --scale")
     s.add_argument("--as-of", help="the date of the count, YYYY-MM-DD")
     s.add_argument("--quote", action="append", help="a passage of the page that prints the figures; "
                                                       "repeat for each")

@@ -188,7 +188,8 @@ def test_without_a_scale_the_cover_is_not_asked(world):
 
 def test_a_count_recorded_before_the_scale_survives_the_migration_in_units(tmp_path, monkeypatch):
     path = tmp_path / "v13.sqlite"
-    monkeypatch.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:-1])
+    before = store_module.MIGRATIONS.index(store_module.SCHEMA_SHARE_SCALE)
+    monkeypatch.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:before])
     old = Store(path)
     old.upsert_company(Company(company_id=LEI, name="Acme N.V."))
     with old.transaction() as db:
