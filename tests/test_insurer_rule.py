@@ -125,8 +125,8 @@ def test_every_figure_of_a_company_is_for_an_insurer_shown_or_ruled_out():
 # cash of an enterprise value and net debt
 SHOWN_LATEST = {
     *(f"{block}.lines.{line}.{side}" for block in ("quarter", "year_to_date")
-      for line in ("net_profit_attrib", "cfo") for side in ("current", "prior", "change")),
-    "ltm.lines.net_profit_attrib", "ltm.lines.cfo",
+      for line in ("net_profit_attrib",) for side in ("current", "prior", "change")),
+    "ltm.lines.net_profit_attrib",
     "balance_sheet.financial_debt", "balance_sheet.total_assets",
     "market.shares", "market.price", "market.market_cap", "market.per_cap_ltm",
 }

@@ -79,12 +79,11 @@ def _not_applicable(g: Grid, id_: str, label: str, last: int, why: str | None = 
 
 
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
-    if g.spec.valued_on_equity:
-        label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
-        return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])
     insured = g.spec.insurance  # its sales are the revenue of its insurance contracts
     label = (f"Tamaño: {'ingresos por seguro' if insured else 'ventas'} de al menos "
              f"{format(minimum, 'f')} millones de euros")
+    if g.spec.valued_on_equity:
+        return _not_applicable(g, "size", label, last)
     found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)
     revenue = eur.flow_eur(g, last, found, company.currency, fx)
     figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}  # each with its own name
@@ -171,7 +170,7 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
 
 
 def _dividends(g: Grid, y: int) -> Val:
-    if g.spec.valued_on_equity or g.spec.insurance:  # the figure read on the page; an insurer's else tagged
+    if g.spec.insurance or g.spec.valued_on_equity:  # the figure read on the page (a bank: or a gap)
         return equity.dividends(g, y)
     return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
 

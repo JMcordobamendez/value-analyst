@@ -38,7 +38,8 @@ class RuleOut:
     ratios: tuple[str, ...] = ()  # the market ratios
     yields_kept: str | None = None  # a yield is still shown when its name starts so...
     yields_ruled: str | None = None  # ...and does not start so
-    evs: bool = False  # the enterprise values too, and the note on the assets they do not take off
+    quoted: bool = True  # False: a ruled out figure of the latest period has no reference to be quoted by
+    evs: bool = False  # the enterprise values too, not only what is divided by them
 
 
 # spec of real estate, D5
@@ -62,26 +63,6 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
 
 
-# banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and
-# interest is the cost of sales. ``roe``, the revenue growth and the goodwill ratios still say something.
-BANK_RULE_OUT = RuleOut(frozenset({
-    "roce", "roic", "roic_with_leases", "gross_margin", "ebit_margin", "net_margin",
-    "net_profit_attrib_margin",
-    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_before_split",
-    "fcf_simple", "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc",
-    "cash_conversion", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-    "fcf_normalised_total_capex_before_leases", "accruals", "capex_revenue", "sbc_revenue",
-    "financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities", "leases",
-    "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases", "net_debt_ebit_ex_leases",
-    "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
-    "current_ratio", "client_float",
-    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
-    "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
-    # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
-    # the coupon of the AT1
-    "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
-    "payout", "dps_over_eps"}),
-    reason="bank_rule", ratios=("ev_ebit",), evs=True)
 # spec of insurers, E: what an insurer is not asked, and the two figures it gives on its own basis
 INSURER_RULE_OUT = RuleOut(frozenset({
     # no free cash flow: the cash is premiums collected for claims not yet paid
@@ -89,6 +70,8 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
     "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
     "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
+    # nor the operating cash flow of a latest period: it is mostly money of the insured
+    "cfo",
     # investments are part of the business, and there is no capital employed apart from customers' money
     "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
     "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
@@ -104,7 +87,31 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     "revenue", "gross_profit", "gross_profit_margin", "ebit", "net_margin", "net_profit_attrib_margin",
     "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
     "falling_revenue_years"}),
-    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)
+    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)
+
+
+# banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and
+# interest is the cost of sales. ``roe``, the revenue growth and the goodwill ratios still say something.
+BANK_RULE_OUT = RuleOut(frozenset({
+    "roce", "roic", "roic_with_leases", "gross_margin", "ebit_margin", "net_margin",
+    "net_profit_attrib_margin",
+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_before_split",
+    "fcf_simple", "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc",
+    "cash_conversion", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "accruals", "capex_revenue", "sbc_revenue",
+    "financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities", "leases",
+    "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases", "net_debt_ebit_ex_leases",
+    "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
+    "current_ratio", "client_float",
+    # the lines of a latest period (``latest.comparison``) that no annual series holds under these names
+    "gross_profit", "gross_profit_margin", "ebit", "cfo",
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
+    "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
+    # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
+    # the coupon of the AT1
+    "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
+    "payout", "dps_over_eps"}),
+    reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)
 
 
 @dataclass(frozen=True)
@@ -163,9 +170,13 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              valued_on_equity=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
-             intangibles_total=True,
-             rule_out=INSURER_RULE_OUT, insurance=True),
+             intangibles_total=True, rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True),
 )}
+
+
+def unquoted_reasons() -> frozenset[str]:
+    """The reasons of the rules whose refused figures cannot be quoted (``references``)."""
+    return frozenset(s.rule_out.reason for s in SPECS.values() if s.rule_out and not s.rule_out.quoted)
 
 
 def spec(kind: str | None) -> KindSpec:

@@ -29,6 +29,7 @@ from valor.debtsigns import (
 )
 from valor.fx import FxBook
 from valor.integrity import check_integrity
+from valor.kinds import RuleOut
 from valor.kinds import spec as kind_spec
 from valor.metrics import blocks, equity, ratios
 from valor.metrics import market as mk
@@ -458,6 +459,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
     return Grid(_rekeyed(rows), chart=chart, kind=kind)
 
 
+BALANCE_FIGURES = frozenset({"financial_debt", "liquid", "net_debt", "current_ratio", "total_assets"})
+
+
 def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
     if grid is None:
         return {"date": end.isoformat(), "reason": "no_interim_balance_sheet"}
@@ -468,6 +472,13 @@ def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
         "total_assets": lambda g, year: g.v("total_assets", year)}
     return _relabel({"date": end.isoformat(),
                      **{k: _interim(fn(grid, y)).as_dict() for k, fn in shown.items()}})
+
+
+def _ruled_balance(sheet: dict[str, Any], ruled: RuleOut | None) -> dict[str, Any]:
+    """The interim balance without what the kind's rule refuses, with or without a balance sheet."""
+    for name in sorted(ruled.measures & BALANCE_FIGURES) if ruled else ():
+        sheet[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL).as_dict()
+    return sheet
 
 
 def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date,
@@ -624,10 +635,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         for block in (quarter, year_to_date):
             if block is not None:
                 rule_out_lines(block["lines"], ruled)
-    sheet = balance_sheet(grid, end)
-    if ruled is not None:  # net debt and the current ratio are refused here as in the annual series
-        for name in ruled.measures & sheet.keys():
-            sheet[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL).as_dict()
+    sheet = _ruled_balance(balance_sheet(grid, end), ruled)
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,

@@ -1891,6 +1891,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 # (id in the answer of ``analyse``, label, how it is shown)
 REAL_ESTATE = "real_estate"
 INSURER_BLOCK = "insurer"
+BANK_BLOCK = "bank"
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
@@ -2173,6 +2174,7 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
+BANK_BY_RULE = ("en una empresa inmobiliaria:", "en un banco:")  # what ``by_rule`` says, and of a bank
 
 
 def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
@@ -3211,6 +3213,9 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     if comparison is not None:
         built.update(compare_tables(comparison))
     built = named_by_kind(built, analysis)
+    if analysis.get(BANK_BLOCK):
+        built = {name: text.replace(f"por regla, {BANK_BY_RULE[0]}", f"por regla, {BANK_BY_RULE[1]}")
+                 for name, text in built.items()}
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
 

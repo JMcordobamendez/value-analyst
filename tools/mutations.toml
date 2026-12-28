@@ -6630,22 +6630,6 @@ note = "a share count is quoted in money"
 [[mutation]]
 task = "p3-9"
 file = "src/valor/references.py"
-old = "for key, label, kind in BALANCE_ROWS:\n            refs[f\"latest.balance.{key}\"]"
-new = "for key, label, kind in ():\n            refs[f\"latest.balance.{key}\"]"
-tests = ["tests/test_references.py"]
-note = "the interim balance cannot be quoted"
-
-[[mutation]]
-task = "p3-9"
-file = "src/valor/references.py"
-old = "for key, label, kind in LATEST_MARKET_ROWS:\n            refs[f\"latest.market.{key}\"]"
-new = "for key, label, kind in ():\n            refs[f\"latest.market.{key}\"]"
-tests = ["tests/test_references.py"]
-note = "the ratios over the last twelve months cannot be quoted"
-
-[[mutation]]
-task = "p3-9"
-file = "src/valor/references.py"
 old = "\"shares\" if key == \"shares\" else \"currency\""
 new = "\"currency\""
 tests = ["tests/test_references.py"]
@@ -53122,14 +53106,6 @@ note = 'the tagged EPS is ruled out'
 
 [[mutation]]
 task = "bank-8"
-file = "src/valor/kinds.py"
-old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True)'
-new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False)'
-tests = ["tests/test_bank_analysis.py"]
-note = 'no enterprise value for a bank'
-
-[[mutation]]
-task = "bank-8"
 file = "src/valor/analysis.py"
 old = 'out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))'
 new = 'pass'
@@ -53151,22 +53127,6 @@ old = 'coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity'
 new = 'coupon_unknown = False'
 tests = ["tests/test_bank_analysis.py"]
 note = 'no PER on twelve months without the coupon'
-
-[[mutation]]
-task = "bank-8"
-file = "src/valor/metrics/graham.py"
-old = 'return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])'
-new = 'pass'
-tests = ["tests/test_bank_analysis.py"]
-note = 'size is not asked of a bank'
-
-[[mutation]]
-task = "bank-8"
-file = "src/valor/metrics/graham.py"
-old = 'return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])'
-new = 'pass'
-tests = ["tests/test_bank_analysis.py"]
-note = 'liquidity is never failed by a bank'
 
 [[mutation]]
 task = "bank-8"
@@ -55724,14 +55684,6 @@ note = "there is one return on equity, that of the table of the insurer (E)"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/kinds.py"
-old = "reason=\"insurer_kind_rule\", ratios=(\"ev_ebit\",), evs=True)"
-new = "reason=\"insurer_kind_rule\", ratios=(\"ev_ebit\",), evs=False)"
-tests = ["tests/test_insurer_rule.py"]
-note = "the enterprise values are ruled out too (E)"
-
-[[mutation]]
-task = "ins-9b"
-file = "src/valor/kinds.py"
 old = "\"revenue\", \"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
 new = "\"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
 tests = ["tests/test_insurer_rule.py"]
@@ -55748,26 +55700,10 @@ note = "a count of a ruled out figure is ruled out too (E)"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/latest.py"
-old = 'for name in ruled.measures & sheet.keys():'
-new = 'for name in ():'
-tests = ["tests/test_insurer_rule.py"]
-note = "the balance sheet of the last period is ruled as the annual series"
-
-[[mutation]]
-task = "ins-9b"
-file = "src/valor/latest.py"
 old = 'if ruled and ruled.evs:'
 new = 'if False:'
 tests = ["tests/test_insurer_rule.py"]
 note = "the last period has no enterprise value either"
-
-[[mutation]]
-task = "ins-9b"
-file = "src/valor/kinds.py"
-old = '"gross_profit", "gross_profit_margin",'
-new = '"gross_profit",'
-tests = ["tests/test_insurer_rule.py"]
-note = "the margin of the last period under its own name"
 
 [[mutation]]
 task = "p8-11"
@@ -56479,14 +56415,6 @@ note = "the size of an insurer is its insurance revenue (E)"
 
 [[mutation]]
 task = "ins-12"
-file = "src/valor/metrics/graham.py"
-old = 'if g.spec.insurance:  # spec of insurers, E: never'
-new = 'if False:  #'
-tests = ["tests/test_insurer_graham.py"]
-note = "financial strength is not applicable, not a fail (E)"
-
-[[mutation]]
-task = "ins-12"
 file = "src/valor/report.py"
 old = '("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),'
 new = '),'
@@ -56512,14 +56440,6 @@ note = "the size says which revenue it is"
 [[mutation]]
 task = "ins-12"
 file = "src/valor/metrics/graham.py"
-old = 'pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)'
-new = 'pb = mk.price_book(g, last, m)'
-tests = ["tests/test_insurer_graham.py"]
-note = "the price to book of an insurer is its own (E)"
-
-[[mutation]]
-task = "ins-12"
-file = "src/valor/metrics/graham.py"
 old = "**grid_inputs(company.detail, facts))"
 new = "**{**grid_inputs(company.detail, facts), \"insurance\": None})"
 tests = ["tests/test_insurer_graham.py"]
@@ -56532,14 +56452,6 @@ old = '*(["not_applicable"] if "not_applicable" in graham else [])'
 new = '*[]'
 tests = ["tests/test_insurer_graham.py"]
 note = "a note can quote the count of what does not apply"
-
-[[mutation]]
-task = "ins-12"
-file = "src/valor/metrics/graham.py"
-old = "if g.spec.valued_on_equity or g.spec.insurance:  # the figure read on the page"
-new = "if g.spec.valued_on_equity:  # the figure read on the page"
-tests = ["tests/test_insurer_graham.py"]
-note = "the dividends of twenty years read the figure recorded from the page"
 
 [[mutation]]
 task = "ins-12"
@@ -56644,3 +56556,215 @@ old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", va
 new = '''        return value.startswith(want)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a row whose label only starts with the cited label is taken for that label"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in LATEST_MARKET_ROWS:\n"
+new = "for key, label, kind in ():\n"
+tests = ["tests/test_references.py"]
+note = "the ratios over the last twelve months cannot be quoted"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '''reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)'''
+new = '''reason="insurer_kind_rule", ratios=("ev_ebit",), evs=False, quoted=False)'''
+tests = ["tests/test_insurer_rule.py"]
+note = "the enterprise values are ruled out too (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/latest.py"
+old = '''for name in sorted(ruled.measures & BALANCE_FIGURES) if ruled else ():'''
+new = '''for name in ():'''
+tests = ["tests/test_insurer_rule.py"]
+note = "the balance sheet of the last period is ruled as the annual series"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '''"revenue", "gross_profit", "gross_profit_margin",'''
+new = '''"revenue", "gross_profit",'''
+tests = ["tests/test_insurer_rule.py"]
+note = "the margin of the last period under its own name"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = "if g.spec.insurance:  # spec of insurers, E"
+new = "if False:  # spec of insurers, E"
+tests = ["tests/test_insurer_graham.py"]
+note = "financial strength is not applicable, not a fail (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = "pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)"
+new = "pb = mk.price_book(g, last, m)"
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of an insurer is its own (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = '''if g.spec.insurance or g.spec.valued_on_equity:  # the figure read'''
+new = '''if g.spec.valued_on_equity:  # the figure read'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the dividends of twenty years read the figure recorded from the page"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in BALANCE_ROWS:\n            if (balance"
+new = "for key, label, kind in ():\n            if (balance"
+tests = ["tests/test_references.py"]
+note = "the interim balance cannot be quoted"
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/breaks.py"
+old = '''_TOTALS = ("total_assets", '''
+new = '''_TOTALS = ('''
+tests = ["tests/test_bank_traps.py"]
+note = 'IFRS 17 with an insurer cuts the assets'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/kinds.py"
+old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)'
+new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False, quoted=False)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = '''return _not_applicable(g, "size", label, last)'''
+new = '''pass'''
+tests = ["tests/test_bank_analysis.py"]
+note = 'size is not asked of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = "if g.spec.valued_on_equity:  # never «no cumple»"
+new = "if False:  # never «no cumple»"
+tests = ["tests/test_bank_analysis.py"]
+note = "liquidity is never failed by a bank"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",
+'''
+new = '''
+'''
+tests = ["tests/test_bank_latest.py"]
+note = "the lines of a latest period are ruled out for a bank"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = '''"gross_profit", "gross_profit_margin", "ebit", "cfo",'''
+new = '''"gross_profit", "ebit", "cfo",'''
+tests = ["tests/test_bank_latest.py"]
+note = "the gross margin of the last period is ruled out under its own name"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/latest.py"
+old = '''sheet = _ruled_balance(balance_sheet(grid, end), ruled)'''
+new = '''sheet = balance_sheet(grid, end)'''
+tests = ["tests/test_bank_latest.py"]
+note = "the interim balance of a bank"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = '''reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)'''
+new = '''reason="bank_rule", ratios=("ev_ebit",), evs=True)'''
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of what is ruled out"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if cells.get(side) is not None and cells[side].get(\"reason\") not in unquoted:"""
+new = """if cells.get(side) is not None:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of a ruled out line"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if cell.get(\"reason\") in unquoted:"""
+new = """if False:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference over twelve months"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if (balance.get(key) or {}).get(\"reason\") in unquoted:"""
+new = """if False:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of the interim balance"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = '''RULE_REASONS = frozenset({KIND_RULE, *(s.rule_out.reason for s in SPECS.values() if s.rule_out)})'''
+new = '''RULE_REASONS = frozenset({KIND_RULE})'''
+tests = ["tests/test_bank_latest.py"]
+note = "a row ruled out of a bank is named under the table"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = """notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]"""
+new = """notes)] for key, label, kind in BALANCE_ROWS]"""
+tests = ["tests/test_bank_latest.py"]
+note = "no row of dashes in the interim balance"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = """if analysis.get(BANK_BLOCK):\n        built"""
+new = """if False:\n        built"""
+tests = ["tests/test_bank_latest.py"]
+note = "a bank is called a bank under its tables"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = '''rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True'''
+new = '''rule_out=INSURER_RULE_OUT, insurance=True'''
+tests = ["tests/test_kinds.py"]
+note = "an insurer still hides its tagged debt lines"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/kinds.py"
+old = """    "cfo",
+    # investments"""
+new = """    # investments"""
+tests = ["tests/test_insurer_latest.py"]
+note = "the operating cash flow of an insurer is not shown"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/kinds.py"
+old = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)'
+new = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)'
+tests = ["tests/test_insurer_latest.py"]
+note = "nothing refused of an insurer can be quoted"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/references.py"
+old = """            if latest["market"][key].get("reason") in unquoted:
+                continue"""
+new = """            pass"""
+tests = ["tests/test_insurer_latest.py"]
+note = "a ratio over an EV that the rule refuses cannot be quoted"
