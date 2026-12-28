@@ -51764,10 +51764,10 @@ note = 'the company is compulsory, a name with its tax number'
 [[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
-old = 's.add_argument("--close", required=True, type=date.fromisoformat,'
-new = 's.add_argument("--close", default=date(2025, 12, 31), type=date.fromisoformat,'
+old = '''    elif args.close is None:'''
+new = '''    elif False:'''
 tests = ["tests/test_bank_cli.py"]
-note = 'the close is compulsory'
+note = "the close is compulsory"
 
 [[mutation]]
 task = "bank-6"
@@ -51780,8 +51780,10 @@ note = 'the close asked is the one checked'
 [[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
-old = 'name=args.name, tax_id=args.tax_id, offline=config.offline)'
-new = 'name=args.name, tax_id=args.tax_id)'
+old = '''name=args.name, tax_id=args.tax_id, offline=config.offline,
+'''
+new = '''name=args.name, tax_id=args.tax_id,
+'''
 tests = ["tests/test_bank_cli.py"]
 note = 'offline downloads nothing'
 
@@ -55333,3 +55335,37 @@ old = '''r"|\bdistint[oa]s?\s+(?:del?|al)\s+'''
 new = '''r"|(?!x)x'''
 tests = ["tests/test_bank_note_sentences.py"]
 note = '''unlike the group or the parent is a comparison'''
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''                                          only=only)'''
+new = '''                                          only=None)'''
+tests = ["tests/test_bank_cli.py"]
+note = "only the blocks asked are printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''        if args.blocks is not None:
+            raise CliError("usage", "--find lists'''
+new = '''        if False:
+            raise CliError("usage", "--find lists'''
+tests = ["tests/test_bank_cli.py"]
+note = "find and blocks are not asked together"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''            found = pdf_register.find_blocks(args.address, args.file, args.find, offline=config.offline)'''
+new = '''            found = pdf_register.find_blocks(args.address, args.file, args.find[:1], offline=config.offline)'''
+tests = ["tests/test_bank_cli.py"]
+note = "every find must be held"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pagequote.py"
+old = '''if not has_text and (blank := NOT_PRINTED_PAGE.fullmatch(pdf_text.page_text(pdf, page).strip())):'''
+new = '''if not has_text and (blank := None):'''
+tests = ["tests/test_bank_cli.py"]
+note = "a blank page says to print its block"

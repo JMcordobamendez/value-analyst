@@ -169,6 +169,10 @@ def _whole_figures(quote: str, marked: str) -> bool:
     return pattern.search(marked) is not None
 
 
+# the one line ``register-print --blocks`` gives a block not asked for (``pdf.register.NOT_PRINTED``)
+NOT_PRINTED_PAGE = re.compile(r"bloque (\d+): no impreso")
+
+
 def check_quotes(quotes: Sequence[str], what: str, limit: int = MAX_QUOTES) -> None:
     """The form of the quotations of ``what``: how many, whole, and words as well as numbers."""
     if not 1 <= len(quotes) <= limit:
@@ -189,6 +193,10 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
     except (pdf_text.TextError, IndexError, ValueError) as exc:
         raise PageQuoteError("page_unreadable",
                              f"page {page} of {pdf.name} cannot be read: {exc}") from exc
+    if not has_text and (blank := NOT_PRINTED_PAGE.fullmatch(pdf_text.page_text(pdf, page).strip())):
+        raise PageQuoteError("page_no_text_layer", f"page {page} of {pdf.name} is a block that was not "
+                             f"printed: print block {blank[1]} (register-print --blocks) and quote it in "
+                             "that PDF")
     if not has_text:
         raise PageQuoteError("page_no_text_layer", f"page {page} of {pdf.name} has no text layer: a "
                              f"scanned page cannot back {backs}")
