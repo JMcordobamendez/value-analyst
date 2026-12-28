@@ -75,6 +75,28 @@ def _latest_balance(facts: list[RawFact]) -> list[RawFact]:
 
 # all the sales of a filing: the total, and where none is tagged that of the contracts with customers
 _SALES = ("ifrs-full:Revenue", "ifrs-full:RevenueFromContractsWithCustomers")
+_PREMIUMS = "ifrs-full:InsuranceRevenue"
+_RESULT = "ifrs-full:InsuranceServiceResult"
+_EXPENSES = "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued"
+
+
+def _sales(facts: list[RawFact]) -> dict[tuple, Decimal]:
+    """(unit, first day) -> all the sales of that period."""
+    out: dict[tuple, Decimal] = {}
+    for concept in reversed(_SALES):  # the total is read last, and stands where both are tagged
+        of_concept: dict[tuple, Decimal] = {}
+        for f in facts:
+            if f.concept == concept and f.start is not None and f.value > 0:
+                of_concept[f.unit, f.start] = max(f.value, of_concept.get((f.unit, f.start), f.value))
+        out.update(of_concept)
+    return out
+
+
+def _under(value: Decimal, total: Decimal | None, limit: list[int]) -> bool:
+    """Is ``value`` under the share ``limit`` of ``total``? Exact: no rounding at the limit. With no total
+    nothing is."""
+    part, whole = limit
+    return total is not None and abs(value) * whole < total * part
 
 
 def small_activity(facts: Iterable[RawFact], kind: str
@@ -84,7 +106,9 @@ def small_activity(facts: Iterable[RawFact], kind: str
     there is nothing to measure it by, or when a bank's tags include customers' deposits. A balance is
     measured by the total of assets in its unit (``"assets"``); a figure of the year, revenue or result, by
     all the sales of the same period and unit (``"sales"``): beside the assets of a life insurer its whole
-    revenue looks small."""
+    revenue looks small. An insurer's tags are let through only beside a balance of insurance under an IFRS
+    name (a life and savings insurer may name its liabilities itself, and its premiums are few beside what it
+    invests), and its result, which is a margin, only with its revenue or its expenses."""
     table = _table()
     facts = [f for f in _latest_balance(list(facts)) if f.value != 0]
     names = list(table[kind]["concepts"])
@@ -98,13 +122,16 @@ def small_activity(facts: Iterable[RawFact], kind: str
     for f in facts:
         if f.concept == "ifrs-full:Assets" and f.start is None and f.value > 0:
             assets[f.unit] = max(f.value, assets.get(f.unit, f.value))
-    sales: dict[tuple, Decimal] = {}
-    for concept in reversed(_SALES):  # the total is read last, and stands where both are tagged
-        of_concept: dict[tuple, Decimal] = {}
-        for f in facts:
-            if f.concept == concept and f.start is not None and f.value > 0:
-                of_concept[f.unit, f.start] = max(f.value, of_concept.get((f.unit, f.start), f.value))
-        sales.update(of_concept)
+    limits = table["small_activity"]
+    of_balances = limits["under"]
+    if kind == "insurer":
+        of_balances = limits["under_of_insurance_balance"]
+        tagged = {f.concept for f in facts}
+        if not tagged.intersection(_INSURANCE_LIABILITIES):
+            return None
+        if _RESULT in tagged and not tagged.intersection((_PREMIUMS, _EXPENSES)):
+            return None
+    sales = _sales(facts)
     found: dict[tuple, Decimal] = {}
     for f in facts:
         if f.concept.removeprefix("ifrs-full:") in names:
@@ -113,8 +140,7 @@ def small_activity(facts: Iterable[RawFact], kind: str
     out = []
     for (concept, unit, start), value in sorted(found.items(), key=lambda item: str(item[0])):
         of, total = ("assets", assets.get(unit)) if start is None else ("sales", sales.get((unit, start)))
-        part, whole = table["small_activity"]["under" if of == "assets" else "under_of_sales"]
-        if total is None or value * whole >= total * part:  # exact: no rounding at the limit
+        if not _under(value, total, of_balances if of == "assets" else limits["under_of_sales"]):
             return None
         out.append((concept, value, unit, (value * 100 / total).quantize(Decimal("0.1"), rounding=ROUND_DOWN),
                     of))
@@ -136,6 +162,18 @@ def refusal(who: str, found: str, evidence: str) -> str:
     return said + "banks and insurers are out of scope in phase 1"
 
 
+def _expenses_in_passing(facts: list[RawFact], table: dict) -> bool:
+    """The one tag of insurance is that of its expenses, small beside the sales: an industrial company tags it
+    for what a captive costs it, and it names no insurer."""
+    share = [f"ifrs-full:{c}" for line in table["insurer"]["share"] for c in line["concepts"]]
+    names = [f"ifrs-full:{c}" for c in table["insurer"]["concepts"]] + share
+    held = [f for f in facts if f.concept in names and f.value != 0]
+    sales = _sales(facts)
+    limit = table["small_activity"]["under_of_sales"]
+    return bool(held) and all(f.concept == _EXPENSES and f.start is not None
+                              and _under(f.value, sales.get((f.unit, f.start)), limit) for f in held)
+
+
 def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
     """``(kind, evidence)`` when the facts are those of a financial company (bank, insurer), else None.
     Only plain facts of the standard taxonomy count; a zero is no evidence. Only the latest balance sheet
@@ -145,7 +183,7 @@ def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
     for kind in ("bank", "insurer"):
         names = {f"ifrs-full:{c}" for c in table[kind]["concepts"]}
         found = sorted({(f.end, f.concept) for f in facts if f.concept in names and f.value != 0})
-        if found:
+        if found and not (kind == "insurer" and _expenses_in_passing(facts, table)):
             end, concept = found[-1]
             return kind, f"{concept} tagged at {end.isoformat()}"
         if share := by_share(facts, kind):

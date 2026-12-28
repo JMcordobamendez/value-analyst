@@ -273,8 +273,9 @@ def test_general_with_its_reason_lets_a_captive_through_and_the_report_keeps_the
     assert "0,2 %" in summary_figures(analysis) and CAPTIVE in summary_figures(analysis)
 
 
-@pytest.mark.parametrize(("value", "code"), [(49 * M, 0), (50 * M, 3)])
-def test_general_lets_nothing_through_from_five_per_cent_on(capsys, tmp_path, value, code):
+@pytest.mark.parametrize(("value", "code"), [(99 * M, 0), (100 * M, 3)])
+def test_general_lets_no_balance_of_insurance_through_from_a_tenth_of_the_assets(capsys, tmp_path, value,
+                                                                                 code):
     assert fetch(capsys, captive(tmp_path, value), "general")[0] == code
 
 
@@ -340,9 +341,11 @@ def test_a_life_insurer_with_its_liabilities_under_a_tag_of_its_own_is_no_ordina
     refused_for_good(capsys, root)
 
 
-@pytest.mark.parametrize("liabilities", [OWN_LIABILITIES, CAPTIVE])
-@pytest.mark.parametrize(("revenue", "enters"), [(29 * M, True), (30 * M, False)])
-def test_insurance_under_a_tenth_of_the_sales_is_a_captive_whatever_tags_its_liabilities(
+@pytest.mark.parametrize(("liabilities", "revenue", "enters"), [
+    (CAPTIVE, 29 * M, True), (CAPTIVE, 30 * M, False),
+    # no balance of insurance under an IFRS name: a life and savings insurer looks the same
+    (OWN_LIABILITIES, 29 * M, False), (OWN_LIABILITIES, 30 * M, False)])
+def test_a_captive_is_small_in_sales_and_states_its_liabilities_under_an_ifrs_name(
         capsys, tmp_path, liabilities, revenue, enters):
     root = company(tmp_path, tag(liabilities, 2 * M), flows(revenue))
     if not enters:
@@ -357,28 +360,101 @@ def test_insurance_under_a_tenth_of_the_sales_is_a_captive_whatever_tags_its_lia
 @pytest.mark.parametrize("value", [30 * M, -30 * M])
 def test_the_results_and_expenses_of_insurance_are_measured_by_the_sales_too(capsys, tmp_path, concept,
                                                                              value):
-    refused_for_good(capsys, company(tmp_path, flows(value, concept)))
+    spent = [] if concept == filed.EXPENSES else [flows(M, filed.EXPENSES)]  # a result never comes alone
+    refused_for_good(capsys, company(tmp_path, tag(CAPTIVE, 2 * M), flows(value, concept), *spent))
 
 
 def test_insurance_revenue_with_no_sales_to_measure_it_by_is_refused(capsys, tmp_path):
-    refused_for_good(capsys, company(tmp_path, flows(M), sales=False))
+    refused_for_good(capsys, company(tmp_path, tag(CAPTIVE, 2 * M), flows(M), sales=False))
 
 
 def test_the_sales_of_another_period_measure_nothing(capsys, tmp_path):
     start, _ = year(2025)
     part = fact(filed.REVENUE, M, date(2025, 12, 31), start=start.replace(month=7))
-    refused_for_good(capsys, company(tmp_path, part))
+    refused_for_good(capsys, company(tmp_path, tag(CAPTIVE, 2 * M), part))
 
 
 def test_the_sales_of_contracts_with_customers_count_where_no_total_is_tagged(capsys, tmp_path):
     start, end = year(2025)
     sales = fact("ifrs-full:RevenueFromContractsWithCustomers", 300 * M, end, start=start)
-    code, out = fetch(capsys, company(tmp_path, sales, flows(M), sales=False), "general")
+    root = company(tmp_path, sales, flows(M), tag(CAPTIVE, 2 * M), sales=False)
+    code, out = fetch(capsys, root, "general")
     assert code == 0, out
 
 
 def test_a_balance_of_insurance_is_still_measured_by_the_assets(capsys, tmp_path):
-    """49 M are 16 % of the sales and under 5 % of the assets: a balance is no flow."""
+    """49 M are 16 % of the sales and under 10 % of the assets: a balance is no flow."""
     code, out = fetch(capsys, company(tmp_path, tag(CAPTIVE, 49 * M)), "general")
     assert code == 0, out
-    assert "4,9 % del activo" in detail(tmp_path)["sector"]["note"]
+    note = detail(tmp_path)["sector"]["note"]
+    assert "4,9 % del activo" in note and "por debajo del 10 % del activo" in note, note
+
+
+# ---------------------------------------------------------------- the made-up companies of the review
+
+ISSUED, PREMIUMS, SPENT, MARGIN = CAPTIVE, filed.REVENUE, filed.EXPENSES, filed.RESULT
+
+
+def balance(concept, value):
+    return fact(concept, value * M, year(2025)[1])
+
+
+def flow(concept, value):
+    return flows(value * M, concept)
+
+
+def made_up(root, revenue, assets, *extra):
+    return company(root, *extra, revenue=revenue, assets=assets)
+
+
+OUT = {
+    "life with IFRS tags": (4_000, 100_000, [balance(ISSUED, 80_000), flow(PREMIUMS, 4_000)]),
+    "life with tags of its own": (4_000, 100_000, [balance(OWN_LIABILITIES, 80_000), flow(PREMIUMS, 4_000)]),
+    "life with its revenue only": (4_000, 100_000, [flow(PREMIUMS, 4_000)]),
+    "life and savings": (25_000, 200_000, [balance(OWN_LIABILITIES, 150_000), flow(PREMIUMS, 2_000)]),
+    "non-life with its result only": (5_000, 20_000, [flow(MARGIN, 400)]),
+    "a bank with an insurer": (300, 1_000, [balance("ifrs-full:DepositsFromCustomers", 400),
+                                            balance(ISSUED, 40), flow(PREMIUMS, 20)]),
+    "a holding with half in insurance": (300, 1_000, [balance(ISSUED, 40), flow(PREMIUMS, 150)]),
+    "an insurer with a great technical loss": (300, 1_000, [
+        balance(ISSUED, 400), flow(PREMIUMS, 300), flow(SPENT, 400), flow(MARGIN, -100)]),
+}
+WITH_GENERAL = {
+    "an industrial with a captive": (300, 1_000, [
+        balance(ISSUED, 2), flow(PREMIUMS, 6), flow(SPENT, 5), flow(MARGIN, 1)]),
+    "a property owner with a captive": (60, 1_000, [
+        balance("ifrs-full:InvestmentProperty", 800), balance(ISSUED, 70), flow(PREMIUMS, 4)]),
+    "a captive with a technical loss": (300, 1_000, [
+        balance(ISSUED, 20), flow(PREMIUMS, 20), flow(SPENT, 29), flow(MARGIN, -9)]),
+}
+AS_IT_IS = {
+    "an industrial with the expenses only": (300, 1_000, [flow(SPENT, 5)]),
+    "a retailer on commission": (300, 1_000, [flow("ejm:InsuranceCommissionRevenue", 12)]),
+}
+
+
+@pytest.mark.parametrize("name", OUT)
+def test_an_insurer_inside_is_refused_whatever_is_answered(capsys, tmp_path, name):
+    revenue, assets, extra = OUT[name]
+    refused_for_good(capsys, made_up(tmp_path, revenue, assets, *extra))
+
+
+@pytest.mark.parametrize("name", WITH_GENERAL)
+def test_a_captive_enters_when_a_person_says_the_company_is_general(capsys, tmp_path, name):
+    revenue, assets, extra = WITH_GENERAL[name]
+    root = made_up(tmp_path, revenue, assets, *extra)
+    code, out = fetch(capsys, root)
+    assert (code, out["error"]) == (3, "out_of_scope") and "--kind general" in out["message"], out
+    code, out = fetch(capsys, root, "general")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("name", AS_IT_IS)
+def test_a_company_that_is_no_insurer_is_not_asked_anything(capsys, tmp_path, name):
+    revenue, assets, extra = AS_IT_IS[name]
+    code, out = fetch(capsys, made_up(tmp_path, revenue, assets, *extra))
+    assert code == 0, out
+
+
+def test_the_result_alone_lets_no_captive_through_beside_its_balance(capsys, tmp_path):
+    refused_for_good(capsys, made_up(tmp_path, 300, 1_000, balance(ISSUED, 2), flow(MARGIN, 1)))
