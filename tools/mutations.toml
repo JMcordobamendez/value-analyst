@@ -58026,15 +58026,15 @@ note = "the rents are said beside the figure"
 [[mutation]]
 task = "bank-7"
 file = "src/valor/printed.py"
-old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
-new = '''    if not GROUP_SAID.search(passage):'''
+old = '''    if any(own in q or q in own for q in figures) or not says_group(passage):'''
+new = '''    if not says_group(passage):'''
 tests = ["tests/test_bank_marks.py"]
 note = "the passage of the group is not the figure's"
 
 [[mutation]]
 task = "bank-7"
 file = "src/valor/printed.py"
-old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
+old = '''    if any(own in q or q in own for q in figures) or not says_group(passage):'''
 new = '''    if any(own in q or q in own for q in figures):'''
 tests = ["tests/test_bank_marks.py"]
 note = "the passage names the group"
@@ -58042,8 +58042,8 @@ note = "the passage names the group"
 [[mutation]]
 task = "bank-7"
 file = "src/valor/printed.py"
-old = '''consolid|dependientes|subsidiar'''
-new = '''consolid|subsidiar'''
+old = '''_GROUP = r"(?:grupos?|'''
+new = '''_GROUP = r"(?:grupo|'''
 tests = ["tests/test_bank_marks.py"]
 note = "each word that says group"
 
@@ -59235,14 +59235,6 @@ note = "the note says the limit it applied"
 [[mutation]]
 task = "record-gates"
 file = "src/valor/printed.py"
-old = '''if not says_group(group_quote):'''
-new = '''if False:'''
-tests = ["tests/test_record_gates.py"]
-note = "any passage says it is the group's"
-
-[[mutation]]
-task = "record-gates"
-file = "src/valor/printed.py"
 old = '''and not _GROUP_DENIED.search(quote)'''
 new = ''''''
 tests = ["tests/test_record_gates.py"]
@@ -59251,15 +59243,15 @@ note = "a passage that denies it"
 [[mutation]]
 task = "record-gates"
 file = "src/valor/printed.py"
-old = '''consolidated|consolidée?s?'''
-new = '''consolidated'''
+old = '''|consolidated|consolidée?s?'''
+new = '''|consolidated'''
 tests = ["tests/test_record_gates.py"]
 note = "the group said in French"
 
 [[mutation]]
 task = "record-gates"
 file = "src/valor/printed.py"
-old = '''|consolidat[oaie]|konzern\w*)'''
+old = '''|consolidat[oaie])'''
 new = ''')'''
 tests = ["tests/test_record_gates.py"]
 note = "the group said in Italian and German"
@@ -59267,7 +59259,7 @@ note = "the group said in Italian and German"
 [[mutation]]
 task = "record-gates"
 file = "src/valor/printed.py"
-old = '''(?:no|non|not)[\s\u00ad\u2010\u2011-]*'''
+old = '''(?:no|non|not)[\s\u00ad\u2010\u2011-]*consolid'''
 new = '''(?!x)x'''
 tests = ["tests/test_record_gates.py"]
 note = "not consolidated, written apart or with a hyphen"
@@ -60466,3 +60458,51 @@ old = "raw=equity.grid_raw(company.detail))"
 new = "raw=None)"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "analyse drops the raw figures"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''and _SUBJECT.search(quote)'''
+new = ''''''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "a group named of nothing that is counted"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''named = _OF_ITSELF.search(quote) or '''
+new = '''named = '''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "what is consolidated is a perimeter by itself"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''|excepto|salvo|sin|excluid[oa]s?|excluding|except'''
+new = ''''''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "a group left out is denied"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''|rather\s+than|instead\s+of'''
+new = ''''''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "a group given up for the parent is denied"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''(?:no|not|ni|nor|'''
+new = '''(?:ni|nor|'''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "not of the group"
+
+[[mutation]]
+task = "group-denied"
+file = "src/valor/printed.py"
+old = '''{_LEADS}(?:{_GROUP}|'''
+new = '''(?:{_GROUP}|'''
+tests = ["tests/test_record_gates.py", "tests/test_bank_marks.py"]
+note = "words between the no and the group"

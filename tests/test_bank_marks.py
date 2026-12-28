@@ -173,10 +173,17 @@ def test_a_passage_that_does_not_say_it_is_the_groups_is_refused(store, pdf, pas
     assert refused(store, pdf, group_quote=passage, group_page=1) == "printed_measure_no_group_passage"
 
 
-@pytest.mark.parametrize("word", ["Grupo", "grupos", "Group", "consolidadas", "dependientes",
-                                  "subsidiaries"])
+@pytest.mark.parametrize("word", ["Grupo", "grupos", "Group", "consolidadas"])
 def test_the_words_that_say_group(word):
-    assert printed.GROUP_SAID.search(f"Las cifras son de las {word} sociedades")
+    assert printed.says_group(f"Las cifras son de las {word} sociedades")
+
+
+def test_the_refusal_offers_only_words_that_pass(store, pdf):
+    mark_parent(store, pdf)
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        add(store, pdf, group_quote=QUOTE, group_page=1)
+    assert "subsidiari" not in str(caught.value) and "dependientes" not in str(caught.value)
+    assert printed.GROUP_WORDS in str(caught.value)
 
 
 @pytest.mark.parametrize("half", [{"group_quote": GROUP}, {"group_page": 1}], ids=["no-page", "no-quote"])
