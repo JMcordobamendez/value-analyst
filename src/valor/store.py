@@ -341,9 +341,27 @@ CREATE TABLE IF NOT EXISTS image_refusal (
     PRIMARY KEY (company_id, pixels_sha256));
 """
 
+# a mark is withdrawn, not deleted: one active mark of each name, and the withdrawn ones kept. The step of the
+# marks existed without ``removed_at`` when this one was written; a store of the banks' own branch may have
+# the table already in this form, and ``_migrate`` then leaves it as it is, with what it has withdrawn.
+SCHEMA_MARKS_WITHDRAWN = """
+CREATE TABLE document_mark_new (
+    pdf_sha256 TEXT NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
+    address TEXT,  -- of a page we printed: where the register gives it
+    created_at TEXT NOT NULL,
+    removed_at TEXT);
+INSERT INTO document_mark_new (pdf_sha256, mark, address, created_at)
+    SELECT pdf_sha256, mark, address, created_at FROM document_mark;
+DROP TABLE document_mark;
+ALTER TABLE document_mark_new RENAME TO document_mark;
+CREATE UNIQUE INDEX document_mark_active ON document_mark (pdf_sha256, mark) WHERE removed_at IS NULL;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
                          SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
-                         SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES]
+                         SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES,
+                         SCHEMA_MARKS_WITHDRAWN]
 
 
 # The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
@@ -519,8 +537,11 @@ class Store:
                 f"BEGIN;\n{SCHEMA_DOCUMENT_MARKS}\nPRAGMA user_version = {version + 1};\nCOMMIT;")
             version += 1
         for number in range(version, len(MIGRATIONS)):
-            self.conn.executescript(
-                f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
+            step = MIGRATIONS[number]
+            if step is SCHEMA_MARKS_WITHDRAWN and "removed_at" in {
+                    r[1] for r in self.conn.execute("PRAGMA table_info(document_mark)")}:
+                step = ""  # already in the new form: copying it would bring a withdrawn mark back
+            self.conn.executescript(f"BEGIN;\n{step}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
 
     @property
     def schema_version(self) -> int:

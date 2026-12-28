@@ -30,6 +30,8 @@ The rules, numbered as the spec numbers them:
 6. anything else fails;
 7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
    allow what it states (``judgements``; Plan 4).
+8. what the note of a financial company may not say, by the kind of the run: a bank's (``banknote``), and an
+   anchor of a figure ruled out for a bank.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from valor import banknote, kinds
 from valor.citations import (
     CITA,
     QUOTE,
@@ -75,6 +78,8 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+# rule 8: one module for each kind of financial company
+RULE_OF_KIND = {kinds.BANK: banknote}
 PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
 FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
@@ -313,6 +318,9 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} in this run")
     cell = entry["values"][key]
+    if cell["value"] is None and cell.get("reason") == "bank_rule":
+        return Finding(8, "metric_ruled_out", line, token_text,
+                       f"{ref_id} means nothing for a bank: it is ruled out, not missing")
     if cell["value"] is None:
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} ({cell['reason']})")
@@ -346,6 +354,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
+    _of_its_kind(live, run, result, passages)
     _parts_heading(live, run, result)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
@@ -468,6 +477,17 @@ def figures_in_words(text: str) -> list[str]:
 
 YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
              "(see tokens.FOLLOWERS)")
+
+
+def _of_its_kind(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
+    """Rule 8: what the note of a financial company may not say, by the module of its kind; it blanks
+    nothing."""
+    module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))
+    if module is None:
+        return
+    for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):
+        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
 
 
 def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],

@@ -59,11 +59,23 @@ then and the run is today's: ask about what `judgements` of the run holds now, n
   never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
   start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
 
-**When the run says the kind.** Only if the run file has `kind` and its `kind` is `property_owner` or
+**When the run says the kind.** Only if the run file has `kind` and its `kind` is `bank`, `property_owner` or
 `developer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
 list of that `kind` against the note before settling on your contrary thesis, which stays yours: A
 (`value-auditor-sonnet`) the first, B (`value-auditor-opus`) the second, C (`value-auditor-fable`) the
 third; the fourth is for whoever finds it stronger.
+
+For `bank`:
+
+1. The return comes from leverage and from a good moment for rates.
+2. Losses are below what these loans will cost, and refinancing or provisions hide it.
+3. The capital or the funding is weaker than its ratio says.
+4. Growth was bought with cheap loans, concentration or a purchase.
+
+And ask of a bank, where the note is silent: who gets the coupon of each AT1; does each definition match its figure;
+what would the profit be with the worst cost of risk seen and with rates 100 points lower; did a levy move; how much of
+the bonds is hedged and what part of the deposits is insured; is the CET1 transitional, and was the Pillar 3 published
+again?
 
 For `property_owner`:
 
@@ -167,7 +179,7 @@ later filing restated is no mandatory question, but you may ask, among your ten,
 report that restated it and what that report says.
 
 A group of printed measures (`printed_measures`) is one question for all the entries of
-`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value. The text of the pages each
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding). The text of the pages each
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this

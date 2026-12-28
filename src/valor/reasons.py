@@ -464,6 +464,7 @@ FAMILIES: tuple[Family, ...] = (
           "cifra que publique el banco"),
     _note("bank_base_changed", "la base de la morosidad no es la del año anterior: los dos años no se "
           "comparan"),
+    _note("bank_across_perimeter", "no es comparable: en el año hubo una fusión, compra o venta"),
     _note("bank_rules_changed", "las reglas del capital (transitorias o plenas) no son las del año "
           "anterior: los dos años no se comparan"),
     # after the note above, which starts with the same letters: the first prefix that fits wins
@@ -672,6 +673,7 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
+    "revenue_yoy": "Ventas, variación anual",
     "intangibles": "Fondo de comercio e intangible",
     "book_equity": "Patrimonio sin el capital híbrido", "book_per_share": "Valor contable por acción",
     "book_growth_with_dividends": "Crecimiento del valor contable por acción con dividendos",
@@ -718,7 +720,7 @@ DERIVED_NAMES_ES = {
     "risk_weighted_assets": "Activos ponderados por riesgo", "rote": "ROTE",
     "rwa_density": "Activos ponderados / activo total",
     "tbv_growth_with_dividends": "Crecimiento del valor contable tangible por acción más dividendos",
-    "uncovered_bad_loans": "Dudosos menos todas las provisiones",
+    "uncovered_bad_loans": "Dudosos menos todas las provisiones, más adjudicados",
     "bad_loan_base": "Exposición de la morosidad", "bond_hedges": "Coberturas de los bonos",
     "bonds_book": "Bonos en libros", "bonds_fair_value": "Bonos a valor razonable",
     "cet1_requirement": "CET1 exigido", "cet1_ratio_printed": "Ratio CET1 publicada",

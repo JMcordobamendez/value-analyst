@@ -66,7 +66,8 @@ TABLE = {
         id="developer", name_es="promotora", **PROPERTY,
         judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     "bank": kinds.KindSpec(
-        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+        id="bank", name_es="banco", plural_es="bancos", block="bank",
+        **FINANCE | {"judgement_keys": ("banca.provisiones", "banca.depositos")},
         groups=(("check_result", "resultado"), ("credit", "crédito"),
                 ("capital_funding", "capital y financiación")),
         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
@@ -237,7 +238,7 @@ def test_the_ficha_names_a_bank():
 
 
 def test_the_first_page_is_chosen_by_the_block_of_the_analysis(monkeypatch):
-    assert set(FIRST_PAGES) == {"real_estate", "insurer"}
+    assert set(FIRST_PAGES) == {"real_estate", "insurer", "bank"}
     monkeypatch.setitem(FIRST_PAGES, "bank", lambda analysis, money, ratio, shares: ["the bank's page"])
     assert key_rows({"bank": {"rows": 1}}) == ["the bank's page"]
 

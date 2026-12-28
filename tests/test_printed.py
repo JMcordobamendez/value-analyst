@@ -154,8 +154,8 @@ GROUPS = {
     "reserves": ["past_claims_estimate", "risk_adjustment_confidence", "risk_adjustment_service_change"],
     "capital": ["invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement",
                 "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments"]}
-# read by a later task of the banks plan (the check, the block or the tables of a bank)
-READ_LATER = {"rote_printed", "efficiency_printed", "refinanced_loans", "nsfr", "insured_deposits"}
+# read only by the table of recorded figures (report.printed_tables), which takes every measure
+READ_LATER = {"efficiency_printed", "refinanced_loans", "nsfr", "insured_deposits"}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}

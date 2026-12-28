@@ -329,7 +329,7 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
     for piece in PIECES.values():
         note = with_pieces(note, piece.read_text(encoding="utf-8"))
     written = fill(note, run)
-    for key in [k for keys in BUSINESS_KEYS.values() for k in keys]:
+    for key in [k for kind in ("property_owner", "developer") for k in BUSINESS_KEYS[kind]]:
         assert f"[juicio: {key}=no_lo_se]" in written, key
     for table in ("metrics_real_estate", "printed_measures"):
         assert written.count(f"{{{{valor-table:{table}}}}}") == 1, table

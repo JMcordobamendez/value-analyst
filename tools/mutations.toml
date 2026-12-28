@@ -3362,14 +3362,6 @@ note = "a table without the check warns"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'if name in REVENUE_TABLES:'
-new = 'if True:'
-tests = ["tests/test_report.py"]
-note = "a table without revenue carries the ASC 606 note"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
 old = 'if name == "metrics_per_share" and guard:'
 new = 'if guard:'
 tests = ["tests/test_report.py"]
@@ -23909,15 +23901,6 @@ note = "a fetch with no price is stored over the price Josemi gave for that same
 
 [[mutation]]
 task = "p7-review-1b"
-file = "src/valor/report.py"
-old = '''             *client_funds_notes(analysis),
-             *by_rule(refused)]'''
-new = '''             *by_rule(refused)]'''
-tests = ["tests/test_report.py"]
-note = "the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it"
-
-[[mutation]]
-task = "p7-review-1b"
 file = "src/valor/keyfigures.py"
 old = '''or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")'''
 new = '''or False'''
@@ -30252,14 +30235,6 @@ note = "a range with one end is written"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))'''
-new = '''    years = set().union(*(cell_years(c.cell) for c in choices))'''
-tests = ["tests/test_summary_fcf.py"]
-note = "the years of the range do not reach the ASC 606 note"
-
-[[mutation]]
-task = "p9-13"
-file = "src/valor/report.py"
 old = '''    if not block or not block.get("apart"):
         return []
     line = contrast_line(analysis)[0]'''
@@ -35341,23 +35316,6 @@ old = "    if Decimal(printed) not in {v for quote in quotes for v in printed_va
 new = "    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote, marks)} and False:"
 tests = ["tests/test_owncash.py"]
 note = "the amount is never checked against the quotations"
-
-[[mutation]]
-task = "p9-11"
-file = "src/valor/report.py"
-old = '''        extra += by_rule(refused) + closing + without
-        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)'''
-new = '''        extra += by_rule(refused) + without
-        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)
-        extra += closing'''
-tests = ["tests/test_short_history.py"]
-note = "the closing line goes after the accounting basis lines"
 
 [[mutation]]
 task = "p9-11"
@@ -50611,14 +50569,6 @@ note = 'a conflict at the opening counts'
 [[mutation]]
 task = "bank-4a"
 file = "src/valor/metrics/bank.py"
-old = '''return calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),'''
-new = '''return calc(name, growth, equity.tangible_equity(g, y), equity.tangible_equity(g, y - 1),'''
-tests = ["tests/test_bank_traps.py"]
-note = 'no growth of a book below zero'
-
-[[mutation]]
-task = "bank-4a"
-file = "src/valor/metrics/bank.py"
 old = '''if mean.value is None and (mean.reason or "").startswith(CUTS):'''
 new = '''if False:'''
 tests = ["tests/test_bank_traps.py"]
@@ -50637,22 +50587,6 @@ new = '''_mean(g, "total_assets", y, _assets, ("total_assets", "net_interest_inc
 def cost_of_risk'''
 tests = ["tests/test_bank_traps.py"]
 note = 'IFRS 18 does not cut the assets'
-
-[[mutation]]
-task = "bank-4a"
-file = "src/valor/metrics/bank.py"
-old = '''("cost_of_risk", "loan_impairment"))'''
-new = '''("loan_impairment",))'''
-tests = ["tests/test_bank_traps.py"]
-note = 'the average of the loans asks cost_of_risk'
-
-[[mutation]]
-task = "bank-4a"
-file = "src/valor/metrics/bank.py"
-old = '''("cost_of_risk", "loan_impairment"))'''
-new = '''("cost_of_risk",))'''
-tests = ["tests/test_bank_traps.py"]
-note = 'the average of the loans asks loan_impairment'
 
 [[mutation]]
 task = "bank-4a"
@@ -51213,14 +51147,6 @@ note = 'a missing figure says how to record it'
 [[mutation]]
 task = "bank-7"
 file = "src/valor/printed.py"
-old = 'if parent_only and "perimeter" in said and group_quote is None:'
-new = 'if False:'
-tests = ["tests/test_bank_marks.py"]
-note = '''a group figure in the parent's document needs its passage'''
-
-[[mutation]]
-task = "bank-7"
-file = "src/valor/printed.py"
 old = 'check_on_page(pdf, group_page, [group_quote], BACKS)'
 new = 'pass'
 tests = ["tests/test_bank_marks.py"]
@@ -51236,27 +51162,11 @@ note = 'pdf-fetch --accounts parent marks'
 
 [[mutation]]
 task = "bank-7"
-file = "src/valor/metrics/blocks.py"
-old = 'and entry.get("group_page") is None):'
-new = 'and False):'
-tests = ["tests/test_bank_marks.py"]
-note = '''a record made before the parent's mark is not used'''
-
-[[mutation]]
-task = "bank-7"
 file = "src/valor/printed.py"
 old = 'url = docmarks.address_of(store, digest)'
 new = 'url = None'
 tests = ["tests/test_bank_marks.py"]
 note = 'a printed page gives its address to what is recorded from it'
-
-[[mutation]]
-task = "bank-7"
-file = "src/valor/docmarks.py"
-old = 'AND removed_at IS NULL AND group_page IS NULL'
-new = 'AND removed_at IS NULL'
-tests = ["tests/test_bank_marks.py"]
-note = 'a record with its passage is not asked again'
 
 [[mutation]]
 task = "bank-7"
@@ -52195,14 +52105,6 @@ note = "printing fetches nothing"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''if pages.page_count != len(piece):'''
-new = '''if False:'''
-tests = ["tests/test_bank_register.py"]
-note = "one page per block"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
 old = '''if offline:'''
 new = '''if False:'''
 tests = ["tests/test_bank_register.py"]
@@ -52331,16 +52233,6 @@ note = "the tagged periods are not read"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''        own = _heading_close("\n".join(block.text for block in blocks))
-'''
-new = '''        own = _heading_close("\n".join(block.text for block in blocks)) or close
-'''
-tests = ["tests/test_bank_register.py"]
-note = "a close that cannot be told is taken as asked"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
 old = '''if CLOSING.search(heading[:start]) and not MATURITY'''
 new = '''if not MATURITY'''
 tests = ["tests/test_bank_register.py"]
@@ -52385,14 +52277,6 @@ old = '''(?:NIIF|IFRS){_SPACE}(9|17)\b'''
 new = '''(?:NIIF|IFRS){_SPACE}(\d+)\b'''
 tests = ["tests/test_bank_names.py"]
 note = "any standard passes"
-
-[[mutation]]
-task = "bank-names"
-file = "src/valor/tokens.py"
-old = '''(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b'''
-new = '''(?:[Ff]ase|[Pp]ilar){_SPACE}(\d+)\b'''
-tests = ["tests/test_bank_names.py"]
-note = "any phase or pillar passes"
 
 [[mutation]]
 task = "bank-names"
@@ -52445,14 +52329,6 @@ note = "the lines below a dated heading move its close"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
-new = "if own is None:"
-tests = ["tests/test_bank_register.py"]
-note = "a later column header is ignored"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
 old = '''if any(INTERIM.search(line) for line in _front(root, blocks)):'''
 new = '''if False:'''
 tests = ["tests/test_bank_register.py"]
@@ -52479,14 +52355,6 @@ note = "a later line may name the company that files"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if AFTER_NAME.fullmatch(held[found.end():]):"
-new = "if True:"
-tests = ["tests/test_bank_register.py"]
-note = "a longer name is ours"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
 old = '''return True
             if found.start() and BEFORE_NAME.fullmatch(before):'''
 new = '''return True
@@ -52501,22 +52369,6 @@ old = ''' and not re.search(r"\b(?:de|del|of|grupo|group)$", before)'''
 new = ''''''
 tests = ["tests/test_bank_register.py"]
 note = "the parent named on the second line files"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = "if (any(hides for hides, _ in matched) or "
-new = "if (False or "
-tests = ["tests/test_bank_register.py"]
-note = "what the stylesheet hides is read"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = ''' or element.get("hidden") is not None'''
-new = ''''''
-tests = ["tests/test_bank_register.py"]
-note = "the hidden attribute is not read"
 
 [[mutation]]
 task = "bank-6"
@@ -52558,14 +52410,6 @@ old = '''                    raise RegisterError("register_page_size",'''
 new = '''                    print("register_page_size",'''
 tests = ["tests/test_bank_register.py"]
 note = "a page of another size is kept"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = '''len(blocks), served, _perimeter'''
-new = '''len(blocks), url, _perimeter'''
-tests = ["tests/test_bank_register.py"]
-note = "the address asked is recorded"
 
 [[mutation]]
 task = "dl-1"
@@ -52701,14 +52545,6 @@ note = "a style may use an address outside the file"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "if inside and prelude.lower() != \"all\":"
-new = "if False:"
-tests = ["tests/test_bank_register.py"]
-note = "a rule for screen or print alone passes"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
 old = "elif keyword not in (\"font-face\", \"page\", \"charset\", \"namespace\"):"
 new = "elif False:"
 tests = ["tests/test_bank_register.py"]
@@ -52733,14 +52569,6 @@ note = "an element it does not know passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "                _check_printed(pages, page, block, number)\n"
-new = "                pass\n"
-tests = ["tests/test_bank_register.py"]
-note = "the printed page is not looked at"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
 old = "if missing := _letters(block.text) - _letters(printed):"
 new = "if missing := None:"
 tests = ["tests/test_bank_register.py"]
@@ -52749,34 +52577,10 @@ note = "text that did not come out passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "        if not _seen(pixels, middle, page):"
-new = "        if False:"
-tests = ["tests/test_bank_register.py"]
-note = "a word that cannot be seen passes"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
 old = "if len(images) < block.images:"
 new = "if False:"
 tests = ["tests/test_bank_register.py"]
 note = "a picture that did not come out passes"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
-old = "if not _seen(pixels, rect, page) and ("
-new = "if False and ("
-tests = ["tests/test_bank_register.py"]
-note = "a picture that cannot be seen passes"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
-old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
-new = "if own is None or any(day > own for day in columns):"
-tests = ["tests/test_bank_register.py"]
-note = "a later close among words or far below is ignored"
 
 [[mutation]]
 task = "bank-review-2"
@@ -52801,14 +52605,6 @@ old = "year = f\"20{parts['y']}\" if len(parts[\"y\"]) == 2 else parts[\"y\"]"
 new = "year = parts[\"y\"]"
 tests = ["tests/test_bank_register.py"]
 note = "a short year is read as it stands"
-
-[[mutation]]
-task = "bank-review-2"
-file = "src/valor/pdf/register.py"
-old = "TITLE.match(line) and not sentence"
-new = "not sentence"
-tests = ["tests/test_bank_register.py"]
-note = "the perimeter is taken from any line"
 
 [[mutation]]
 task = "bank-review-2"
@@ -52877,98 +52673,10 @@ note = "content outside head and body is dropped"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "        if not _only_lines(_decoded(source, DRAWING)):"
-new = "        if False:"
-tests = ["tests/test_bank_register.py"]
-note = "any drawing passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "return (said.get(\"fill\") in (\"none\", \"transparent\") and"
-new = "return (True and"
-tests = ["tests/test_bank_register.py"]
-note = "a filled shape passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "said.get(\"stroke\", \"none\") != \"none\""
-new = "True"
-tests = ["tests/test_bank_register.py"]
-note = "a shape with no stroke passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = " and width is not None and float(width[1]) <= WIDEST_STROKE)"
-new = ")"
-tests = ["tests/test_bank_register.py"]
-note = "a stroke wide enough to cover passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
 old = "if d.type != \"declaration\" or d.lower_name not in SVG_STYLE:"
 new = "if d.type != \"declaration\":"
 tests = ["tests/test_bank_register.py"]
 note = "a filter in a style passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):"
-new = "                or False):"
-tests = ["tests/test_bank_register.py"]
-note = "any attribute of a drawing passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:"
-new = "if False:"
-tests = ["tests/test_bank_register.py"]
-note = "entities or an instruction pass"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "if root.tag != f\"{{{SVG}}}svg\" or any((e.text or \"\").strip() or (e.tail or \"\").strip()"
-new = "if root.tag != f\"{{{SVG}}}svg\" or any(False"
-tests = ["tests/test_bank_register.py"]
-note = "text in a drawing passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "if images > 1 or level >= SVG_LEVELS or not"
-new = "if level >= SVG_LEVELS or not"
-tests = ["tests/test_bank_register.py"]
-note = "a drawing with two pictures passes"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "if images > 1 or level >= SVG_LEVELS or not"
-new = "if images > 1 or not"
-tests = ["tests/test_bank_register.py"]
-note = "three levels of drawings pass"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "not _only_lines(_decoded(inner, DRAWING), level + 1):"
-new = "False:"
-tests = ["tests/test_bank_register.py"]
-note = "the drawing inside is not looked at"
-
-[[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "            images += _check_image(element, where)"
-new = "            _check_image(element, where)\n            images += 1"
-tests = ["tests/test_bank_register.py"]
-note = "a drawing counts as a picture that is missing"
 
 [[mutation]]
 task = "bank-review-3"
@@ -53019,14 +52727,6 @@ tests = ["tests/test_bank_register.py"]
 note = "any address is taken"
 
 [[mutation]]
-task = "bank-review-3"
-file = "src/valor/pdf/register.py"
-old = "    _register_address(served)"
-new = "    pass"
-tests = ["tests/test_bank_register.py"]
-note = "the address that served is not looked at"
-
-[[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
 old = 'if not (args.lei or (args.name and args.tax_id)):'
@@ -53057,36 +52757,6 @@ old = 'name=args.name, tax_id=args.tax_id, offline=config.offline)'
 new = 'name=args.name, tax_id=args.tax_id)'
 tests = ["tests/test_bank_cli.py"]
 note = 'offline downloads nothing'
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/cli.py"
-old = '_mark(config, digest, docmarks.REGISTER_PAGE, printed.url)'
-new = 'pass'
-tests = ["tests/test_bank_cli.py"]
-note = 'the page it prints is marked as ours, with its address'
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/cli.py"
-old = """    if args.accounts == "parent":
-        _mark(config, digest, docmarks.PARENT_ONLY)
-    _emit({"path": str(path), "sha256": digest"""
-new = """    _emit({"path": str(path), "sha256": digest"""
-tests = ["tests/test_bank_cli.py"]
-note = "the parent's page is marked so"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/cli.py"
-old = """        if not exc.final:
-            raise
-        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
-new = """        if False:
-            raise
-        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
-tests = ["tests/test_bank_cli.py"]
-note = 'only a final refusal says so'
 
 [[mutation]]
 task = "bank-7"
@@ -54747,14 +54417,6 @@ tests = ["tests/test_rental_income.py"]
 note = "a line of the accounts is said to be the rents"
 
 [[mutation]]
-task = "rents"
-file = "src/valor/report.py"
-old = "for code in (*DEBT_NOTES, RENTS_NOTE):"
-new = "for code in DEBT_NOTES:"
-tests = ["tests/test_rental_income.py"]
-note = "the rents are said beside the figure"
-
-[[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
 old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT,'
@@ -56264,8 +55926,8 @@ note = "an insurer is named where a row goes by rule"
 [[mutation]]
 task = "ins-11"
 file = "src/valor/report.py"
-old = 'if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):'
-new = 'if not analysis.get(REAL_ESTATE):'
+old = "if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK) or analysis.get(BANK_BLOCK)):"
+new = "if not (analysis.get(REAL_ESTATE) or analysis.get(BANK_BLOCK)):"
 tests = ["tests/test_insurer_tables.py"]
 note = "an insurer lists what was recorded"
 
@@ -56528,8 +56190,8 @@ note = "the return on equity of the table says it"
 [[mutation]]
 task = "ins-12"
 file = "src/valor/report.py"
-old = '''add(f"Precio / valor contable{hybrid} ({last})"'''
-new = '''add(f"Precio / valor contable ({last})"'''
+old = "else f\"Precio / valor contable{hybrid}\""
+new = "else \"Precio / valor contable\""
 tests = ["tests/test_insurer_graham.py"]
 note = "the price to book of the market table says it"
 
@@ -56548,14 +56210,6 @@ old = '''pon «({{valor:graham.not_applicable}} no aplicable)»'''
 new = '''pon nada'''
 tests = ["tests/test_insurer_graham.py"]
 note = "the note counts the criteria that do not apply"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
-new = '''        return value.startswith(want)'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a row whose label only starts with the cited label is taken for that label"
 
 [[mutation]]
 task = "p3-9"
@@ -56768,3 +56422,1956 @@ old = """            if latest["market"][key].get("reason") in unquoted:
 new = """            pass"""
 tests = ["tests/test_insurer_latest.py"]
 note = "a ratio over an EV that the rule refuses cannot be quoted"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''if name in REVENUE_TABLES or group == BANK_BLOCK:'''
+new = '''if True:'''
+tests = ["tests/test_report.py"]
+note = '''a table without revenue carries the ASC 606 note'''
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''
+             *client_funds_notes(analysis),
+             *by_rule(refused), *([BANK_RULED_WHY] if bank else [])]'''
+new = '''             *by_rule(refused), *([BANK_RULED_WHY] if bank else [])]'''
+tests = ["tests/test_report.py"]
+note = '''the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it'''
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''
+    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0])
+                          | cell_years(c.then[1] if c.then else None) for c in choices))'''
+new = '''    years = set().union(*(cell_years(c.cell) for c in choices))'''
+tests = ["tests/test_summary_fcf.py"]
+note = '''the years of the range do not reach the ASC 606 note'''
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''
+        extra += by_rule(refused) + closing + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if group == BANK_BLOCK:
+            extra += _bank_under_table(analysis, years)
+        if name in REVENUE_TABLES or group == BANK_BLOCK:
+            extra += basis_extra((int(y) for y in years), analysis)
+        elif name != "metrics_per_share":  # no figure per share is cut
+            extra += perimeter_extra((int(y) for y in years), analysis)
+'''
+new = '''
+        extra += by_rule(refused) + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if group == BANK_BLOCK:
+            extra += _bank_under_table(analysis, years)
+        if name in REVENUE_TABLES or group == BANK_BLOCK:
+            extra += basis_extra((int(y) for y in years), analysis)
+        elif name != "metrics_per_share":  # no figure per share is cut
+            extra += perimeter_extra((int(y) for y in years), analysis)
+        extra += closing
+'''
+tests = ["tests/test_short_history.py"]
+note = '''the closing line goes after the accounting basis lines'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''value = calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),'''
+new = '''value = calc(name, growth, equity.tangible_equity(g, y), equity.tangible_equity(g, y - 1),'''
+tests = ["tests/test_bank_traps.py"]
+note = '''no growth of a book below zero'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = """(\"cost_of_risk\", \"loan_impairment\"))
+"""
+new = """(\"loan_impairment\",))
+"""
+tests = ["tests/test_bank_traps.py"]
+note = '''the average of the loans asks cost_of_risk'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = """(\"cost_of_risk\", \"loan_impairment\"))
+"""
+new = """(\"cost_of_risk\",))
+"""
+tests = ["tests/test_bank_traps.py"]
+note = '''the average of the loans asks loan_impairment'''
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''if parent_only and group_quote is None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_marks.py"]
+note = "a group figure in the parent's document needs its passage"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/metrics/blocks.py"
+old = '''and entry.get("group_page") is None:'''
+new = '''and False:'''
+tests = ["tests/test_bank_marks.py"]
+note = "a record made before the parent's mark is not used"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''return _records(store, digest, "AND group_page IS NULL ")'''
+new = '''return _records(store, digest, "")'''
+tests = ["tests/test_bank_marks.py"]
+note = "a record with its passage is not asked again"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "        if document is not None and len(wanted) == len(span) == len(document.pages):"
+new = "        if document is not None:"
+tests = ["tests/test_bank_register.py"]
+note = "one page per block"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "                             \"\\n\".join(block.text for block in blocks))\n"
+new = "                             \"\\n\".join(block.text for block in blocks)) or close\n"
+tests = ["tests/test_bank_register.py"]
+note = "a close that cannot be told is taken as asked"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}([123])\b'
+new = '(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}(\d+)\b'
+tests = ["tests/test_bank_names.py"]
+note = "any phase or pillar passes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(everything))):"
+new = "if own is None:"
+tests = ["tests/test_bank_register.py"]
+note = "a later column header is ignored"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "        if after and not (form and said and"
+new = "        if True or not (form and said and"
+tests = ["tests/test_bank_register.py"]
+note = "a longer name is ours"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if hides and match[2] is None:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "what the stylesheet hides is read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if element.get(\"hidden\") is not None:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "the hidden attribute is not read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "return Printed(pdf, len(blocks), served, perimeter,"
+new = "return Printed(pdf, len(blocks), url, perimeter,"
+tests = ["tests/test_bank_register.py"]
+note = "the address asked is recorded"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "    raise _unknown(f\"the style has a rule only for «{query[:60]}»\")"
+new = "    return True"
+tests = ["tests/test_bank_register.py"]
+note = "a rule for screen or print alone passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "                    _check_printed(pages, page, block, number, drawings[at])\n"
+new = "                    pass\n"
+tests = ["tests/test_bank_register.py"]
+note = "the printed page is not looked at"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "        if not _seen(pixels, _band((x0, y0, x1, y1)), page):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a word that cannot be seen passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if _inside(rect, page.rect) and not _seen(pixels, rect, page) and ("
+new = "if False and ("
+tests = ["tests/test_bank_register.py"]
+note = "a picture that cannot be seen passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(everything))):"
+new = "if own is None or any(day > own for day in columns):"
+tests = ["tests/test_bank_register.py"]
+note = "a later close among words or far below is ignored"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "TITLE.match(line) and first.isupper() and not sentence"
+new = "first.isupper() and not sentence"
+tests = ["tests/test_bank_register.py"]
+note = "the perimeter is taken from any line"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if paints is None:"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "any drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if shape != \"line\" and fill not in"
+new = "    if False and fill not in"
+tests = ["tests/test_bank_register.py"]
+note = "a filled shape passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if stroke in (\"none\", \"transparent\") or"
+new = "if stroke in () or"
+tests = ["tests/test_bank_register.py"]
+note = "a shape with no stroke passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = " or float(width[1]) > WIDEST_STROKE"
+new = ""
+tests = ["tests/test_bank_register.py"]
+note = "a stroke wide enough to cover passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            if (local.startswith(\"on\") or"
+new = "            if (False and local.startswith(\"on\") or"
+tests = ["tests/test_bank_register.py"]
+note = "any attribute of a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if info.internalDTD is not None and any(True for _ in info.internalDTD.iterentities()):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "entities or an instruction pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        elif name not in (\"title\", \"desc\") and (element.text or \"\").strip():"
+new = "        elif False:"
+tests = ["tests/test_bank_register.py"]
+note = "text in a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "(None if images > 1 or level >= SVG_LEVELS"
+new = "(None if level >= SVG_LEVELS"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing with two pictures passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "(None if images > 1 or level >= SVG_LEVELS"
+new = "(None if images > 1"
+tests = ["tests/test_bank_register.py"]
+note = "three levels of drawings pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "else _drawing(_decoded(inner, DRAWING), level + 1))"
+new = "else False)"
+tests = ["tests/test_bank_register.py"]
+note = "the drawing inside is not looked at"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        return 0, int(paints)"
+new = "        return 1, int(paints)"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing counts as a picture that is missing"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    _register_address(served)\n    root"
+new = "    root"
+tests = ["tests/test_bank_register.py"]
+note = "the address that served is not looked at"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, printed.url)'''
+new = '''pass'''
+tests = ["tests/test_bank_cli.py"]
+note = "the page it prints is marked as ours, with its address"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''            docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    finally:'''
+new = '''            pass
+    finally:'''
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's page is marked so"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''        if exc.final:
+            todo = ('''
+new = '''        if True:
+            todo = ('''
+tests = ["tests/test_bank_cli.py"]
+note = "only a final refusal says so"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if abs(a - b) > ROTE_APART:'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''printed ROTE only when it differs'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if abs((new - old) - (new_without - old_without)) < EFFICIENCY_APART:'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''efficiency sentence only when the changes differ'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"]:
+        said += _bank_efficiency'''
+new = '''if True:
+        said += _bank_efficiency'''
+tests = ["tests/test_bank_report.py"]
+note = '''no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"] and facts["hedges"]'''
+new = '''if facts["hedges"]'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges: no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if old_book > old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges only when the latent loss fell'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if book - fair < old_book - old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no hedges sentence without a latent loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if block["first_year"] >= CYCLE_FROM:'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no crisis in the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"]:'''
+new = '''if facts["held_over_limit"] is not None:'''
+tests = ["tests/test_bank_report.py"]
+note = '''held for sale over the limit'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"] is None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''that it cannot be told what is held for sale is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["rules"] == "transitional":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''transitional rules'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["average"] == "closing":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''LCR at close'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''str(max(compared)[1])'''
+new = '''str(min(compared)[1])'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year of the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",'''
+new = '''"bank_charges_at_most", "bank_charges_not_added",'''
+tests = ["tests/test_bank_report.py"]
+note = '''«al menos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"payout_dividends_only", "payout_dividends_from_tag")'''
+new = '''"payout_dividends_from_tag")'''
+tests = ["tests/test_bank_report.py"]
+note = '''«solo dividendos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''result="un beneficio" if discontinued > 0 else "una pérdida",'''
+new = '''result="un beneficio",'''
+tests = ["tests/test_bank_report.py"]
+note = '''a loss is told as a loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f" ({_million_text(discontinued, currency)})" if discontinued'''
+new = '''f" ({_million_text(abs(discontinued), currency)})" if discontinued'''
+tests = ["tests/test_bank_report.py"]
+note = '''the amount keeps its sign'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if not any(computed):
+        return rows'''
+new = '''if True:
+        return rows'''
+tests = ["tests/test_bank_report.py"]
+note = '''a coverage of ours is not said to be the bank's'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/keyfigures.py"
+old = '''row("Ganancia (+) o pérdida (−) latente en bonos / CET1"'''
+new = '''row("Pérdida latente en bonos / CET1"'''
+tests = ["tests/test_bank_report.py"]
+note = '''the sign of the bond gap is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''own = f" ({words})" if any(bound) and not all(bound) else ""'''
+new = '''own = ""'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bound of one year only is said of that year'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''found[0] if len(found) == 1 else each'''
+new = '''found[0]'''
+tests = ["tests/test_bank_report.py"]
+note = '''the base by year only when it changes'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = "RULE_REASONS = frozenset({KIND_RULE, *(s.rule_out.reason for s in SPECS.values() if s.rule_out)})"
+new = "RULE_REASONS = frozenset({KIND_RULE})"
+tests = ["tests/test_bank_report.py"]
+note = "a row ruled out for a bank is named, not dashed"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f"por regla, {BANK_BY_RULE[1]}")'''
+new = '''f"por regla, {BANK_BY_RULE[0]}")'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank is not called a property company'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''*([BANK_RULED_WHY] if bank else [])]'''
+new = ''']'''
+tests = ["tests/test_bank_report.py"]
+note = '''why a bank is not shown them'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = "book = \"Precio / valor contable tangible\" if bank else"
+new = "book = \"Precio / valor contable\" if bank else"
+tests = ["tests/test_bank_report.py"]
+note = "the price of a bank is over tangible book"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = "if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK) or analysis.get(BANK_BLOCK)):"
+new = "if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):"
+tests = ["tests/test_bank_report.py"]
+note = "a bank has the table of recorded figures"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''if g.crossed(y, shown[-1], ("cost_of_risk", "loan_impairment")):'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year is not looked for across a cut'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''str(compared[0][1]) if cut else None'''
+new = '''None'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year says since when it was looked for'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if found := list(dict.fromkeys(name for _, name in said)):'''
+new = '''if len(found := list(dict.fromkeys(name for _, name in said))) > 1:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the base is said even when it does not change'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if any(has_value(cell) for cell in roe.values()):'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the ROE is told apart only where there is one'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''*([ACROSS_PERIMETER] if restated else []))'''
+new = '''*[])'''
+tests = ["tests/test_bank_report.py"]
+note = '''the growth over a merger says it is not comparable'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''*([ACROSS_PERIMETER] if restated else []))'''
+new = '''*[ACROSS_PERIMETER])'''
+tests = ["tests/test_bank_report.py"]
+note = '''and only over a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/reasons.py"
+old = '''"revenue_yoy": "Ventas, variación anual",'''
+new = ''''''
+tests = ["tests/test_report.py"]
+note = '''the yearly growth has a Spanish name'''
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/keyfigures.py"
+old = '''if found["years"] == "1":'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''a single comparable year is not called the worst of anything'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not any(_is_of(record, run, one) for record in own for one in cited):'
+new = 'if not cited:'
+tests = ["tests/test_bank_note.py"]
+note = "any citation of the paragraph is the basis"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if document not in same or not pages:'
+new = 'if not pages:'
+tests = ["tests/test_bank_note.py"]
+note = "a citation of another document"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return any(first <= page <= last and _within(quote, text) for page, text in passages)'
+new = 'return any(_within(quote, text) for page, text in passages)'
+tests = ["tests/test_bank_note.py"]
+note = "the passage on another page"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return any(first <= page <= last and _within(quote, text) for page, text in passages)'
+new = 'return any(first <= page <= last for page, text in passages)'
+tests = ["tests/test_bank_note.py"]
+note = "another passage of the same page"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'passages.append((record["definition_page"], record["definition"]))'
+new = 'pass'
+tests = ["tests/test_bank_note.py"]
+note = "the definition is a passage too"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] == latest]'
+new = 'own = [r for r in records if r["measure"] in basis[ref]]'
+tests = ["tests/test_bank_note.py"]
+note = "the record of another year"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if "company" not in r]'
+new = ']'
+tests = ["tests/test_bank_note.py"]
+note = "the record of another company"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if visible(m.start("cita"))]'
+new = ']'
+tests = ["tests/test_bank_note.py"]
+note = "a commented citation"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if start <= at < end and (marker := MARKER.match(text, at)):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a verified passage is a citation"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if (price or words) and not any(m[1] in RETURNS and _is_last(run, m) for m in held):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "price to book without ROTE"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if one.get("value") is not None]'
+new = ']'
+tests = ["tests/test_bank_note.py"]
+note = "a ROTE with no value is absent"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'concepts.setdefault(_concept_of(m[1]), []).append(m)'
+new = 'concepts.setdefault(m[1], []).append(m)'
+tests = ["tests/test_bank_note.py"]
+note = "a break is crossed by concept, not by reference"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'first = company.crossed(concept, yearly) if len(yearly) > 1 else None'
+new = 'first = None'
+tests = ["tests/test_bank_note.py"]
+note = "two years across a break"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if r.get("event") == PERIMETER]'
+new = 'if False]'
+tests = ["tests/test_bank_note.py"]
+note = "a merger cuts the totals"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '"tbv_growth_with_dividends", "payout", "cet1_ratio",'
+new = '"payout", "cet1_ratio",'
+tests = ["tests/test_bank_note.py"]
+note = "growth of book value per share is per share"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'self.changes = events_for(BANK, latest, conditions)'
+new = 'self.changes = events_for(BANK, 9999, conditions)'
+tests = ["tests/test_bank_note.py"]
+note = "a change not yet reported cuts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'anchors = [m for m in ANCHOR.finditer(text) if visible(m.start(3))]'
+new = 'anchors = list(ANCHOR.finditer(text))'
+tests = ["tests/test_bank_note.py"]
+note = "an anchor the reader does not see"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'names = {concept, *BUILT_ON.get(concept, ())}'
+new = 'names = {concept}'
+tests = ["tests/test_bank_note.py"]
+note = "a ratio moves with the lines it is built on"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a paragraph that says they are not comparable"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if concept == "cet1_ratio" and len(printed) > 1:'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "our CET1 ratio beside the printed one"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if other := sorted({k for k in BASES if len({q[k] for q in given if k in q}) > 1}):'
+new = 'if other := []:'
+tests = ["tests/test_bank_note.py"]
+note = "two bases of one concept"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not months_said and len({period for m in found if (period := _period_of(m))}) > 1:'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a quarter beside a year"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):'
+new = 'if True:'
+tests = ["tests/test_bank_note.py"]
+note = "parent against group in words"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
+new = 'if inside:'
+tests = ["tests/test_bank_note.py"]
+note = "one figure compares nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if out and (continued or opens_a_list or LOOKS_BACK.match(text, start)):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a list is compared as one"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'heads = [0, *(m.start() for m in SECTION.finditer(text) if visible(m.start())), len(text)]'
+new = 'heads = [0, len(text)]'
+tests = ["tests/test_bank_note.py"]
+note = "the return is in the section of the price"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'conditions |= {"insurer_inside"}'
+new = 'pass'
+tests = ["tests/test_bank_note.py"]
+note = "an insurer inside has its break"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'conditions = set(run["conditions"]) if "conditions" in run else set()'
+new = 'conditions = set()'
+tests = ["tests/test_bank_note.py"]
+note = "the conditions of the run"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''begun = self.begun.get(report)'''
+new = '''begun = None'''
+tests = ["tests/test_bank_note.py"]
+note = '''the standard of the report a figure comes from'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if concept not in UNCUT_BY_PERIMETER:'
+new = 'if concept not in PER_SHARE_LINES:'
+tests = ["tests/test_bank_note.py"]
+note = "a merger cuts no ratio at a date"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''return total is None or value is None or Decimal(value) > INSURER_INSIDE_SHARE * Decimal(total)'''
+new = '''return total is None or value is None or Decimal(value) >= Decimal(0)'''
+tests = ["tests/test_bank_note.py"]
+note = '''an insurer inside is over 3 % of the assets'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not found or found[-1].get("effect") == "absent":'
+new = 'if not found:'
+tests = ["tests/test_bank_note.py"]
+note = "a record that says there is none"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
+new = 'if NOT_COMPARABLE.search(said):'
+tests = ["tests/test_bank_note.py"]
+note = "not comparable between banks"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):'
+new = 'if not (PARENT.search(sentence) and GROUP.search(sentence)):'
+tests = ["tests/test_bank_note.py"]
+note = "what the parent gives is a part"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
+new = 'if inside and figures >= 2:'
+tests = ["tests/test_bank_note.py"]
+note = "parent compared with the group in words"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = '    _of_its_kind(live, run, result, passages)'
+new = '    pass'
+tests = ["tests/test_bank_note.py"]
+note = "the rule of a bank is joined to check-note"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = 'module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))'
+new = 'module = banknote'
+tests = ["tests/test_bank_note.py"]
+note = "the rule of a bank is of a bank alone"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):'
+new = 'for problem in module.problems(live.original, lambda at: True, run, passages):'
+tests = ["tests/test_bank_note.py"]
+note = "the rule does not read a comment"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):'
+new = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, ()):'
+tests = ["tests/test_bank_note.py"]
+note = "a verified passage gives the basis"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = 'if cell["value"] is None and cell.get("reason") == "bank_rule":'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a ruled-out figure is said as ruled out"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/judgements.py"
+old = '"banca.provisiones": ("prudentes", "justas", "insuficientes", UNKNOWN),'
+new = '"banca.provisiones": ASSESSMENT,'
+tests = ["tests/test_bank_note.py"]
+note = "the words of the provisions"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/judgements.py"
+old = '"banca.depositos": ("estables", "mixtos", "volatiles", UNKNOWN),'
+new = '"banca.depositos": ASSESSMENT,'
+tests = ["tests/test_bank_note.py"]
+note = "the words of the deposits"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/kinds.py"
+old = 'judgement_keys=("banca.provisiones", "banca.depositos")),'
+new = 'judgement_keys=()),'
+tests = ["tests/test_bank_note.py"]
+note = "the two judgements are of a bank"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/printrefs.py"
+old = '"volatiles": "volátiles", '
+new = ''
+tests = ["tests/test_printrefs.py"]
+note = "the word of the deposits is printed in Spanish"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        except RegisterError as exc:\n            blocks.append("
+new = "        except ZeroDivisionError as exc:\n            blocks.append("
+tests = ["tests/test_bank_register.py"]
+note = "one block spoils the document"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if all(block.not_read for block in blocks):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a document with no block read is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                if element in faulty:\n                    raise faulty[element]"
+new = "                pass"
+tests = ["tests/test_bank_register.py"]
+note = "a declaration it does not understand is read over"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if len(matched_faults) < len(wrong):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a rule that touches nothing it can name is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "text = \"\\n\".join(block.text for block in blocks if not block.not_read)\n    key"
+new = "text = \"\\n\".join(block.text for block in blocks)\n    key"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read identifies the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if blocks[0].not_read:  # a cover"
+new = "    if False:  # a cover"
+tests = ["tests/test_bank_register.py"]
+note = "a cover not read identifies the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "lines = _lines(\"\" if block.not_read else block.text)"
+new = "lines = _lines(block.text)"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read says the perimeter"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if _touches(page.rect if box is None else pymupdf.Rect(box), words):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing over text is drawn"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if not _inside(rect, page.rect) and _touches(rect & page.rect, words):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "an image that sticks out over text is read"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                    pages.delete_page(at)\n"
+new = "                    pass\n"
+tests = ["tests/test_bank_register.py"]
+note = "the text of a block not read stays in the PDF"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    return scaled or width is None"
+new = "    return width is None"
+tests = ["tests/test_bank_register.py"]
+note = "a scaled stroke is taken for thin"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if _zero(said.get(\"opacity\")):\n        return False"
+new = "    if False:\n        return False"
+tests = ["tests/test_bank_register.py"]
+note = "what paints nothing counts as paint"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "opaque = opaque or styled or _opaque_paint"
+new = "opaque = opaque or _opaque_paint"
+tests = ["tests/test_bank_register.py"]
+note = "a style sheet of a drawing is not counted as paint"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if rule.type != \"qualified-rule\" or \"url(\" in"
+new = "if \"url(\" in"
+tests = ["tests/test_bank_register.py"]
+note = "an at-rule in a drawing's style passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (d.type != \"declaration\" or d.lower_name not in PAINT"
+new = "if (d.type != \"declaration\""
+tests = ["tests/test_bank_register.py"]
+note = "a drawing's style says anything"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                   unread=tuple((n, block.unread)"
+new = "                   unread=() and tuple((n, block.unread)"
+tests = ["tests/test_bank_register.py"]
+note = "the pictures not read are not said"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return re.sub(r\" ?\\(?«[^»]*»\\)?\", \"\", reason)"
+new = "return reason"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read is quoted"
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''read `references/bank.md` now'''
+new = '''read the guide of banks'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the skill no longer sends the session to the guide of a bank'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''- **A bank, before `valor report-tables`.**'''
+new = '''- **Before the tables.**'''
+tests = ["tests/test_skill_bank.py"]
+note = 'step 3 no longer asks a bank for its records'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''`refinanced_loans`, `foreclosed_net`.'''
+new = '''refinanced and foreclosed.'''
+tests = ["tests/test_skill_bank.py"]
+note = 'a measure of a bank is not named in its guide'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''--value 61500 --scale millions'''
+new = '''--value 80675874 --scale thousands'''
+tests = ["tests/test_skill_bank.py"]
+note = 'an example holds the figure of a real bank'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''--rules transitional --as-of 2025-12-31'''
+new = '''--as-of 2025-12-31'''
+tests = ["tests/test_skill_bank.py"]
+note = 'a worked example the engine refuses: capital without its rules'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''## What never to say'''
+new = '''## Also'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the guide loses what is never said'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''`templates/note-bank.md`'''
+new = '''the pieces of a bank'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the skill no longer names the pieces of a bank'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/templates/note-bank.md"
+old = '''{{valor-table:metrics_bank}}'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the note of a bank has no table of its figures'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/templates/note-bank.md"
+old = '''[juicio: banca.depositos='''
+new = '''[deposits: '''
+tests = ["tests/test_skill_bank.py"]
+note = 'the note of a bank does not judge its deposits'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor sonnet loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-opus.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor opus loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-fable.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor fable loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''its `kind` is `bank`, `property_owner` or'''
+new = '''its `kind` is `property_owner` or'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor skips the theses when the run is of a bank'
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if any(one in (\"print\", \"all\") for one in queries):"
+new = "if any(one == \"all\" for one in queries):"
+tests = ["tests/test_bank_register.py"]
+note = "a rule for print is not applied"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if all(one == \"screen\" or one.startswith(\"screen \") for one in queries):"
+new = "    if True:"
+tests = ["tests/test_bank_register.py"]
+note = "a rule under any condition is ignored"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                          if _printed_media(s.get(\"media\") or \"all\"))"
+new = "                          )"
+tests = ["tests/test_bank_register.py"]
+note = "a style sheet for the screen is applied"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if after and not (form and said and"
+new = "if after and not (False and"
+tests = ["tests/test_bank_register.py"]
+note = "another legal form names the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "r\"(?: (?P<form>sa|sau|sl|slu|plc|nv)(?P<year> 20\\d\\d)?)?\""
+new = "r\"(?: (?P<form>sa|sau|sl|slu|plc|nv))?(?P<year> \\d+)?\""
+tests = ["tests/test_bank_register.py"]
+note = "a loose number after the name passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            below = ORDINAL.sub(\"\", below)\n"
+new = ""
+tests = ["tests/test_bank_register.py"]
+note = "an ordinal day is no date"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            found += _periods(below)\n"
+new = ""
+tests = ["tests/test_bank_register.py"]
+note = "a month or a financial year is no close"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if \",\" not in line[:m.start()]:"
+new = "        if True:"
+tests = ["tests/test_bank_register.py"]
+note = "the date of a signature is a close"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if not (len(line) <= TITLE_LINE and TITLE.match(line) and first.isupper() and not sentence"
+new = "    if not (len(line) <= TITLE_LINE and TITLE.match(line) and not sentence"
+tests = ["tests/test_bank_register.py"]
+note = "a wrapped sentence is a title"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if any(_dates(line)):\n        return True\n"
+new = "    return True\n"
+tests = ["tests/test_bank_register.py"]
+note = "a title with no date says the perimeter"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if STATEMENT.search(below):\n            return False"
+new = "        if False:\n            return False"
+tests = ["tests/test_bank_register.py"]
+note = "the date of the next title is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            return _words_beside_dates(below) <= WORDS_OF_A_COLUMN"
+new = "            return True"
+tests = ["tests/test_bank_register.py"]
+note = "a date in a sentence dates a title"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            refuse(f\"«{text[:40]}» is covered by something painted over it\")"
+new = "            pass"
+tests = ["tests/test_bank_register.py"]
+note = "a covered figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if at > span[\"seqno\"] and"
+new = "if"
+tests = ["tests/test_bank_register.py"]
+note = "what is painted before a text covers it"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            if path and (path.get(\"fill_opacity\") or 0) < LEAST_ALPHA:"
+new = "            if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a transparent fill covers"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                    path[key] *= alpha"
+new = "                    pass"
+tests = ["tests/test_bank_register.py"]
+note = "the opacity of a group is not seen"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2 and not light:"
+new = "if not light:"
+tests = ["tests/test_bank_register.py"]
+note = "a wide dark rule over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2 and not light:"
+new = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2:"
+tests = ["tests/test_bank_register.py"]
+note = "a white rule over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        elif kind not in (\"fill-image\", \"fill-shade\", \"fill-imgmask\"):"
+new = "        elif True:"
+tests = ["tests/test_bank_register.py"]
+note = "a picture over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if _contrast(pixels, _band((x0, y0, x1, y1))) < LEAST_CONTRAST:"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a nearly invisible text passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    least = PARTLY * sum(n for _, n in colours)"
+new = "    least = 0"
+tests = ["tests/test_bank_register.py"]
+note = "the darkest single pixel makes a contrast"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if span[\"size\"] < LEAST_SIZE:"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a tiny text passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    asked = only if only is not None else"
+new = "    asked = None if False else"
+tests = ["tests/test_bank_register.py"]
+note = "every block is printed when some are asked"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if not only or not only <= set(range(1, len(blocks) + 1)):"
+new = "        if not only:"
+tests = ["tests/test_bank_register.py"]
+note = "a block that is not there is asked"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if len(not_read) == len(asked):"
+new = "    if len(not_read) == len(blocks):"
+tests = ["tests/test_bank_register.py"]
+note = "a print of nothing but blocks not read is given"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if not wanted or len(wanted) < len(words):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a search with no words"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "and all(one in f\" {_searched(block.text)} \" for one in wanted)]"
+new = "and any(one in f\" {_searched(block.text)} \" for one in wanted)]"
+tests = ["tests/test_bank_register.py"]
+note = "one word of several is enough"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return _words(re.sub(r\"(?<=\\d)[.,](?=\\d)\", \"\", text))"
+new = "return _words(text)"
+tests = ["tests/test_bank_register.py"]
+note = "a part of a figure is found"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return line[start:start + CONTEXT].strip()"
+new = "return line"
+tests = ["tests/test_bank_register.py"]
+note = "the line of context is not cut"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)"
+new = "pass"
+tests = ["tests/test_bank_register.py"]
+note = "a page not printed says nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"\bno\s+admiten?\s+comparación|'
+new = 'r"'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«no admiten comparación» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"|\bimpiden?\s+compara\w+"'
+new = 'r"|"  "(?!)"'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«impide comparar» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"|\b(?:no|tampoco)\s+(?:'
+new = 'r"|\b(?:no)\s+(?:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«tampoco son comparables» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not months_said and len('
+new = 'if len('
+tests = ["tests/test_bank_note_sentences.py"]
+note = "three months and twelve said, and refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)'
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the whole is not the group"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'or LOOKS_BACK.match(text, start)'
+new = 'or False'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a paragraph that looks back is read alone"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if (m := NO_SUCH_RETURN.search(prose, start, end)) and not told and not NOT_ASKED.search(words):'
+new = 'if (m := None):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "ROCE in words passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not told and not NOT_ASKED.search(words):'
+new = 'and not told:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«no calculamos ROCE» is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not told and not NOT_ASKED'
+new = 'and not NOT_ASKED'
+tests = ["tests/test_bank_note.py"]
+note = "an anchored ROCE is told twice"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if TODAY.search(words) and (stale'
+new = 'if False and (stale'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "an old ratio said as today's passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and a[2] not in words), None)):'
+new = '), None)):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "an old ratio with its year is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''if _concept_of(a[1]) not in new
+                                                   and'''
+new = '''if True
+                                                   and'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the last year beside it is not seen"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if loans and GROSS.search(words) and not NET.search(words):'
+new = 'if False:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "gross for net passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not NET.search(words):'
+new = ':'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«netos y no brutos» is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if AGAINST_OTHERS.search('
+new = 'if None and AGAINST_OTHERS.search('
+tests = ["tests/test_bank_note_sentences.py"]
+note = "our ROTE against others needs nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and m[1] == ROTE]):'
+new = 'and m[1] in ()]):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "no ROTE is compared with others"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'words = PRICE_IN_WORDS.search(prose, start, end)'
+new = 'words = None'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a price in words passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if (price or words) and not any(m[1] in RETURNS and _is_last(run, m) for m in held):'
+new = 'if (price or words) and not any(m[1] in RETURNS for m in held):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a ROTE of any year stands beside a price"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'spans += [(start, end, " ") for start, end, _ in table_blocks(text)]'
+new = 'pass'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the words of a table are the note's"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'spans = [(m.start(), m.end(), " ") for p in (QUOTATION, MARKER)'
+new = 'spans = [(m.start(), m.end(), " ") for p in (MARKER,)'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the words of a quotation are the note's"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'r"\bCET(1)\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "CET1 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\bTier{_SPACE}([12])\b")'
+new = ')'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "Tier 1 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\b(?:NIIF|IFRS){_SPACE}(9|17)\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "NIIF 17 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\b(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}([123])\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "fase 3 is an uncited number"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/tokens.py"
+old = '(?:KM|CR|LIQ|IRRBB|CC)(1)'
+new = 'KM(1)'
+tests = ["tests/test_bank_names.py"]
+note = "the names of the tables of Pillar 3 ask for a source"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/tokens.py"
+old = '(?:[Ff]ase|[Ss]tage|[Pp]ilar)'
+new = '(?:[Ff]ase|[Pp]ilar)'
+tests = ["tests/test_bank_names.py"]
+note = "a stage asks for a source"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/report.py"
+old = "for code in (*DEBT_NOTES, *BANK_NOTES, RENTS_NOTE):"
+new = "for code in (*DEBT_NOTES, *BANK_NOTES):"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are said beside the figure"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
+new = '''    if not GROUP_SAID.search(passage):'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage of the group is not the figure's"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
+new = '''    if any(own in q or q in own for q in figures):'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage names the group"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''consolid|dependientes|subsidiar'''
+new = '''consolid|subsidiar'''
+tests = ["tests/test_bank_marks.py"]
+note = "each word that says group"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if (group_quote is None) != (group_page is None):'''
+new = '''    if False:'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage and its page go together"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if url is None and folder is not None:  # a page we printed'''
+new = '''    if folder is not None:  # a page we printed'''
+tests = ["tests/test_bank_marks.py"]
+note = "the address of the user beats that of the page"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''"SELECT id, company_id, measure, fiscal_year FROM printed_measure WHERE pdf_sha256 = ? "'''
+new = '''"SELECT id, company_id, measure, fiscal_year FROM printed_measure WHERE ? IS NOT NULL "'''
+tests = ["tests/test_bank_marks.py"]
+note = "only the records of the document marked"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''held = {row[0] for row in rows}'''
+new = '''held = {row[0] for row in rows} | set()
+    held |= {r[0] for r in store.conn.execute("SELECT mark FROM document_mark WHERE pdf_sha256 = ?", (digest,))}'''
+tests = ["tests/test_bank_marks.py"]
+note = "a mark removed is no longer read"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''        if done.rowcount and mark == PARENT_ONLY:'''
+new = '''        if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's mark goes from every copy of the page"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''            out["to_record_again"] = again(store, digest)'''
+new = '''            pass'''
+tests = ["tests/test_bank_cli.py"]
+note = "the records to make again are answered"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''again = docmarks.unproven if mark == docmarks.PARENT_ONLY else docmarks.records_of'''
+new = '''again = docmarks.unproven'''
+tests = ["tests/test_bank_cli.py"]
+note = "a replaced document asks for every record"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''    if not is_pdf:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_bank_cli.py"]
+note = "a file that is no PDF is not marked"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/pdf/importer.py"
+old = '''    if docmarks.PARENT_ONLY in docmarks.marks_of(store, digest):'''
+new = '''    if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's accounts are not imported"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''no_new_id=True'''
+new = '''no_new_id=False'''
+tests = ["tests/test_bank_cli.py"]
+note = "no random id in the PDF printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    os.environ["SOURCE_DATE_EPOCH"] = "0"'''
+new = '''    os.environ.pop("SOURCE_DATE_EPOCH", None)'''
+tests = ["tests/test_bank_cli.py"]
+note = "no time of day in the PDF printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''parent = args.accounts == "parent" or docmarks.parents_page(store, printed.url)'''
+new = '''parent = args.accounts == "parent"'''
+tests = ["tests/test_bank_cli.py"]
+note = "a new copy of the parent's page is the parent's"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''    if printed.perimeter == "solo" and args.accounts != "parent":'''
+new = '''    if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "a solo page is said to be the parent's"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''REGISTER_TODO = {"register_unreadable": SAVE_IT, "register_offline": SAVE_IT,'''
+new = '''REGISTER_TODO = {"register_offline": SAVE_IT,'''
+tests = ["tests/test_bank_cli.py"]
+note = "a failed download says what to do"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''        todo = SAVE_IT
+        if exc.final:'''
+new = '''        todo = ""
+        if exc.final:'''
+tests = ["tests/test_bank_cli.py"]
+note = "a refused redirect says what to do"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''"register_wrong_close": LOOK_AT_IT, '''
+new = ''''''
+tests = ["tests/test_bank_cli.py"]
+note = "a wrong close says what to look at"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/pdf/register.py"
+old = '("" if lei else NO_LEI)'
+new = '""'
+tests = ["tests/test_bank_register.py"]
+note = "a refusal with no LEI does not say to try with it"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/pdf/register.py"
+old = '("" if lei else NO_LEI)'
+new = 'NO_LEI'
+tests = ["tests/test_bank_register.py"]
+note = "a refusal with the LEI says to try with it"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''latest = max(years, default=None)'''
+new = '''latest = min(years, default=None)'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the definition is that of the latest year said'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''"metric.bank_efficiency": ("regulatory_charges",),'''
+new = '''"metric.bank_efficiency": _EFFICIENCY,'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ratio with levies needs the basis with levies'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''sentence = ATTRIBUTED.sub(" ", "".join(prose[a:b]))'''
+new = '''sentence = "".join(prose[a:b])'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the profit of the owners of the parent is the group's'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''la\s+matriz(?!\s+de\s+(?:riesgos|correlaci|transici|migraci))'''
+new = '''la\s+matriz'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a matrix of risks is no parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|sin\s+(?:sus\s+)?filiales'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''without its subsidiaries is the parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|(?:banco|entidad)\s+en\s+solitario'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the bank alone is the parent'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''repart\w+|aporta'''
+new = '''aporta'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''what the parent pays out is no comparison'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"|\bno\s+(?:estrictamente\s+|directamente\s+)?comparables\b|\bno\s+son\s+estrictamente\s+comparables",'''
+new = ''','''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''not comparable, said in two more ways'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''(?:rentabilidad|retorno|rendimiento)'''
+new = '''rentabilidad'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the return on capital by its other names'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|\bcarece\w*\s+de\s+sentido'''
+new = ''''''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ROCE that makes no sense is not asked'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|es\s+(?:una\s+)?(?:medida|cifra|ratio)\s+"
+    r"(?:útil|relevante|aplicable))'''
+new = ''')"
+    r"'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a ROCE that is no useful measure is not asked'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''(?!\s+(?!bancario|financiero)\w)'''
+new = '''(?!\s+\w)'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''the banking sector is the sector'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"\b(?:veces|vez\s+y\s+media|doble|triple|mitad|descuento|prima)\b"'''
+new = '''r"\b(?:veces)\b"'''
+tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
+note = '''a price as a discount or a multiple said in words'''
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
+new = '''        return value.startswith(want)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"

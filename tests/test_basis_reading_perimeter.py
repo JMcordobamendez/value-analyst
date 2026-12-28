@@ -343,5 +343,6 @@ def test_a_report_says_the_merger_under_each_table_it_cuts(world):  # noqa: F811
     # a bank keeps its lines of debt, so its balance sheet takes two pages; its market table has no ratio
     # left that reaches back across the merger: those over an EV are not shown by its rule
     assert {n for n, t in tables.items() if said in t} == {
-        "accounts_is", "accounts_bs_1", "accounts_bs_2", "accounts_cf", "metrics_returns", "metrics_cash",
-        "metrics_solidity", "metrics_growth", "metrics_stability"}
+        # a bank's balance takes two pages; its market table has no figure over several years
+        "accounts_is", "accounts_bs_1", "accounts_bs_2", "accounts_cf", "metrics_bank", "metrics_returns",
+        "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_stability"}
