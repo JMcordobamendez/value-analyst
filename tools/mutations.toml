@@ -58402,7 +58402,7 @@ task = "yield-decimals"
 note = "the yield that comes out at the price is shown with one decimal"
 file = "src/valor/report.py"
 old = '("implied_yield", "Rentabilidad que sale a ese precio", "pct_two"),'
-new = '("implied_yield", "Rentabilidad que sale a ese precio", "pct_two"),'
+new = '("implied_yield", "Rentabilidad que sale a ese precio", "pct"),'
 tests = ["tests/test_price_discount.py"]
 
 [[mutation]]
