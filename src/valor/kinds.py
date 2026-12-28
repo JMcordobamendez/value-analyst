@@ -16,8 +16,8 @@ GENERAL, PROPERTY_OWNER, DEVELOPER = "general", "property_owner", "developer"
 HOLDING = "holding"  # a candidate of the sum of the parts: never the kind of a company
 BANK, INSURER = "bank", "insurer"
 FINANCIAL = (BANK, INSURER)
-# No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
-NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
+# The kinds no command is answered yet: none. A plan that adds a kind closes it here until it is done.
+NOT_READY: frozenset[str] = frozenset()
 # ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
 LATER_INSURERS = ("reinsurer", "composite")
 

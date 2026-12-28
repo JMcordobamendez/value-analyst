@@ -155,10 +155,12 @@ def let_through(found: str, asked: str | None, stored: str | None) -> bool:
 
 
 def refusal(who: str, found: str, evidence: str) -> str:
-    """Why a financial company is not fetched. While banks are not open it reads as it did."""
+    """Why a financial company is not fetched. While its kind is not open it reads as it did."""
     said = f"{who} is a financial company ({found}: {evidence}): "
     if found == "bank" and "bank" not in kinds.NOT_READY:
         return said + "if it is a lender, run valor fetch again with --kind bank and --kind-reason"
+    if found == "insurer" and found not in kinds.NOT_READY:
+        return said + "it is not analysed until a person names its kind"
     return said + "banks and insurers are out of scope in phase 1"
 
 

@@ -34,22 +34,15 @@ def note_rules():
         pytest.fail("valor.insurernote is not written yet: the three note rules are Task 14", pytrace=False)
 
 
-# Red on purpose until the kind opens, which the user has not asked for: strict, and off once it is open.
-UNTIL_OPEN = pytest.mark.xfail(kinds.INSURER in kinds.NOT_READY, strict=True,
-                               reason="the insurer kind is still closed")
-
-
 def with_insurer_pieces() -> str:
     return with_pieces((SKILL / "templates" / "note.md").read_text(encoding="utf-8"),
                        PIECE.read_text(encoding="utf-8"))
 
 
-@UNTIL_OPEN
 def test_the_kind_is_open():
     assert "insurer" not in kinds.NOT_READY, "kinds.NOT_READY still holds insurer: it is opened at the end"
 
 
-@UNTIL_OPEN
 @pytest.mark.parametrize("path", [SKILL / "SKILL.md", ROOT / "plugin" / ".claude-plugin" / "plugin.json",
                                   ROOT / ".claude-plugin" / "marketplace.json"])
 def test_the_description_covers_non_life_insurers(path):
@@ -176,7 +169,6 @@ def test_each_auditor_has_the_theses_of_an_insurer(model):
     assert "1 is underwriting, 2 reserves, 3 capital" in text
 
 
-@UNTIL_OPEN
 def test_the_versions_of_the_plugin_are_those_of_this_change():
     found = json.loads((ROOT / "plugin" / ".claude-plugin" / "plugin.json").read_text(
         encoding="utf-8"))["version"]

@@ -10,7 +10,7 @@ from esef_support import LEI, fact
 from test_realestate import DEVELOPER_TOO, END, property_company
 
 from valor import cli, kinds, realestate
-from valor.cli import main
+from valor.cli import build_parser, main
 from valor.store import Store
 
 
@@ -59,8 +59,8 @@ def test_an_answer_that_changes_the_kind_is_not_announced_as_a_change(capsys, tm
 
 @pytest.mark.parametrize(("options", "error"), [
     (("--kind", "developer", "--kind-reason", "r"), "kind_not_ready"),
-    (("--kind", "bank", "--kind-reason", "r"), "kind_not_ready"),
-    (("--kind", "insurer", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "reinsurer", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "composite", "--kind-reason", "r"), "kind_not_ready"),
     (("--kind", "bank"), "usage"),
     (("--kind", "bank", "--also", "developer", "--kind-reason", "r"), "kind_refused"),
     (("--kind", "property_owner", "--also", "insurer", "--kind-reason", "r"), "kind_refused"),
@@ -153,3 +153,10 @@ def test_a_reinsurer_and_a_composite_are_not_analysed_yet(capsys, tmp_path, monk
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 3")
     assert code != 0 and out["error"] == "kind_not_ready", out
+
+
+def test_the_help_of_kind_names_the_five_kinds_a_person_may_answer():
+    sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+    (kind,) = [a for a in sub.choices["fetch"]._actions if a.dest == "kind"]
+    named = kind.help.split(":", 1)[1].split(", holding")[0]
+    assert named.strip() == "general, property_owner, developer, bank, insurer"

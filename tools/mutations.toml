@@ -27323,7 +27323,7 @@ note = "the reference makes the own cash replace the first basis"
 [[mutation]]
 task = "p8-14"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.9"'''
+old = '''version = "2026.10"'''
 new = '''version = "2026.8"'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the contract keeps the old version"
@@ -34899,7 +34899,7 @@ note = "the reference swaps the two own-cash codes with their clauses"
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.9"'''
+old = '''version = "2026.10"'''
 new = '''version = "2026.7"'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the contract keeps the version of Plan 8"
@@ -34907,16 +34907,16 @@ note = "the contract keeps the version of Plan 8"
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.9"'''
-new = '''version = "2026.9" # beneficio del propietario'''
+old = '''version = "2026.10"'''
+new = '''version = "2026.10" # beneficio del propietario'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the contract names the owner's profit"
 
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.9"'''
-new = '''version = "2026.9" # owner-earnings'''
+old = '''version = "2026.10"'''
+new = '''version = "2026.10" # owner-earnings'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the contract names owner-earnings (round 2)"
 
@@ -60464,3 +60464,43 @@ old = 'if treasury_scale is None and scale != "units" and treasury >= ordinary >
 new = 'if False:'
 tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
 note = "a forgotten treasury scale is not said"
+
+[[mutation]]
+task = "opening"
+file = "src/valor/kinds.py"
+old = "NOT_READY: frozenset[str] = frozenset()"
+new = "NOT_READY: frozenset[str] = frozenset({BANK})"
+tests = ["tests/test_kinds.py::test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_not_open", "tests/test_skill_bank_engine.py::test_the_kind_the_guide_names_is_answered"]
+note = "banks stay closed"
+
+[[mutation]]
+task = "opening"
+file = "src/valor/cli.py"
+old = "general, property_owner, developer, bank, insurer, holding"
+new = "general, property_owner, developer, insurer, holding"
+tests = ["tests/test_kind_cli.py"]
+note = "the help of --kind does not name bank"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "European non-life insurers with an ESEF report included."
+new = "ESEF report included."
+tests = ["tests/test_skill_insurer.py::test_the_description_covers_non_life_insurers[path0]"]
+note = "the description covers insurers (H)"
+
+[[mutation]]
+task = "opening"
+file = "src/valor/esef/scope.py"
+old = "if found == \"insurer\" and found not in kinds.NOT_READY:"
+new = "if False:"
+tests = ["tests/test_insurer_fetch.py"]
+note = "an open insurer is told it is out of scope"
+
+[[mutation]]
+task = "opening"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "description: \"Analyse"
+new = "description: Analyse"
+tests = ["tests/test_skill_front_matter.py"]
+note = "a description that no strict YAML reader takes"

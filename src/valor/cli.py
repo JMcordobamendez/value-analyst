@@ -3038,8 +3038,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
     s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
     # no choices: the engine judges the three (``realestate.choose``), so that a wrong one has its own code
-    s.add_argument("--kind", help="ESEF only: general, property_owner, developer, insurer, holding (not "
-                                  "ready) or auto (back to the rule)")
+    s.add_argument("--kind", help="ESEF only: general, property_owner, developer, bank, insurer, holding "
+                                  "(not ready) or auto (back to the rule)")
     s.add_argument("--also", help="ESEF only, with --kind: the second business (property_owner, developer "
                                   "or none)")
     s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")

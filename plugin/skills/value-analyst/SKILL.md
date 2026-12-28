@@ -1,6 +1,6 @@
 ---
 name: value-analyst
-description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
+description: "Analyse a listed company with value-investing criteria on top of the deterministic `valor` engine and deliver a checked Spanish note and PDF with no price target and no verdict. In: ordinary companies (SEC, ESEF or PDF), European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report, European lending banks with an ESEF report and European non-life insurers with an ESEF report included. Out: funds, holding companies, US banks, insurers and property companies, reinsurers and life insurers. Use when Josemi asks to analyse a company, a bank or an insurer included, to interrogate an existing note, or to review the PDF of a report."
 ---
 
 # value-analyst

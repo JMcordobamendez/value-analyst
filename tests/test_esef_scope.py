@@ -137,7 +137,7 @@ def test_finecobank_is_refused_before_anything_is_stored(tmp_path):
         fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "d", *load_ifrs(), lei, name="FinecoBank")
     assert str(refused.value) == (
         "FinecoBank is a financial company (bank: ifrs-full:DepositsFromCustomersAtAmortisedCost is "
-        "87.0 % of Assets at 2025-12-31): banks and insurers are out of scope in phase 1")
+        "87.0 % of Assets at 2025-12-31): if it is a lender, run valor fetch again with --kind bank and --kind-reason")
     assert store.companies() == []
 
 

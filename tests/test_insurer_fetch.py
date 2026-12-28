@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -240,17 +241,19 @@ def captive(root, value=2 * M, concept=CAPTIVE):
 def test_an_industrial_with_a_captive_is_refused_while_nobody_says_what_it_is(capsys, tmp_path):
     code, out = fetch(capsys, captive(tmp_path))
     assert (code, out["error"]) == (3, "out_of_scope"), out
-    assert "--kind general" in out["message"] and "--kind insurer" not in out["message"]
+    assert "--kind general" in out["message"] and "--kind insurer" in out["message"]
     assert detail(tmp_path) is None
 
 
 def test_an_insurer_is_told_of_its_kind_only_when_it_is_open(capsys, tmp_path, monkeypatch):
     root = filing(tmp_path)
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset({"bank", "insurer"}))
     code, out = fetch(capsys, root)
     assert out["message"].endswith("banks and insurers are out of scope in phase 1"), out
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
     code, out = fetch(capsys, root)
     assert code == 3 and "--kind insurer" in out["message"], out
+    assert "out of scope" not in out["message"], out
     assert "--kind general" not in out["message"]  # its liabilities are no small activity
 
 
@@ -327,11 +330,12 @@ def company(root, *extra, revenue=300, assets=1000, sales=True):
 
 
 def refused_for_good(capsys, root):
-    """Refused with and without the answer, with no command that would let it in, and nothing stored."""
+    """Refused with and without the answer, never offered as an ordinary company, and nothing stored: the only
+    kinds a refusal may name are the two of a financial company, each with its own check."""
     for kind in (None, "general"):
         code, out = fetch(capsys, root, kind)
         assert (code, out["error"]) == (3, "out_of_scope"), out
-        assert "--kind" not in out["message"], out["message"]
+        assert set(re.findall(r"--kind (\w+)", out["message"])) <= {"bank", "insurer"}, out["message"]
     assert detail(root) is None
 
 

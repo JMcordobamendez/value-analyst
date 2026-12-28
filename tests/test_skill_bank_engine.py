@@ -142,7 +142,6 @@ def test_the_report_prints_the_sentence_the_guide_quotes(start):
     assert start in printed, f"the report does not print «{start}…» yet (Task 9 of the banks plan)"
 
 
-@pytest.mark.xfail(strict=True, reason="waits for the opening of the kinds (Task 15)")
 def test_the_kind_the_guide_names_is_answered():
     assert "bank" not in kinds.NOT_READY, (
         "`--kind bank` still answers `kind_not_ready` (Task 15 of the banks plan): the guide must not ship "

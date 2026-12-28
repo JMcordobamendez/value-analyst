@@ -265,8 +265,8 @@ def test_the_description_covers_european_property_companies(path):
 def test_the_versions_moved():
     contract = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))
     plugin = json.loads((ROOT / "plugin" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert contract["version"] == "2026.9"
-    assert plugin["version"] == "0.5.0"
+    assert contract["version"] == "2026.10"
+    assert plugin["version"] == "0.6.0"
 
 
 def test_step_one_no_longer_refuses_a_property_company():

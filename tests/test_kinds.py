@@ -105,7 +105,7 @@ def test_a_kind_with_measures_of_its_own_says_its_names_and_three_groups(kind, n
 
 
 def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_not_open():
-    assert kinds.NOT_READY == {"bank", "insurer"} and kinds.FINANCIAL == ("bank", "insurer")
+    assert kinds.NOT_READY == frozenset() and kinds.FINANCIAL == ("bank", "insurer")
     assert [kinds.spec(k).pending_code for k in kinds.FINANCIAL] == ["bank_check_pending",
                                                                      "insurer_check_pending"]
     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
