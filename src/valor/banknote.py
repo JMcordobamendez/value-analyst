@@ -100,7 +100,7 @@ BASES = ("perimeter", "base", "rules", "average")  # the qualifiers that make tw
 NOT_COMPARABLE = re.compile(
     r"\bno\s+admiten?\s+comparación|\bno\s+(?:son|es|resultan?)\s+(?:homogéne[oa]s?|posible\s+compara\w+)"
     r"|\bimpiden?\s+compara\w+"
-    r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
+    r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?|sean?|fueran?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
     r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)"
     r"|\bdejan?\s+de\s+ser\s+comparables?"
     r"|\bno\s+(?:estrictamente\s+|directamente\s+)?comparables\b|\bno\s+son\s+estrictamente\s+comparables",
@@ -126,7 +126,10 @@ PARENT = re.compile(
 GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)", re.IGNORECASE)
 # «peor que el grupo»: the two are compared in words, and one figure is enough
 COMPARED = re.compile(r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior)\b[^.]*?\b(?:que|al?)\s+"
-                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
+                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)"
+                      # «distinto del que tiene el grupo», «distinto de la matriz»
+                      r"|\bdistint[oa]s?\s+(?:del?|al)\s+(?:que\s+\w+\s+)?(?:(?:el|la)\s+(?:del?\s+)?|del?\s+)?"
+                      r"(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
 # what one gives to the other is a part of it, not a comparison
 PART_OF = re.compile(r"\b(?:repart\w+|aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
 TYPED = re.compile(r"\d+(?:[.,]\d+)*\s*(?:%|millones|puntos)")
