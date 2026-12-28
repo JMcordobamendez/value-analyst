@@ -796,6 +796,11 @@ Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que l
 - **Una rentabilidad por ciudad o por sector con el año solo en el título se rechaza** (`image_year_not_named`).
   Qué: en una columna sin año, entre varias, el cociente no se acepta aunque el título diga el año. Es a
   propósito: esas columnas pueden ser «Importe» y «Saldo inicial», y una cifra mala dentro cuesta más que
-  diez rechazos. Coste: la cifra queda como hueco.
+  diez rechazos. Así, el rendimiento por zonas («Paris 8e | Total») con el año solo en el título no entra.
+  Coste: la cifra queda como hueco.
+- **Las palabras sin número que rechazan son una lista, y una lista no se cierra.** Qué: se rechazan el saldo
+  inicial («al inicio», «début de période»), lo reexpresado, los objetivos y las previsiones, «Pro forma»,
+  «Plan 2025» y «PF 2025»; «Publié» se admite. Otra palabra que diga lo mismo pasaría. Coste: una cifra de
+  otro año o que la empresa no ha publicado como tal; la quedan los peritos, que ven la imagen.
 - **Un número de dos cifras unido a otro que parece un mes es un año.** Qué: un tramo como «10-20 años» en un
   epígrafe usado por la comprobación se toma por octubre de 2020 y rechaza la tabla. Coste: un hueco.

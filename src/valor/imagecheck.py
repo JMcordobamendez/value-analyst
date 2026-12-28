@@ -89,6 +89,8 @@ PREVIOUS = re.compile(r"(?i)\b(?:previous|prior|preceding|comparative|comparison
                       r"|precedente|comparativ[oa]|opening|beginning|brought forward|b/f"
                       r"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\w*"
                       r"|vorjahr\w*|vorperiode\w*|précédente?s?|antérieure?s?|balance forward"
+                      r"|(?:al )?(?:inicio|principio) del?|début d[eu']"
+                      r"|restated|retraitée?s?|reexpresad[oa]s?"
                       r"|balance at (?:the )?start|(?:initial|starting) balance|solde initial"
                       r"|last (?:fy|financial year|fiscal year|period)|year before|earlier (?:year|period))\b"
                       r"|\b[ny]\s*-\s*1\b")
@@ -101,8 +103,11 @@ PART_YEAR = re.compile(
 FORECAST = re.compile(
     r"(?i)(?:(?<!\d)(?:19|20)\d\d|\bfy\s*'?\d\d)\s*\(?[efb]\)?(?![a-z0-9])|(?<![\d.,])\d\d[ef](?![a-z0-9])"
     r"|\b(?:forecast|budget|target|guidance|outlook|projected|projection|expected|provisional|previsión"
-    r"|prevision|previsiones|presupuesto|objetivo)\b"
+    r"|prevision|previsiones|presupuesto|objetivo|objectif|previst[oa]s?|prévisionnel\w*)\b"
     r"|\bestimate[ds]?\b(?!\s+(?:rental|erv))|\bestimad[oa]s?\b")
+# not what the company reported, wherever it is said
+NOT_REPORTED = re.compile(
+    r"(?i)\bpro[\s-]*forma\b|\bplan\s*'?(?:19|20)\d\d\b|\bpf\s*'?(?:(?:19|20)\d\d|\d\d)\b")
 # in a title: «and outlook», and the day it was published, say nothing of the table
 ASIDE = re.compile(
     r"(?i)(?:\band|&|\by)\s+outlook\b|\b(?:published|publicado)\b[^\d]{0,20}?"
@@ -317,6 +322,8 @@ def _of_the_year(text: str, fiscal_year: int, close: date, what: str, *, one_yea
         raise ImageError("image_year_not_named", f"the {what} {text!r} has a number that may be another "
                          "year, a day or a note mark: record nothing from this picture and leave the figure "
                          "as a gap with this reason")
+    if NOT_REPORTED.search(said):
+        raise ImageError("image_year_mismatch", f"the {what} {text!r} is not what the company reported")
     if PART_YEAR.search(said) or (forecasts and FORECAST.search(said)) or any(
             month != close.month or day not in (None, close.day) for day, month in _days_and_months(said)):
         raise ImageError("image_year_mismatch", f"the {what} {text!r} is not of the year that closes on "
