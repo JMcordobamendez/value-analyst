@@ -290,7 +290,8 @@ KINDS: dict[str, tuple[Decimal, int, str]] = {
     "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, ""),
     # price over net asset value: one decimal would show a discount of 0,86 as 0,9
     "times_two": (Decimal(1), 2, "x"),
-    # a bank: a cost of risk or a return on assets needs two decimals; a headroom is in points
+    # a bank: a cost of risk or a return on assets needs two decimals; a headroom is in points. So does a
+    # yield of the properties: the yield asked moves in steps of 0,25 points, so 3,75 is not 3,8
     "pct_two": (PERCENT, 2, " %"), "points": (PERCENT, 1, " puntos"),
     # a negative net debt is net cash: shown as such, with its absolute value
     "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
@@ -649,6 +650,13 @@ PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "sh
                  "per_share": ("plain", "per_share")}
 
 
+def printed_kind(definition: MeasureDef) -> tuple[str, str]:
+    """The kind and the unit a recorded figure is shown with: that of its unit, and two decimals for the
+    yield of the properties."""
+    kind, unit = PRINTED_KINDS[definition.unit]
+    return ("pct_two" if definition.id == "net_initial_yield" else kind), unit
+
+
 def _typed(figure: str) -> str:
     """A figure as it was typed, with the separators of Spanish."""
     value = typed_value(figure)
@@ -691,7 +699,7 @@ def document_notes(entry: Mapping[str, Any]) -> list[str]:
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
                  cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
-    kind, unit = PRINTED_KINDS[definition.unit]
+    kind, unit = printed_kind(definition)
     scale, places, suffix = KINDS[kind]
     left_out = str(cell.get("reason") or "").startswith((UNQUALIFIED, AGAINST_TAG))
     if left_out:
@@ -1072,8 +1080,8 @@ DISCOUNT_ROWS = (
     ("nav_per_share", "Valor neto de los activos por acción, según la empresa", "plain"),
     ("price", "Precio", "plain"),
     ("paid_over_property", "Valor de los inmuebles que paga el precio, frente al del balance", "pct"),
-    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),
-    ("implied_yield", "Rentabilidad que sale a ese precio", "pct"),
+    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct_two"),
+    ("implied_yield", "Rentabilidad que sale a ese precio", "pct_two"),
     ("nav_yield_up_025", "Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "plain"),
     ("nav_yield_up_050", "Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "plain"),
     ("nav_yield_up_100", "Valor neto por acción si la rentabilidad exigida sube 1 punto", "plain"),

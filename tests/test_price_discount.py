@@ -17,7 +17,7 @@ from valor.analysis import analyse
 from valor.fx import FxBook
 from valor.reasons import RAW_CODE, cell_sentence, name_es
 from valor.references import build_references
-from valor.report import TABLE_ORDER, price_discount_tables, unknowns_tables
+from valor.report import TABLE_ORDER, price_discount_tables, printed_tables, unknowns_tables
 from valor.store import QuoteRow
 
 D = Decimal
@@ -467,8 +467,8 @@ def test_the_table_has_its_rows_and_closing_lines():
         ["Valor neto de los activos por acción, según la empresa", "10,00 P½J"],
         ["Precio", "8,00 Q"],
         ["Valor de los inmuebles que paga el precio, frente al del balance", "-10,0 % QP½J"],
-        ["Rentabilidad inicial neta, según la empresa", "4,5 % P½J"],
-        ["Rentabilidad que sale a ese precio", "5,0 % QP½J"],
+        ["Rentabilidad inicial neta, según la empresa", "4,50 % P½J"],
+        ["Rentabilidad que sale a ese precio", "5,00 % QP½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "8,95 P½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "8,00 P½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 1 punto", "6,36 P½J"]]
@@ -526,9 +526,29 @@ def test_the_five_figures_can_be_cited_from_the_prose():
                             dict.fromkeys(("passed", "covered", "failed", "unknown", "of"), 0),
                             {"available": False})
     assert refs["market.paid_over_property"]["values"]["current"]["text"] == "-10,0 % QP½J"
-    assert refs["market.implied_yield"]["values"]["current"]["text"] == "5,0 % QP½J"
+    assert refs["market.implied_yield"]["values"]["current"]["text"] == "5,00 % QP½J"
     assert refs["market.nav_yield_up_050"]["values"]["current"]["text"] == "8,00 EUR P½J"
-    assert refs["printed.net_initial_yield"]["values"]["2025"]["text"] == "4,5 % P½J"
+    assert refs["printed.net_initial_yield"]["values"]["2025"]["text"] == "4,50 % P½J"
+
+
+def test_a_yield_of_the_properties_is_shown_with_two_decimals():
+    """The yield asked moves in steps of 0,25 points: with one decimal 3,75 % reads as 3,8 %."""
+    found = analysis([*nav_entries(), niy("0.0375"), with_entry(entry("ltv", 2025, value="0.3125"))])
+    shown = {row[0]: row[1] for row in rows(table_of(found))}
+    assert shown["Rentabilidad inicial neta, según la empresa"].startswith("3,75 % ")
+    assert shown["Rentabilidad que sale a ese precio"].startswith("4,17 % ")  # 0.0375 / 0.9
+    # nothing else moves: the other percentage of the same table keeps one decimal
+    assert shown["Valor de los inmuebles que paga el precio, frente al del balance"].startswith("-10,0 % ")
+    printed = {row[0]: row[2] for row in rows(printed_tables(found)["printed_measures"])}
+    assert printed["Rentabilidad inicial neta de los inmuebles, según la empresa"].startswith("3,75 % ")
+    other = next(value for label, value in printed.items() if label.startswith("Deuda"))
+    assert other.startswith("31,2 % ") or other.startswith("31,3 % ")
+    refs = build_references(found, {"currency": "EUR", "fiscal_years": [], "lines": []},
+                            dict.fromkeys(("passed", "covered", "failed", "unknown", "of"), 0),
+                            {"available": False})
+    assert refs["printed.net_initial_yield"]["values"]["2025"]["text"].startswith("3,75 % ")
+    assert refs["market.implied_yield"]["values"]["current"]["text"].startswith("4,17 % ")
+    assert refs["market.paid_over_property"]["values"]["current"]["text"].startswith("-10,0 % ")
 
 
 def test_the_table_goes_after_the_recorded_figures():

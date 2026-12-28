@@ -72,7 +72,7 @@ def built(tmp_path_factory):
 def test_the_run_has_the_table_and_its_figures(built):
     found, _, _ = built
     table = found["tables"]["price_discount"]
-    assert "| Rentabilidad inicial neta, según la empresa | 4,6 %" in table
+    assert "| Rentabilidad inicial neta, según la empresa | 4,60 %" in table
     assert "cotización del 2026-10-20" in table and "balance a 2025-12-31" in table
     assert found["references"]["market.implied_yield"]["values"]["current"]["value"] is not None
 
