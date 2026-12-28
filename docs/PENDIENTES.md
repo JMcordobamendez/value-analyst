@@ -804,3 +804,26 @@ Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que l
   otro año o que la empresa no ha publicado como tal; la quedan los peritos, que ven la imagen.
 - **Un número de dos cifras unido a otro que parece un mes es un año.** Qué: un tramo como «10-20 años» en un
   epígrafe usado por la comprobación se toma por octubre de 2020 y rechaza la tabla. Coste: un hueco.
+
+## Al abrir bancos y aseguradoras (2026-12-28)
+
+Lo que se probó con informes reales: Bankinter, Unicaja e ING de principio a fin (cifras a mano iguales que las del
+motor), seis aseguradoras y las dos cifras en imagen de Colonial. Falta una nota completa, con interrogatorio, de un
+banco y de una aseguradora. Límites conocidos:
+
+- **La pregunta «¿esa línea de préstamos lleva bonos?» se puede contestar con una frase que no viene al caso.** Qué:
+  el motor exige un pasaje y rechaza el que nombra títulos de deuda, pero no entiende si el pasaje contesta. Coste:
+  un banco que viva de comisiones podría entrar; los auditores leen la cita.
+- **Una definición de otra medida se acepta.** Qué: en Bankinter la cobertura entró con la frase de la morosidad.
+  La guía lo avisa; el motor no lo comprueba. Coste: una nota al pie equivocada, no la cifra.
+- **El capital exigido puede ser el del año anterior.** Qué: se anotó el 8,36 % de diciembre de 2024 para el cierre
+  de 2025. La guía lo avisa; el motor no lee la fecha de la cita. Coste: unas décimas en el margen de capital.
+- **Una aseguradora de ahorro con un saldo NIIF y unas primas por debajo del 10 % entraría con `--kind general`.**
+  Coste: se analizaría como empresa normal, después de que una persona lo pida.
+- **Una fila corta sigue sin poder citarse en la prosa de la nota**, salvo que sea la cita del propio registro.
+- **Presentación.** La casilla «Valor contable tangible por acción más dividendos» no dice que es un crecimiento; la
+  columna «Página» de las cifras copiadas no dice de qué documento; la prosa repite el identificador de 64 letras.
+- **Tres filas de mutación no guardan nada** (`bank-10` «Tier 1» y «NIIF 17», `fin-12` «the table of stability»): las
+  dos primeras apuntan a nombres que `NAMES` ya deja libres; la tercera, a una línea que ya no escribe nada.
+- **Las copias congeladas de las seis aseguradoras no están en el repositorio**: `filings.xbrl.org` no respondió la
+  noche del 27 al 28. Su prueba pasa con las copias locales. Orden: `tools/capture_esef.py`.
