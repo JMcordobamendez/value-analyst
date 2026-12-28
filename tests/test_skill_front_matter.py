@@ -1,5 +1,6 @@
-"""The front matter of the skill and of each agent is YAML that a strict reader takes. PyYAML is no dependency of
-the engine, so what is checked is what breaks an unquoted value: «: » and « #», or an indicator at its start."""
+"""The front matter of the skill and of each agent is YAML that a strict reader takes. PyYAML is no
+dependency of the engine, so what is checked is what breaks an unquoted value: «: » and « #», or an
+indicator at its start."""
 
 from __future__ import annotations
 
