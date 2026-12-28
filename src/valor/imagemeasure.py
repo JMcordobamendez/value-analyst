@@ -134,7 +134,7 @@ def judge(measure: printed.MeasureDef, one: imageread.Reading, two: imageread.Re
     """Every gate that needs only the two readings, the names and the accounts: the one the record passes
     and the one it is checked against again."""
     imageread.compare(one, two, imagecheck.cells_of(want))
-    imagecheck.check_names((one, two), want, fiscal_year, measure.id, measure.image_needs,
+    imagecheck.check_names((one, two), want, measure.id, measure.image_needs,
                            measure.image_refuses, measure.image_title_refuses, measure.image_siblings)
     text = imageread.cell_at(one, *want.cell)
     if measure.unit == "fraction" and imageread.figure(text).negative:

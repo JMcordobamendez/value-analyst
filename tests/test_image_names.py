@@ -211,3 +211,67 @@ def test_a_record_made_before_the_rule_is_judged_by_it(world, tmp_path, monkeypa
     finally:
         ctx.store.close()
     assert [code for code, _ in recheck(entry)] == ["image_row_refused"]
+
+
+# the two blocks of one table, as both readers wrote it: «Exclude:» heads the debt and says nothing below
+BLOCKS = [
+    ("Include:", ("", "", "", "", "")),
+    ("Borrowings from Financial Institutions", ("300", "-", "163", "-", "463")),
+    ("Commercial paper", ("-", "-", "-", "-", "-")),
+    ("Hybrids", ("-", "-", "-", "-", "-")),
+    ("Bond Loans", ("4,823", "-", "-", "-", "4,823")),
+    ("Foreign Currency Derivatives", ("-", "-", "-", "-", "-")),
+    ("Net Payables", ("180", "-", "0", "(16)", "164")),
+    ("Owner-occupied property (debt)", ("-", "-", "-", "-", "-")),
+    ("Current accounts (Equity characteristic)", ("-", "-", "-", "-", "-")),
+    ("Exclude:", ("-", "-", "-", "-", "-")),
+    ("Cash and cash equivalents", ("150", "-", "11", "(23)", "138")),
+    ("Net Debt (a)", ("5,152", "-", "152", "8", "5,312")),
+    ("Include:", ("", "", "", "", "")),
+    ("Owner-occupied property", ("89", "-", "-", "-", "89")),
+    ("Investment properties at fair value", ("11,392", "-", "387", "(986)", "10,793")),
+    ("Properties held for sale", ("458", "-", "-", "-", "458")),
+    ("Properties under development", ("-", "-", "-", "-", "-")),
+    ("Intangibles", ("6", "-", "-", "-", "6")),
+    ("Net Receivables", ("-", "-", "-", "-", "-")),
+    ("Financial assets", ("-", "-", "-", "-", "-")),
+    ("Total Property Value (b)", ("11,945", "-", "387", "(986)", "11,345")),
+    ("LTV (a/b)", ("43.1%", "", "", "", "46.8%")),
+    ("Proforma LTV (a/b) 1", ("41.7%", "", "", "", "45.4%")),
+    ("LTV Droits Inclus (DI)", ("40.8%", "", "", "", "44.2%")),
+    ("Proforma LTV Droits Inclus (DI) 1", ("39.5%", "", "", "", "42.8%")),
+]
+
+
+def two_blocks(rows=BLOCKS):
+    return Table("December 2025", SCOPES, tuple(rows), unit_text="In million euros")
+
+
+@pytest.mark.parametrize("second", [("", "", "", "", ""), ("-", "-", "-", "-", "-")], ids=["empty", "dashes"])
+def test_the_heading_of_another_block_says_nothing_of_a_row(second):
+    rows = [*BLOCKS[:12], ("Include:", second), *BLOCKS[13:]]
+    assert minority("Non controlling interest", "986", two_blocks(rows)).value == Decimal(986)
+
+
+@pytest.mark.parametrize("row, column, typed", [
+    ("Investment properties at fair value", "Group as reported 2025", "11392"),
+    ("Investment properties at fair value", "Share of material associates", "387"),
+    ("Investment properties at fair value", "Combined 2025", "10793"),
+    ("Cash and cash equivalents", "Non controlling interest", "23"),
+    ("Total Property Value (b)", "Non controlling interest", "986")])
+def test_the_other_cells_of_the_two_blocks_stay_out(row, column, typed):
+    refused(lambda: minority(column, typed, two_blocks(), row=row))
+
+
+@pytest.mark.parametrize("over", [
+    [("Exclude:", ("-", "-", "-", "-", "-"))],
+    [("Exclude:", ("", "", "", "", "")), ("Property", ("", "", "", "", ""))],  # one under another
+    [("Exclude:", ("", "", "", "", "")), ("Other property", ("89", "-", "-", "-", "89"))],
+    # a row of dashes is no new block: what heads it still heads the rows below
+    [("Exclude:", ("", "", "", "", "")), ("Land", ("89", "-", "-", "-", "89")),
+     ("Hybrids", ("-", "-", "-", "-", "-")), ("Offices", ("6", "-", "-", "-", "6"))],
+], ids=["nearest", "stacked", "over a row", "past a row of dashes"])
+def test_the_heading_of_its_own_block_still_counts(over):
+    rows = [*BLOCKS[:12], *over, *BLOCKS[14:]]
+    said = refused(lambda: minority("Non controlling interest", "986", two_blocks(rows)))
+    assert "'Exclude:'" in said

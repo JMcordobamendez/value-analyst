@@ -269,18 +269,19 @@ def _above(reading: Reading, at: int, fiscal_year: int) -> list[str]:
     return found
 
 
-def _block(reading: Reading, at: int, fiscal_year: int) -> list[str]:
-    """Every heading that may say what a row is: the rows with no number in any cell above it (a heading may
-    carry the unit in them), up to the stack that holds a year or a date. That one is taken whole: what heads
-    the date heads the block."""
-    found, dated = [], False
+def _block(reading: Reading, at: int) -> list[str]:
+    """What heads the block of a row: the nearest run of headings above it, those one under another together.
+    A farther one, past a row of figures, heads another block. Any row with no number is read as a heading
+    (it may carry the unit or dashes), but only one of empty cells, or ending in «:», closes the run: a row
+    of dashes among the figures is a row of the block."""
+    found, closed = [], False
     for row in reversed(reading.rows[:at]):
         if any(figure(c).run for c in row.cells):
-            if dated:
+            if closed:
                 break
             continue
         found.append(row.label)
-        dated = dated or _dated(row.label, fiscal_year)
+        closed = closed or not any(row.cells) or row.label.endswith(":")
     return found
 
 
@@ -312,7 +313,7 @@ def _lists_it_too(text: str, needs: Sequence[Sequence[str]], siblings: Sequence[
     return all(_said(group, text) for group in needs)
 
 
-def check_names(readings: Sequence[Reading], asked: Asked, fiscal_year: int, measure: str,
+def check_names(readings: Sequence[Reading], asked: Asked, measure: str,
                 needs: Sequence[Sequence[str]], refuses: Sequence[str], title_refuses: Sequence[str],
                 siblings: Sequence[str]) -> None:
     """Nothing the table says of the figure makes it another one: its row, the headings of its block, its
@@ -320,7 +321,7 @@ def check_names(readings: Sequence[Reading], asked: Asked, fiscal_year: int, mea
     for reading in readings:
         row, column = asked.cell
         at = _row(reading, row)
-        names = [reading.rows[at].label, *_block(reading, at, fiscal_year),
+        names = [reading.rows[at].label, *_block(reading, at),
                  reading.columns[_column(reading, column)]]
         for name in names:
             if word := _said(refuses, _words(name)):

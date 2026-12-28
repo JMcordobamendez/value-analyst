@@ -50891,7 +50891,7 @@ note = "a company stored with no figure of insurance is analysed"
 [[mutation]]
 task = "img-4"
 file = "src/valor/imagemeasure.py"
-old = "    imagecheck.check_names((one, two), want, fiscal_year, measure.id, measure.image_needs,\n                           measure.image_refuses, measure.image_title_refuses, measure.image_siblings)\n"
+old = "    imagecheck.check_names((one, two), want, measure.id, measure.image_needs,\n                           measure.image_refuses, measure.image_title_refuses, measure.image_siblings)\n"
 new = ""
 tests = ["tests/test_image_measure.py"]
 note = "the topped-up figure is recorded as the plain yield"
@@ -51791,15 +51791,15 @@ note = "a row of a table defines a figure of a picture"
 [[mutation]]
 task = "img-names"
 file = "src/valor/imagecheck.py"
-old = "        if any(figure(c).run for c in row.cells):\n            if dated:"
-new = "        if not all(figure(c).blank for c in row.cells):\n            if dated:"
+old = "        if any(figure(c).run for c in row.cells):\n            if closed:"
+new = "        if not all(figure(c).blank for c in row.cells):\n            if closed:"
 tests = ["tests/test_image_names.py"]
 note = "a heading with the unit in its cells is no heading"
 
 [[mutation]]
 task = "img-names"
 file = "src/valor/imagecheck.py"
-old = "            if dated:\n                break\n"
+old = "            if closed:\n                break\n"
 new = "            break\n"
 tests = ["tests/test_image_names.py"]
 note = "only the headings right above the row are read"
@@ -51807,10 +51807,10 @@ note = "only the headings right above the row are read"
 [[mutation]]
 task = "img-names"
 file = "src/valor/imagecheck.py"
-old = "        dated = dated or _dated(row.label, fiscal_year)"
-new = "        if _dated(row.label, fiscal_year):\n            break"
+old = "        closed = closed or not any(row.cells) or row.label.endswith(\":\")"
+new = "        closed = True"
 tests = ["tests/test_image_names.py"]
-note = "what heads the date is not read"
+note = "a row of dashes among the figures hides the heading of the block"
 
 [[mutation]]
 task = "img-names"
@@ -51923,3 +51923,19 @@ old = "if self.image and not (self.image_needs and all(self.image_needs)):"
 new = "if False:"
 tests = ["tests/test_image_names.py"]
 note = "a measure read in a picture loads with no words"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = "            if closed:\n                break\n"
+new = "            pass\n"
+tests = ["tests/test_image_names.py"]
+note = "the heading of another block says what a row is"
+
+[[mutation]]
+task = "img-names"
+file = "src/valor/imagecheck.py"
+old = " or row.label.endswith(\":\")\n"
+new = "\n"
+tests = ["tests/test_image_names.py"]
+note = "a block headed «Include:» with dashes does not close the run"
