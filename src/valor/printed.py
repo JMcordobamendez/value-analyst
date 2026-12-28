@@ -32,7 +32,15 @@ from valor.citations import _whole_words
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.kinds import spec as kind_spec
-from valor.metrics.blocks import LEASE_LINES, UNQUALIFIED, against_tag, tagged_debt
+from valor.metrics.blocks import (
+    FAIR_VALUE_TAG,
+    LEASE_LINES,
+    REPLACES_TAG,
+    UNQUALIFIED,
+    against_tag,
+    off_scale_of,
+    tagged_debt,
+)
 from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
@@ -386,11 +394,18 @@ def bound_of(entry: Mapping[str, Any]) -> str | None:
 
 CHECK_TOLERANCE = Decimal("0.005")
 LEASE_TAG_TOLERANCE = Decimal("0.01")
-FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
-# the measures of a bank that stand in for a tag of ``banktags.TAGS``
-REPLACES_TAG = {"customer_loans": "loans", "net_interest_income": "net_interest_income",
-                "gross_income": "gross_income", "loan_impairment": "loan_impairment",
-                "insurance_liabilities": "insurance_liabilities"}
+
+
+_GROUP_SAID = re.compile(r"\b(?:grupos?|gruppo|groupes?|groups?|consolidad[oa]s?|consolidated|consolidée?s?"
+                         r"|consolidat[oaie]|konzern\w*)\b", re.IGNORECASE)
+_GROUP_DENIED = re.compile(r"\b(?:no|non|not)[\s\u00ad\u2010\u2011-]*(?:consolid[aé])"
+                           r"|\bunconsolidated\b|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b",
+                           re.IGNORECASE)
+
+
+def says_group(quote: str) -> bool:
+    """Whether a passage says by name that what it speaks of is the group's, and does not deny it."""
+    return bool(_GROUP_SAID.search(quote)) and not _GROUP_DENIED.search(quote)
 
 
 def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
@@ -413,6 +428,8 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_amount_differs")
     if opposite := against_tag(g, entry):
         found.append(opposite)
+    if scaled := off_scale_of(g, entry):
+        found.append(scaled)
     if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
         if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
             found.append(f"dividends_paid_differ_from_tag:{signed(entry)}:{-paid}:{entry['currency']}")
@@ -1195,6 +1212,12 @@ def add_printed_measure(
             check_quotes([group_quote], BACKS)
             _check_group_passage(group_quote, quotes)
             check_on_page(pdf, group_page, [group_quote], BACKS)
+            if not says_group(group_quote):
+                raise PrintedMeasureError("printed_measure_no_group_passage",
+                                          "--group-quote: the passage has to say the figures are the group's "
+                                          "(grupo, consolidado, group, consolidated, groupe, consolidé, "
+                                          "Konzern, consolidato, gruppo) and not say they are individual or "
+                                          "not consolidated")
         if definition is not None:
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])

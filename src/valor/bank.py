@@ -6,12 +6,13 @@ bank can have them, so a person may say they were looked at, and that lifts thos
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from valor.calc import Grid, Val
+from valor.calc import Grid, Val, signed
 from valor.metrics.bank import CONFLICT_GAP, NO_TAG_GAP, SIGN_GAP, figure, tag
+from valor.metrics.blocks import OFF_SCALE
 from valor.printed import names_debt_securities
 from valor.reasons import explain
 
@@ -132,7 +133,7 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]
     closes, out = g.years[-3:], []
     loans = {y: values.get(("customer_loans", y)) for y in closes}
     if len(closes) == 3:
-        loans[closes[0]] = figure(g, "customer_loans", closes[0]).value
+        loans[closes[0]] = _noted(g, "customer_loans", closes[0]).value
     assets = {y: g.v("total_assets", y).value for y in closes[-2:]}
     for limit, words, measure, held in (("close_to_close_loans", LOANS, "customer_loans", loans),
                                         ("close_to_close_assets", ASSETS, "total_assets", assets)):
@@ -167,6 +168,15 @@ def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]
             if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:
                 out.append(_look("gross_on_assets", y, [of_gross, of_assets]))
     return out
+
+
+def _noted(g: Grid, measure: str, y: int) -> Val:
+    """The figure as noted, for the door: a record at another scale than its tag is no figure of any ratio,
+    and the door still judges by it, or a year nobody asks again would let the company in."""
+    found = figure(g, measure, y)
+    if found.value is None and str(found.reason).startswith(OFF_SCALE):
+        return replace(found, value=signed(g.recorded(measure, y)), reason=None)
+    return found
 
 
 def _insurance(g: Grid, y: int, found: Val) -> tuple[Decimal, str]:
@@ -222,7 +232,7 @@ def _insurer_by_tag(g: Grid) -> None:
     tagged, assets = tag(g, "insurance_liabilities", last).value, g.v("total_assets", last).value
     if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:
         return
-    liabilities, both = _insurance(g, last, figure(g, "insurance_liabilities", last))
+    liabilities, both = _insurance(g, last, _noted(g, "insurance_liabilities", last))
     _refuse_insurer(tagged if liabilities is None else liabilities, assets, both)
 
 
@@ -234,7 +244,7 @@ def _asks(g: Grid) -> tuple[list[str], dict[str, Any]]:
     wanted = [("customer_loans", before), ("customer_loans", last), ("net_interest_income", before),
               ("net_interest_income", last), ("gross_income", before), ("gross_income", last),
               ("insurance_liabilities", last)]
-    found = {(m, y): figure(g, m, y) for m, y in wanted}
+    found = {(m, y): _noted(g, m, y) for m, y in wanted}
     values = {key: value.value for key, value in found.items()}
     missing = [_asked(m, value, y) for (m, y), value in found.items() if value.value is None]
     assets = g.v("total_assets", last).value

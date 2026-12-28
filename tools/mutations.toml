@@ -50878,10 +50878,10 @@ note = "the refusal of an impairment offers the two ways"
 task = "bank-3c"
 file = "src/valor/metrics/blocks.py"
 old = '''
-    return against_tag(g, entry)
+    return against_tag(g, entry) or off_scale_of(g, entry)
 '''
 new = '''
-    return None
+    return off_scale_of(g, entry)
 '''
 tests = ["tests/test_bank_records.py"]
 note = '''a record against its tag is not read'''
@@ -50897,8 +50897,8 @@ note = "one tag of the same sign is no conflict"
 [[mutation]]
 task = "bank-3c"
 file = "src/valor/metrics/blocks.py"
-old = 'if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]'
-new = 'if (value := figures.get(concept)) is not None]'
+old = "\n            if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]"
+new = "\n            if (value := figures.get(concept)) is not None]"
 tests = ["tests/test_bank_records.py"]
 note = "a tag in conflict is no figure"
 
@@ -51421,7 +51421,7 @@ note = "five times from close to close"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/bank.py"
-old = '''loans[closes[0]] = figure(g, "customer_loans", closes[0]).value'''
+old = '''loans[closes[0]] = _noted(g, "customer_loans", closes[0]).value'''
 new = '''loans[closes[0]] = None'''
 tests = ["tests/test_bank_check.py"]
 note = "the third close of the loans is looked at"
@@ -59246,3 +59246,181 @@ old = '''"insurer": "10 % del activo"'''
 new = '''"insurer": "5 % del activo"'''
 tests = ["tests/test_insurer_fetch.py"]
 note = "the note says the limit it applied"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''if not says_group(group_quote):'''
+new = '''if False:'''
+tests = ["tests/test_record_gates.py"]
+note = "any passage says it is the group's"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''and not _GROUP_DENIED.search(quote)'''
+new = ''''''
+tests = ["tests/test_record_gates.py"]
+note = "a passage that denies it"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''consolidated|consolidée?s?'''
+new = '''consolidated'''
+tests = ["tests/test_record_gates.py"]
+note = "the group said in French"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''|consolidat[oaie]|konzern\w*)'''
+new = ''')'''
+tests = ["tests/test_record_gates.py"]
+note = "the group said in Italian and German"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''(?:no|non|not)[\s\u00ad\u2010\u2011-]*'''
+new = '''(?!x)x'''
+tests = ["tests/test_record_gates.py"]
+note = "not consolidated, written apart or with a hyphen"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = """    if scaled := off_scale_of(g, entry):
+        found.append(scaled)
+"""
+new = """"""
+tests = ["tests/test_record_gates.py"]
+note = "the check says the scale"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''return against_tag(g, entry) or off_scale_of(g, entry)'''
+new = '''return against_tag(g, entry)'''
+tests = ["tests/test_record_gates.py"]
+note = "a record at another scale is used"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''SCALE_FACTORS = (Decimal(1000), Decimal(1_000_000))'''
+new = '''SCALE_FACTORS = (Decimal(1000),)'''
+tests = ["tests/test_record_gates.py"]
+note = "a million times"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''SCALE_SLACK = Decimal("1.25")'''
+new = '''SCALE_SLACK = Decimal("1")'''
+tests = ["tests/test_record_gates.py"]
+note = "about a thousand"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''max(size, tag) / min(size, tag)'''
+new = '''size / tag'''
+tests = ["tests/test_record_gates.py"]
+note = "a record a thousand times smaller"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''if not size or not held:'''
+new = '''if not held:'''
+tests = ["tests/test_record_gates.py"]
+note = "a zero record"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''return all(any('''
+new = '''return any(any('''
+tests = ["tests/test_record_gates.py"]
+note = "one tag at another scale among two"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''TAGGED_LINE = {"dividends_paid": "dividends_paid", '''
+new = '''TAGGED_LINE = {'''
+tests = ["tests/test_record_gates.py"]
+note = "the tag of the dividends"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''SHARE_MEASURES = ("shares_outstanding", "diluted_shares")'''
+new = '''SHARE_MEASURES = ()'''
+tests = ["tests/test_record_gates.py"]
+note = "the counts of shares"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/blocks.py"
+old = '''    if key := REPLACES_TAG.get(measure):'''
+new = '''    if key := {}.get(measure):'''
+tests = ["tests/test_record_gates.py"]
+note = "a measure that stands in for a tag"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/insurer.py"
+old = '''if blocks.off_scale(recorded.value, [tag.value]):'''
+new = '''if False:'''
+tests = ["tests/test_record_gates.py"]
+note = "an insurance line at another scale"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/metrics/insurer.py"
+old = '''div(profit, mean, "book_equity")'''
+new = '''div(profit, mean, "equity")'''
+tests = ["tests/test_record_gates.py"]
+note = "the equity the insurer's return is over"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''|\bunconsolidated\b'''
+new = ''''''
+tests = ["tests/test_record_gates.py"]
+note = "unconsolidated"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/printed.py"
+old = '''|\bindividu(?:al|ales|ale|ali|el|els|elle|elles)\b'''
+new = ''''''
+tests = ["tests/test_record_gates.py"]
+note = "individual accounts"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/bank.py"
+old = '''found = {(m, y): _noted(g, m, y) for m, y in wanted}'''
+new = '''found = {(m, y): figure(g, m, y) for m, y in wanted}'''
+tests = ["tests/test_bank_check.py"]
+note = "the door judges by the record as noted"
+
+[[mutation]]
+task = "record-gates"
+file = "src/valor/bank.py"
+old = '''loans[closes[0]] = _noted(g,'''
+new = '''loans[closes[0]] = figure(g,'''
+tests = ["tests/test_bank_check.py"]
+note = "the loans of the third close, as noted"
+
+[[mutation]]
+task = "joined-fixes"
+file = "src/valor/bank.py"
+old = 'liabilities, both = _insurance(g, last, _noted(g, "insurance_liabilities", last))'
+new = 'liabilities, both = _insurance(g, last, figure(g, "insurance_liabilities", last))'
+tests = ["tests/test_bank_check.py"]
+note = "a record at another scale is not said to disagree with the tag of insurance"

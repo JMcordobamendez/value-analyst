@@ -109,6 +109,8 @@ def _against_tag(g: Grid, line: str, y: int, recorded: Val) -> Val:
         return recorded
     entry = g.recorded(measure, y)
     said = "absent" if entry["effect"] == "absent" else str(recorded.value)
+    if blocks.off_scale(recorded.value, [tag.value]):
+        return missing(recorded.name, f"{blocks.OFF_SCALE}:{line}")
     both = f"{line}:{tag.value}:{said}:{entry.get('currency') or ''}"
     if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):
         return missing(recorded.name, f"{AGAINST}:{both}", Status.CONFLICT)
@@ -329,7 +331,7 @@ def roe(g: Grid, y: int) -> Val:
     name = f"insurer_roe@{y}"
     if y <= FIRST:
         return missing(name, f"first_year_of_standard:{y}")
-    return calc(name, lambda profit, mean: div(profit, mean, "equity"),
+    return calc(name, lambda profit, mean: div(profit, mean, "book_equity"),
                 equity.owners_profit_after_coupon(g, y),
                 _mean(g, f"equity_mean@{y}", y, lambda year: book_equity(g, year), ("roe", "total_equity"),
                       across_perimeter=True))
@@ -344,7 +346,7 @@ def price_book(g: Grid, y: int, m: mk.Market) -> Val:
     name = f"insurer_price_book@{y}"
     if m.guard:
         return missing(name, f"per_share_refused:{m.guard}")
-    value = calc(name, lambda price, book: div(price, book, "equity"), m.price, book_per_share(g, y))
+    value = calc(name, lambda price, book: div(price, book, "book_equity"), m.price, book_per_share(g, y))
     return mk.judged_by_official_count(value, m)
 
 
@@ -368,7 +370,7 @@ def book_growth_with_dividends(g: Grid, y: int) -> Val:
 
 def revenue_to_equity(g: Grid, y: int) -> Val:
     """Revenue over total equity, both of the whole group: what the capital allows to write."""
-    return calc(f"revenue_to_equity@{y}", lambda revenue, total: div(revenue, total, "equity"),
+    return calc(f"revenue_to_equity@{y}", lambda revenue, total: div(revenue, total, "total_equity"),
                 figure(g, "insurance_revenue", y), g.v("total_equity", y))
 
 
