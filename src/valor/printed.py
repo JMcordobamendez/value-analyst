@@ -900,10 +900,10 @@ def _check_group_passage(passage: str, quotes: Sequence[str]) -> None:
     figures = [" ".join(q.split()).casefold() for q in quotes]
     if any(own in q or q in own for q in figures) or not says_group(passage):
         raise PrintedMeasureError("printed_measure_no_group_passage",
-                                  "--group-quote is the passage that says the accounts or the figures "
-                                  "are the group's: not the quotation of the figure, saying what is consolidated "
-                                  "or "
-                                  f"naming the group ({GROUP_WORDS}), and not denying it")
+                                  "--group-quote is the passage that says the accounts or the "
+                                  "figures are the group's: not the quotation of the figure, saying what "
+                                  "is consolidated or naming the group "
+                                  f"({GROUP_WORDS}), and not denying it")
 
 
 # the loans are recorded without debt securities: a line that names them holds them, unless it leaves them out
