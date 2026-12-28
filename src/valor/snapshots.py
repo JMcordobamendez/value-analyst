@@ -170,6 +170,14 @@ def is_stale(published: date | None, fetched_on: date) -> bool | None:
     return fetched_on > limit
 
 
+def pdf_page_text(page) -> str:
+    """The text of one page of an open PDF as it is stored: in the order of the document, so that the
+    columns of a page stay apart. What a quotation of the page is compared with, here and in every check."""
+    lines = (re.sub(r"[ \t\r\v]+", " ", fold_typography(line)).strip()
+             for line in page.get_text("text").split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
 def _pdf_text(raw: bytes) -> Extracted:
     import pymupdf  # a second to load: only a PDF needs it, not every command
 
@@ -177,11 +185,7 @@ def _pdf_text(raw: bytes) -> Extracted:
         with pymupdf.open(stream=raw, filetype="pdf") as doc:
             if doc.needs_pass:
                 raise SnapshotError("snapshot_unreadable", "the PDF is encrypted")
-            pages = []
-            for page in doc:
-                lines = (re.sub(r"[ \t\r\v]+", " ", fold_typography(line)).strip()
-                         for line in page.get_text("text").split("\n"))
-                pages.append("\n".join(line for line in lines if line))
+            pages = [pdf_page_text(page) for page in doc]
     except SnapshotError:
         raise
     except Exception as exc:  # pymupdf raises its own family for a broken file

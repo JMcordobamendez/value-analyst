@@ -124,6 +124,9 @@ The stored text of a PDF separates its pages with form
 feeds, which do not show: `awk 'BEGIN{RS="\f"} /words of one line/{print NR}' "<text>"` gives the page of a
 passage, and a quotation cited on another page is refused with the page that holds it.
 
+The quotation a record was made with (`printed-measure` and the like) may be repeated in the note as it is,
+with its document and page, though it has fewer words than five.
+
 A quotation is for what matters word by word. A raw row of a statement inside «…» is a fault: the reader
 gets a line of numbers in another language where the note owed them a sentence. `valor check-note` says
 so as a warning (`quotation_is_a_row`, five numbers or more in one quotation). A fact of a source that is

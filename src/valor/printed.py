@@ -47,6 +47,7 @@ from valor.pagequote import (
     figure_runs,
     fold,
     grouped_row,
+    parted_columns,
     printed_values,
 )
 from valor.pdf import text as pdf_text
@@ -715,7 +716,7 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
                     raise
                 refusals.append(exc)
             else:
-                held[page].append(quote)
+                held[page].append(parted_columns(pdf, page, quote))
                 found = True
         if not found and refusals:
             # a page that holds the words but cuts a figure says more than the pages that do not

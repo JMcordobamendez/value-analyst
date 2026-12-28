@@ -10247,8 +10247,8 @@ note = "a title that is not the one of the item says nothing"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "elif problem := verify(m[\"quote\"][1:-1], source, locator, cache):"
-new = "elif problem := verify(m[\"quote\"][1:-1], source, locator):"
+old = "elif problem := verify(m[\"quote\"][1:-1], source, locator, cache,"
+new = "elif problem := verify(m[\"quote\"][1:-1], source, locator, None,"
 tests = ["tests/test_cite_check.py"]
 note = "each citation of a note reads the stored text again"
 
@@ -26064,7 +26064,7 @@ note = "any number after a figure is a group"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
+old = '''0 <= gap < pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)'''
 new = '''0 <= gap'''
 tests = ["tests/test_owncash.py"]
 note = "a column away is a space of thousands"
@@ -26072,8 +26072,8 @@ note = "a column away is a space of thousands"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
-new = '''gap < pdf_text.JOIN_GAP_EM * row.height'''
+old = '''0 <= gap < pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)'''
+new = '''gap < pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)'''
 tests = ["tests/test_owncash.py"]
 note = "overlapping words are a space of thousands"
 
@@ -26096,8 +26096,8 @@ note = "a space of the quotation matches only a plain space"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))'''
-new = '''marked = normalise_for_match(_marked_page(pdf_text.rows(pdf, page)))'''
+old = '''marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page('''
+new = '''marked = normalise_for_match(str(_marked_page('''
 tests = ["tests/test_owncash.py"]
 note = "the spaces that survive in a word are not marked"
 
@@ -26364,8 +26364,8 @@ note = "the quotation is a regex"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''pdf_text.JOIN_GAP_EM * row.height'''
-new = '''2 * pdf_text.JOIN_GAP_EM * row.height'''
+old = '''pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)'''
+new = '''2 * pdf_text.JOIN_GAP_EM * (word.y1 - word.y0)'''
 tests = ["tests/test_owncash.py"]
 note = "the gap of thousands is doubled"
 
@@ -58916,3 +58916,139 @@ old = 'for one in (company, other):'
 new = 'for one in (other,):'
 tests = ["tests/test_share_count_scale.py"]
 note = "the cover of the company is not asked"
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pdf/text.py"
+old = '''return pdf_page_text(_page(doc, page))'''
+new = '''return page_text(pdf, page)'''
+tests = ["tests/test_one_text.py"]
+note = 'a quotation is compared with the rows read side by side'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pagequote.py"
+old = '''if not on_page(quote, stored):'''
+new = '''if False:'''
+tests = ["tests/test_one_text.py"]
+note = 'a quotation that is not in the stored page is accepted'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pagequote.py"
+old = '''and pdf_text._same_row(before, word)'''
+new = '''and True'''
+tests = ["tests/test_one_text.py"]
+note = 'two figures of different lines read as one'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/citations.py"
+old = '''and (int(at[1]), pieces[0]) in recorded'''
+new = '''and False'''
+tests = ["tests/test_one_text.py"]
+note = 'the quotation of a record asks for five words in the note'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/citations.py"
+old = '''and (int(at[1]), pieces[0]) in recorded'''
+new = '''and any(words == pieces[0] for _, words in recorded)'''
+tests = ["tests/test_one_text.py"]
+note = 'the quotation of a record accepted on another page'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''recorded=recorded.get(document, ())):'''
+new = '''recorded=set().union(*recorded.values())):'''
+tests = ["tests/test_one_text.py"]
+note = 'the quotation of a record accepted for another document'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''later.get("page")]'''
+new = '''None]'''
+tests = ["tests/test_one_text.py"]
+note = 'the page of what was moved later is left out'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''quotes.append((later.get("quote_page"), later.get("quote")))'''
+new = '''pass'''
+tests = ["tests/test_one_text.py"]
+note = 'the passage of the later event is left out'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''if lender := record.get("lender_passage"):'''
+new = '''if lender := None:'''
+tests = ["tests/test_one_text.py"]
+note = 'the passage about lenders is left out'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''for p in (record.get("figures") or {}).values()),'''
+new = '''for p in ()),'''
+tests = ["tests/test_one_text.py"]
+note = 'the pages of the figures of a part are left out'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/notecheck.py"
+old = '''for key in ("pdf_page", "treasury_page", "definition_page",'''
+new = '''for key in ("definition_page",'''
+tests = ["tests/test_one_text.py"]
+note = 'the pages of a share count and an own cash are left out'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/cli.py"
+old = '''"text": fold_spaces(pdf_text.stored_text(pdf, args.page))'''
+new = '''"text": fold_spaces(pdf_text.page_text(pdf, args.page))'''
+tests = ["tests/test_one_text.py"]
+note = 'pdf-text prints the columns interleaved'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pagequote.py"
+old = '''COLUMN if figures and'''
+new = '''" " if figures and'''
+tests = ["tests/test_one_text.py"]
+note = 'two columns of figures read as one'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pagequote.py"
+old = '''COLUMN_GAP = 1.0'''
+new = '''COLUMN_GAP = 0.4'''
+tests = ["tests/test_one_text.py"]
+note = 'any gap parts two figures'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/pagequote.py"
+old = '''apart[pair] = apart.get(pair, True) and'''
+new = '''apart[pair] ='''
+tests = ["tests/test_one_text.py"]
+note = 'the last printing decides what the page prints both ways'
+
+[[mutation]]
+task = "one-text"
+file = "src/valor/printed.py"
+old = '''held[page].append(parted_columns(pdf, page, quote))'''
+new = '''held[page].append(quote)'''
+tests = ["tests/test_one_text.py"]
+note = 'a record does not part the columns'
+
+[[mutation]]
+task = "joined-fixes"
+file = "src/valor/notecheck.py"
+old = '"other_class_page", "created_by_group_page", "group_page")),'
+new = '"other_class_page", "created_by_group_page")),'
+tests = ["tests/test_one_text.py"]
+note = "the note may not repeat the group passage of a record"

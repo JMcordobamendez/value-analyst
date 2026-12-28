@@ -2752,12 +2752,12 @@ def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_pdf_text(config: Config, args: argparse.Namespace) -> None:
-    """The text of one page as a quotation of it is compared (two columns come interleaved); a scanned
-    page has none."""
+    """The text of one page as a quotation of it is compared: as the document stores it, so the columns of
+    a page come one after the other; a scanned page has none."""
     pdf = Path(args.pdf)
     layer = pdf_text.has_text_layer(pdf, args.page)
     _emit({"pdf_page": args.page, "text_layer": layer, "pdf_sha256": sha256_file(pdf),
-           "text": fold_spaces(pdf_text.page_text(pdf, args.page)) if layer else ""})
+           "text": fold_spaces(pdf_text.stored_text(pdf, args.page)) if layer else ""})
 
 
 def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
