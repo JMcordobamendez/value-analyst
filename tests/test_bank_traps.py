@@ -402,6 +402,7 @@ def insured(years, *, inside=True):
              "goodwill": [D(1)] * len(years), "net_profit_attrib": [D(10)] * len(years)}
     entries = [record(m, year, absent=True) for year in years for m in ("hybrid_capital", "hybrid_coupon")]
     entries += [record("net_interest_income", year, thousands=1) for year in years]
+    entries = [{**e, "pdf_sha256": f"REPORT{e['fiscal_year']}"} for e in entries]  # each from its report
     facts = [replace(f, document=f"REPORT{f.fiscal_year}") for f in facts_of(chart, years=years)]
     return Grid(facts, kind=BANK, printed=printed(*entries),
                 conditions=("insurer_inside",) if inside else ())

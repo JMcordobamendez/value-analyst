@@ -82,7 +82,7 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
     "roe", "payout", "dps_over_eps",
     # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
-    "revenue", "gross_profit", "gross_profit_margin", "ebit", "net_margin", "net_profit_attrib_margin",
+    "revenue", "gross_profit", "ebit", "net_margin", "net_profit_attrib_margin",
     "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
     "falling_revenue_years"}),
     reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)

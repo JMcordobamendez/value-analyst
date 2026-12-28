@@ -11,8 +11,9 @@ from insurer_support import INSURER, SOLO, YEARS, analysis, record, records
 from test_insurer_fetch import fetch, filing
 from test_kind_cli import run
 
-from valor import cli, kinds, report
+from valor import cli, kinds, reasons, report
 from valor import insurer as filed
+from valor.printed import catalogue
 from valor.realestate import Kind
 
 
@@ -210,3 +211,7 @@ def test_report_tables_of_an_insurer_prints_no_line_of_sales(capsys, tmp_path, m
     assert report.NO_SALES_NOTE in out["tables"]["accounts_is"]
     assert any(name.startswith("metrics_insurer") for name in out["tables"])
     assert out["tables"]["latest_quarter"] == "No se muestran, por regla, en una aseguradora: PER"
+
+
+def test_the_hybrid_capital_has_one_name_for_a_bank_and_for_an_insurer():
+    assert reasons.name_es("hybrid_capital") == catalogue()["hybrid_capital"].label_es

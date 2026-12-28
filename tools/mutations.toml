@@ -50779,8 +50779,8 @@ note = "a count of a ruled out figure is ruled out too (E)"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/latest.py"
-old = 'for name in ruled.measures & sheet.keys():'
-new = 'for name in ():'
+old = '''for name in sorted(ruled.measures & BALANCE_FIGURES) if ruled else ():'''
+new = '''for name in ():'''
 tests = ["tests/test_insurer_rule.py"]
 note = "the balance sheet of the last period is ruled as the annual series"
 
@@ -50794,9 +50794,9 @@ note = "the last period has no enterprise value either"
 
 [[mutation]]
 task = "ins-9b"
-file = "src/valor/kinds.py"
-old = '"gross_profit", "gross_profit_margin",'
-new = '"gross_profit",'
+file = "src/valor/metrics/real_estate.py"
+old = '''if name in table.measures or name.removesuffix("_margin") in table.measures:'''
+new = '''if name in table.measures:'''
 tests = ["tests/test_insurer_rule.py"]
 note = "the margin of the last period under its own name"
 
@@ -51624,9 +51624,13 @@ note = '''IFRS 17 with an insurer cuts the assets'''
 
 [[mutation]]
 task = "bank-4a"
-file = "src/valor/reasons.py"
-old = '''"hybrid_capital": "Capital híbrido dentro del patrimonio",'''
-new = '''"hybrid_capital_x": "Capital híbrido dentro del patrimonio",'''
+file = "src/valor/data/printed_measures.toml"
+old = '''
+id = "hybrid_capital"
+label_es = "Capital híbrido (deuda perpetua) dentro del patrimonio"'''
+new = '''
+id = "hybrid_capital"
+label_es = "hybrid_capital"'''
 tests = ["tests/test_bank_traps.py"]
 note = 'the hybrid capital is said in Spanish'
 
