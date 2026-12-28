@@ -4,6 +4,8 @@ parent: ``--from`` refuses it, and a part already stored from it leaves the sum 
 from __future__ import annotations
 
 import json
+import shlex
+from dataclasses import replace
 
 import pytest
 from test_parts_acceptance import (
@@ -46,6 +48,15 @@ def name_it(capsys, root, monkeypatch, lei, kind, accepted):
         monkeypatch.setitem(cli.KIND_CHECKS, kind, lambda ctx, company: [])
 
 
+def undo_told(message):
+    """The fetch a refusal gives to undo the naming, as arguments, its reason filled in."""
+    assert "If it is neither, say so with `" in message, message
+    command = message.split("say so with `")[1].split("`")[0]
+    program, *argv = shlex.split(command)
+    assert program == "valor", command
+    return argv
+
+
 CASES = pytest.mark.parametrize(("kind", "accepted"), [("bank", False), ("insurer", False), ("bank", True)])
 
 
@@ -61,6 +72,22 @@ def test_from_refuses_a_financial_subsidiary(capsys, world, monkeypatch, kind, a
     store = Store(root / "valor.sqlite")
     assert not store.conn.execute("SELECT 1 FROM group_part").fetchall()
     store.close()
+    run(capsys, root, *undo_told(out["message"]))  # what it says to do works: it is ordinary again
+    run(capsys, root, *FROM_CASH, "--pdf", pdf)
+
+
+@CASES
+def test_from_a_financial_subsidiary_with_old_data_says_to_fetch_it_again(capsys, world, monkeypatch, kind,
+                                                                        accepted):
+    root, pdf = world
+    name_it(capsys, root, monkeypatch, CASH, kind, accepted)
+    store = Store(root / "valor.sqlite")
+    company = store.company(f"lei:{CASH}")
+    store.upsert_company(replace(company, detail={**company.detail, "chart_version": "0"}))
+    store.close()
+    out = refused(capsys, root, *FROM_CASH, "--pdf", pdf)
+    assert out["error"] == "stale_data", out
+    assert f"run valor fetch {CASH} again" in out["message"] and "by hand" not in out["message"], out
 
 
 @CASES

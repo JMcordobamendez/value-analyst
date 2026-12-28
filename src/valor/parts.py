@@ -15,11 +15,12 @@ import sqlite3
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from itertools import groupby
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from valor.calc import Grid
@@ -55,7 +56,7 @@ from valor.quote import PENCE
 from valor.realestate import Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
-from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling
+from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling, financial_line
 from valor.store import Company, Store
 
 METHODS = ("market", "appraised", "stated", "book")
@@ -78,6 +79,92 @@ SHORT_COUNT = 10_000_000
 # what follows, and what comes before, a price printed in pence. GBp is told from GBP by its small p
 _PENCE_AFTER = re.compile(r"\s*\(?(?:[pP](?!\w)|GBp(?!\w)|(?i:gbx|pence|penny)(?!\w))")
 _PENCE_BEFORE = re.compile(r"(?<!\w)(?:GBp|(?i:gbx|pence|penny)|[pP](?=\)))\)?\s*:?\s*$")
+# the codes and symbols a price may be quoted with, and the currencies each may be. A bare «$» is a
+# dollar or a peso, «¥» a yen or a yuan
+_DOLLARS = frozenset("USD CAD AUD HKD NZD SGD MXN ARS CLP COP".split())
+_YUAN = frozenset("CNY CNH".split())
+_SYMBOLS = {"US$": {"USD"}, "HK$": {"HKD"}, "CA$": {"CAD"}, "C$": {"CAD"}, "AU$": {"AUD"}, "A$": {"AUD"},
+            "NZ$": {"NZD"}, "S$": {"SGD"}, "R$": {"BRL"}, "$": _DOLLARS, "€": {"EUR"}, "£": {"GBP"},
+            "¥": {"JPY", *_YUAN}}
+_CODES = ("EUR USD GBP CHF SEK NOK DKK ISK JPY CNY CNH RMB HKD CAD AUD NZD SGD BRL MXN ARS CLP COP ZAR INR "
+          "KRW TWD PLN CZK HUF RON TRY ILS PHP UYU DOP CUP BOB PEN RUB AED SAR THB IDR MYR VND").split()
+_PREFIXED = "|".join(re.escape(s) for s in _SYMBOLS if s[0].isalpha())
+# a code as a header writes it, with the scale before or after it: «MSEK», «TEUR», «mUSD», «SEKm», «USDmn»;
+# in small letters or with one capital, only the common ones
+_CODE_MARK = re.compile(rf"(?:bn|[MTkm])?({'|'.join(_CODES)}|(?:[Uu]sd|[Ee]ur|[Gg]bp|[Cc]hf|[Ss]ek|[Nn]ok|"
+                        r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))(?:mn|bn|[mMk])?")
+# the currencies a report may name in words, the longer names first
+_WORDS = tuple((re.compile(pattern, re.I), currencies) for pattern, currencies in (
+    (r"(?:US|U\.S\.) dollars?|d[óo]lar(?:es)? (?:estadounidenses?|americanos?)", {"USD"}),
+    (r"hong kong dollars?|d[óo]lar(?:es)? de hong kong", {"HKD"}),
+    (r"canadian dollars?|d[óo]lar(?:es)? canadienses?", {"CAD"}),
+    (r"australian dollars?|d[óo]lar(?:es)? australianos?", {"AUD"}),
+    (r"new zealand dollars?|d[óo]lar(?:es)? neozelandeses", {"NZD"}),
+    (r"singapore dollars?|d[óo]lar(?:es)? de singapur", {"SGD"}),
+    (r"dollars?|d[óo]lar(?:es)?", _DOLLARS),
+    (r"pounds?(?: sterling)?|libras?(?: esterlinas?)?|sterling", {"GBP"}),
+    (r"swiss francs?|francos? suizos?|francs?|francos?", {"CHF"}),
+    (r"euros?", {"EUR"}),
+    (r"swedish kron(?:or|a)|coronas? suecas?|kronor", {"SEK"}),
+    (r"norwegian kron(?:er|e)|coronas? noruegas?", {"NOK"}),
+    (r"danish kron(?:er|e)|coronas? danesas?", {"DKK"}),
+    (r"kron(?:er|e|a)|coronas?", {"NOK", "DKK", "SEK", "ISK", "CZK"}),
+    (r"yen(?:es)?", {"JPY"}),
+    (r"yuan(?:es)?|renminbi", _YUAN),
+    (r"pesos? (?:mexicanos?|argentinos?|chilenos?|colombianos?)|(?:mexican|argentin(?:e|ian)|chilean|"
+     r"colombian) pesos?", {"MXN", "ARS", "CLP", "COP"}),
+    (r"reales brasile[ñn]os|brazilian reals?|reais", {"BRL"}),
+    (r"icelandic kr[óo]n(?:a|ur)|kr[óo]nur|króna", {"ISK"}),
+    (r"(?:philippine|filipino) pesos?|pesos? filipinos?", {"PHP"}),
+    (r"rupees?|rupias?", {"INR"}),
+    (r"zloty|zlotys|zlotis?", {"PLN"})))
+# words that do not say which currency they are of: a record in one of these may carry them, no other. «kr» is
+# always a currency; «pesos» and «reales» are also weights and real assets, so only beside a figure or where
+# a unit of account is said
+_PESO_CURRENCIES = frozenset("MXN ARS CLP COP PHP UYU DOP CUP BOB".split())
+_KRONOR = frozenset("SEK NOK DKK ISK".split())
+_UNCLEAR = {**dict.fromkeys(("peso", "pesos", "ps."), _PESO_CURRENCIES), "reales": frozenset({"BRL"}),
+            **dict.fromkeys(("kr", "tkr", "mkr", "kkr", "skr", "nkr", "dkr"), _KRONOR)}
+_COUNTED_IN = "|".join(rf"(?<={words} )" for words in
+                       ("en", "in", "millones de", "miles de", "millions of", "thousands of"))
+# a peso that is a weight: «peso en cartera 35%», «20.00 peso 35%», «peso of the portfolio»
+_PESOS = (r"(?:pesos?|reales)(?!\s*:?\s*\d[\d.,]*\s*%|\s+(?:en|in|of|de)\s+(?:(?:la|el|the)\s+)?"
+          r"(?:cartera|portfolio))")
+_UNCLEAR_WORDS = (rf"(?:{_COUNTED_IN}|(?<=\d )|(?<=\()){_PESOS}", rf"{_PESOS}(?=\)?\s*:?\s*\d)",
+                  r"(?-i:[MTkSND]?[Kk]r)", r"(?-i:Ps\.)")
+_MARK = (rf"(?:(?<![A-Za-z])(?:{_PREFIXED}|{_CODE_MARK.pattern}(?![A-Za-z]))|[$€£¥]"
+         rf"|(?<![\w$])(?i:{'|'.join([word.pattern for word, _ in _WORDS] + list(_UNCLEAR_WORDS))})(?!\w))")
+_A_MARK = re.compile(_MARK)
+# what may stand between a figure and its currency: «400 millones de dólares», «USD m 400»
+_SCALE = (r"(?:(?i:millones|mill[óo]n|miles|millions?|thousands?|billions?|mn|bn|m|k)(?![A-Za-z])\.?"
+          r"\s*(?:(?i:de|of)(?![A-Za-z])\s*)?)?")
+# searched up to the first digit of the figure, which a word such as «pesos» needs to see
+_MARK_BEFORE = re.compile(rf"({_MARK})\)?\s*[:=]?\s*{_SCALE}(?=.\Z)")
+_MARK_AFTER = re.compile(rf"\s*{_SCALE}\)?\s*\(?({_MARK})(?!\)?\s*\d)")  # before a figure it is that one's
+# a mark stuck to a figure is that figure's: after it or before it
+_THEN_A_FIGURE = re.compile(rf"\)?\s*[:=]?\s*{_SCALE}\(?\s*\d")
+_AFTER_A_FIGURE = re.compile(rf"\d[\d.,]*\)?\s*{_SCALE}\(?$")
+# «20.00 (USD 23.40)», «USD 23.40 / 20.00»: a figure converted beside ours, which is then in another currency
+_EQUIVALENT = r"(?i:equivalent(?: to| of)?|equivalente a|equivale a|equal to|corresponding to)"
+# the words that may stand before the figure converted, and those that may join it to ours
+_ABOUT = r"(?:(?i:approximately|approx\.?|about|circa|ca\.|c\.|i\.e\.,?|aproximadamente|aprox\.?)\s*)?"
+_JOINED = rf"(?:{_EQUIVALENT}|(?i:representing|or)(?![A-Za-z]))"
+# a figure in millions is a total, not the price converted
+_TOTAL = r"(?i:millones|mill[óo]n|millions?|billions?|mn|bn|m)(?![A-Za-z])"
+_PRICE = rf"(?!{_TOTAL})\d(?![\d.,]*\s*{_TOTAL})"  # where a figure converted starts, a scale before it or not
+_SMALL = r"(?:(?i:miles|thousands?|k)(?![A-Za-z])\.?\s*(?:(?i:de|of)\s*)?)?"
+_CONVERTED_AFTER = re.compile(
+    rf"\s*[(\[/]\s*{_ABOUT}(?:({_MARK})\s*{_SMALL}{_PRICE}|(?!\d[\d.,]*\s*{_TOTAL})\d[\d.,]*\s*{_SMALL}({_MARK}))"
+    rf"|\s*[,;(\[]?\s*(?:{_JOINED}\s*{_ABOUT}|(?=(?i:approximately|approx|circa)){_ABOUT})"
+    rf"({_MARK})(?!\s*(?:{_TOTAL}|\d[\d.,]*\s*{_TOTAL}))")
+_CONVERTED_BEFORE = re.compile(rf"({_MARK})\s*{_SCALE}\d[\d.,]*\s*[(/]\s*$")
+# digits that are no amount: a date, a year, the «000» of a unit and the 1 of «in USD 1»
+_NUMBERED = r"(?!\d|[.,]\d)"  # the whole of a short number
+_NO_AMOUNT = (r"(?<=[A-Za-z]\()\d{1,2}(?=\))", rf"(?<=\bFY)\d\d{_NUMBERED}",
+              rf"(?<=\b(?i:level) )\d{_NUMBERED}", rf"(?<=\b(?i:note) )\d{{1,2}}{_NUMBERED}",
+              r"(?<![\d.,])\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d\d)(?![\d])",
+              r"(?<![\d.,])(?:19|20)\d\d(?!\d|[.,]\d)", r"(?<![\d.,])['’]?000(?!\d|[.,]\d)")
+_ONE_OF_A_UNIT = re.compile(rf"(?i:in) (?:{_MARK}) (1)(?=\s*\))")
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
                           r"valore d'uso)\b")
 
@@ -90,6 +177,9 @@ class Sub:
     currency: str | None
     period_end: str | None  # the close of the year of the record; None when it has no accounts of that year
     name: str  # as stored
+    # its accounts and the tagged lines of its balance sheet of that year: what it holds is no room for a part
+    grid: Grid | None = None
+    signs: Mapping[str, str] = field(default_factory=dict)
 
 
 class PartError(Exception):
@@ -247,6 +337,123 @@ def _factors(figures: Mapping[str, Part]) -> tuple[str, ...]:
     return ()
 
 
+def _is_of(mark: str, currency: str) -> bool:
+    if mark.casefold() in _UNCLEAR:
+        return currency in _UNCLEAR[mark.casefold()]
+    if mark in _SYMBOLS:
+        return currency in _SYMBOLS[mark]
+    if code := _CODE_MARK.fullmatch(mark):
+        said = code[1].upper()
+        return currency in (_YUAN if said in ("RMB", *_YUAN) else {said})
+    return currency in next(of for word, of in _WORDS if word.fullmatch(mark))
+
+
+_WITHIN_A_NAME = r"[^\w()$€£¥]*"  # «Franco-Nevada», «Franco Nevada», «Dollar Tree, Inc.»
+
+
+def _without_other_digits(text: str, start: int, end: int) -> str:
+    """``text``, of the same length, without the digits that are no amount, so that a mark beside a date or a
+    «000» is not taken as that of another figure. The figure at ``start`` is left as it is."""
+    month = rf"(?i:{_MONTH})\b\.?"
+    dates = (rf"(?<![\d.,])\d{{1,2}}(?i:st|nd|rd|th|\.|º)?\s+(?:(?i:de|of)\s+)?{month}",
+             rf"\b{month}\s+\d{{1,2}}(?![\d.,]),?")
+    spans = [m.span() for pattern in (*dates, *_NO_AMOUNT) for m in re.finditer(pattern, text)]
+    spans += [m.span(1) for m in _ONE_OF_A_UNIT.finditer(text)]
+    for first, last in spans:
+        if last <= start or first >= end:
+            text = text[:first] + " " * (last - first) + text[last:]
+    return text
+
+
+def _is_said_as_currency(text: str, m: re.Match, figure: tuple[int, int] | None) -> bool:
+    """Whether one word, also a word of a name, is here the currency: a code, in brackets, after «in», «en»,
+    «of», «de» or «British», before «per share», or stuck to the figure."""
+    first, last = m.span()
+    word, before = text[first:last], text[:first].rstrip()
+    if word.isupper() and word in _CODES:
+        return True
+    if re.match(r"\s*,?\s*(?i:per|por)\s+(?i:share|acci[óo]n)", text[last:]):
+        return True
+    if before.endswith("(") or re.search(r"(?i)\b(?:in|en|of|de|british)$", before):
+        return True
+    if figure is None:
+        return False
+    start, end = figure
+    return bool((last <= start and re.fullmatch(rf"\s*[:=(]?\s*{_SCALE}", text[last:start]))
+                or (first >= end and re.fullmatch(rf"\)?\s*{_SCALE}\(?", text[end:first])))
+
+
+def _without_names(text: str, names: Sequence[str], figure: tuple[int, int] | None = None) -> str:
+    """``text``, of the same length, with the letters of the proper names blanked: «Sterling Capital» and
+    «Franco-Nevada» name no currency. A name is looked for as it is given, without its legal form and by its
+    first two words or more. One word alone is the name only with a capital and where it is not said as the
+    currency of ``figure``, the place of the figure in the text."""
+    plain = "".join(unicodedata.normalize("NFKD", c)[0].lower()[:1] for c in text)
+    for name in names:
+        words = re.findall(r"[^\W_]+", _plain(name))
+        core = list(words)
+        while core and (core[-1] in LEGAL or len(core[-1]) == 1):
+            core.pop()
+        for run in (words, core, *(core[:n] for n in range(len(core) - 1, 1, -1))):
+            if not run:
+                continue
+            for m in re.finditer(rf"(?<!\w){_WITHIN_A_NAME.join(map(re.escape, run))}(?!\w)", plain):
+                if len(run) == 1 and (not text[m.start()].isupper()
+                                      or _is_said_as_currency(text, m, figure)):
+                    continue
+                text = text[:m.start()] + re.sub(r"[^\W\d_]", "x", text[m.start():m.end()]) + text[m.end():]
+    return text
+
+
+def _stuck_elsewhere(mark: re.Match) -> bool:
+    """Whether a mark of a quotation, not beside the figure looked at, is that of another figure."""
+    text = mark.string
+    return bool(_THEN_A_FIGURE.match(text, mark.end()) or _AFTER_A_FIGURE.search(text, 0, mark.start()))
+
+
+def _in_another_currency(role: str, figures: Mapping[str, Part], held: Mapping[int, Sequence[str]],
+                         marks: Mapping, currency: str, reporting: str,
+                         names: Sequence[str]) -> str | None:
+    """The code, symbol or name of a currency other than ``currency`` that the quotations give the figure of
+    ``role``, or ``None``. A mark of the figure's own, beside it, decides. With none, every currency of its
+    quotation has to be ``currency``: of several, nothing says which is the figure's. With none in it, the
+    same of the other quotations of its page that print no figure, a header. A page that names another
+    currency elsewhere says nothing.
+
+    A mark stuck to another figure is that figure's: it never shows that this one is in ``currency``, so a
+    record in another currency than the accounts (``reporting``) is not taken on it, and a conversion beside
+    the figure says it is not in the currency of the conversion. No currency is read inside ``names``.
+
+    Known limit: a currency named only in a passage that is not quoted is not seen."""
+    figure = figures[role]
+    of_ours = False
+    for folded, start, end in _runs(figure, held[figure.page], marks[figure.page]):
+        folded = _without_names(_without_other_digits(folded, start, end), names, (start, end))
+        before, after = _MARK_BEFORE.search(folded, 0, start + 1), _MARK_AFTER.match(folded, end)
+        beside = [m[1] for m in (before, after) if m]
+        if beside:
+            if not any(_is_of(mark, currency) for mark in beside):
+                return beside[0]
+        else:
+            found = list(_A_MARK.finditer(folded))
+            if other := [m[0] for m in found if not _is_of(m[0], currency)]:
+                return other[0]
+            converted = (_CONVERTED_AFTER.match(folded, end), _CONVERTED_BEFORE.search(folded, 0, start))
+            if said := [mark for m in converted if m for mark in m.groups() if mark]:
+                return said[0]
+            if found and currency != reporting and all(map(_stuck_elsewhere, found)):
+                return found[0][0]
+        # a mark of another figure is none of ours: a header may still say the currency
+        of_ours = of_ours or bool(beside) or any(not _stuck_elsewhere(m) for m in _A_MARK.finditer(folded))
+    if of_ours:
+        return None
+    others = [p for p in figures.values() if p.page == figure.page]
+    return next((mark for quote in held[figure.page]
+                 if not any(any(_runs(p, [quote], marks[p.page])) for p in others)
+                 for m in _A_MARK.finditer(_without_names(fold(quote), names))
+                 if not _is_of(mark := m[0], currency)), None)
+
+
 def agree(found: Decimal, figures: Mapping[str, Part], roles: Sequence[str], printed: str) -> bool:
     """Whether ``found``, computed from the figures of ``roles``, is the ``printed`` one up to the rounding
     of the digits of all of them."""
@@ -286,7 +493,8 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
             check_typed(part.figure, option)
         except PageQuoteError as exc:
             raise PartError(exc.code, str(exc)) from exc
-    if _number(part) <= 0:
+    # no shares in treasury is a figure the report may print: recorded as such, with its passage
+    if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):
         raise _usage(f"{option} is more than 0")
     if role in COUNTS and amount(role, part) % 1:
         raise _usage(f"{option} is a whole number of shares, and {text} is not")
@@ -301,7 +509,7 @@ def _check_counts(texts: Mapping[str, str | None], figures: Mapping[str, Part], 
     if scale in (None, "units") and all(p.scale in (None, "units", "pence") for p in figures.values()):
         return
     for role in COUNTS:
-        if role in figures and ":" not in texts[role] and _number(figures[role]) < SHORT_COUNT:
+        if role in figures and ":" not in texts[role] and 0 < _number(figures[role]) < SHORT_COUNT:
             figure, page = figures[role].figure, figures[role].page
             raise _usage(f"--{role} {figure} is a count in units unless it says otherwise, and the record "
                          f"has figures under a scale: say its own, {figure}@{page}:thousands or "
@@ -741,35 +949,72 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
     return sum(held, Decimal(0)) if held else None
 
 
+def line_figure(grid: Grid | None, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
+    """What the accounts give for that line; ``None`` when they give no figure. Of the tagged financial
+    assets the prudent reading (``financial_line``): it is what a consolidated subsidiary holds there for
+    sure, and a part is refused only when it surely does not fit. A bank or an insurer has no grid: none of
+    its figures is read."""
+    if grid is None:
+        return None
+    if line == "associates":
+        return grid.v("associates_investments", year).value
+    if line == "noncurrent":
+        tagged = financial_line(signs)
+        return None if tagged is None else tagged + (grid.v("marketable_noncurrent", year).value or 0)
+    return _line_ceiling(grid, signs, year, line)
+
+
+def crowded(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None, carried: Decimal,
+            theirs: Sequence[tuple[str, Grid, Mapping[str, str]]]) -> list[str]:
+    """The subsidiaries with whose own lines counted the ``carried`` of the parts held that way would not fit
+    in that line of the group (``_check_fits`` lets it pass outside the equity method)."""
+    most, lines = _ceiling_in(grid, signs, year, held, line or "unknown")
+    inside = [(name, sum((line_figure(sub, sub_signs, year, one) or 0 for one in lines), Decimal(0)))
+              for name, sub, sub_signs in theirs]
+    if most is None or carried + sum(found for _, found in inside) <= most * FIT:
+        return []
+    return [name for name, found in inside if found]
+
+
 def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
             line_of_balance: str = "unknown") -> Decimal | None:
     """What the balance sheet can hold of parts ``held`` that way: in the line they are said to be in, or in
     all that could hold them when that is not known or says nothing; ``None`` when nothing does."""
+    return _ceiling_in(grid, signs, year, held, line_of_balance)[0]
+
+
+def _ceiling_in(grid: Grid, signs: Mapping[str, str], year: int, held: str,
+                line_of_balance: str) -> tuple[Decimal | None, tuple[str, ...]]:
+    """``ceiling``, and the lines it is taken from, as ``line_figure`` names them."""
+    financial = ("noncurrent", "current", "liquid")
+    of_kind = {"associate": ("associates",), "financial": financial,
+               "property": ("investment_property", "plant")}[held]
+
     def line(name: str) -> Decimal:
         return grid.v(name, year).value or Decimal(0)
 
     if line_of_balance != "unknown":
         most = _line_ceiling(grid, signs, year, line_of_balance)
         if most is not None:
-            return most
+            return most, (line_of_balance,)
     if held == "associate" and grid.v("associates_investments", year).value is not None:
-        return line("associates_investments")
+        return line("associates_investments"), of_kind
     if held == "property":  # surplus property may also sit in the plant
         tagged_property = [Decimal(signs[INVESTMENT_PROPERTY])] if INVESTMENT_PROPERTY in signs else []
         plant = grid.v("ppe_net", year).value
         if tagged_property or plant is not None:
-            return sum(tagged_property, plant or Decimal(0))
+            return sum(tagged_property, plant or Decimal(0)), of_kind
     tagged = financial_ceiling(signs)
     if held == "financial" and tagged is not None:
         return tagged + sum(map(line, ("other_current_financial_assets", "liquid_investments",
-                                       "marketable_current", "marketable_noncurrent")), Decimal(0))
+                                       "marketable_current", "marketable_noncurrent")), Decimal(0)), of_kind
     total = grid.v("total_assets", year).value
     if total is None:
-        return None
+        return None, of_kind
     # deposits and money market funds may hold a financial part, never a property
     not_holders = NOT_A_HOLDER if held == "property" else (
         *(x for x in NOT_A_HOLDER if x != "liquid_investments"), "ppe_net")
-    return total - sum(map(line, not_holders), Decimal(0))
+    return total - sum(map(line, not_holders), Decimal(0)), of_kind
 
 
 # ---- the store -------------------------------------------------------------------------------
@@ -915,21 +1160,32 @@ def _booked(figures: Mapping[str, Part]) -> Decimal:
 
 
 def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None,
-                figures: Mapping[str, Part], in_year: Sequence[GroupPart]) -> None:
+                figures: Mapping[str, Part] | None, in_year: Sequence[GroupPart],
+                theirs: Sequence[Sub] = ()) -> None:
     """The parts held one way fit in the line each is said to be in, and all of them in the lines that could
-    hold them: whatever the order they are recorded in."""
+    hold them: whatever the order they are recorded in. ``theirs``: the consolidated subsidiaries with a value
+    of their own. What they hold by the equity method, whole, leaves less of that line for a part; in the
+    financial assets and the property it does not, since what a company of the group holds there may be of
+    another one of it (a loan), which goes away consolidating: there the block says so (``crowded``). With
+    ``figures`` as ``None``, the check is of the parts already recorded alone."""
     others = [(p.line, _booked(p.figures)) for p in in_year if p.held == held and "carrying" in p.figures]
-    every = [_booked(figures), *(booked for _, booked in others)]
+    new = [] if figures is None else [_booked(figures)]
+    every = [*new, *(booked for _, booked in others)]
     checks = [("unknown", sum(every), f"the {held} parts would carry {{}} in all and the balance sheet holds "
                                       "{} in the lines that could hold them")]
     if line not in (None, "unknown"):
-        in_line = [_booked(figures), *(booked for where, booked in others if where == line)]
+        in_line = [*new, *(booked for where, booked in others if where == line)]
         checks.insert(0, (line, sum(in_line), f"the {held} parts of the {line} line would carry {{}} and "
                                               "the balance sheet holds {}"))
     for where, carried, said in checks:
-        most = ceiling(grid, signs, year, held, where)
-        if most is not None and carried > most * FIT:
-            raise PartError("group_part_too_large", said.format(carried, most))
+        most, lines = _ceiling_in(grid, signs, year, held, where)
+        inside = Decimal(0) if held != "associate" else sum(
+            (line_figure(sub.grid, sub.signs, year, one) or 0
+             for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
+        if most is not None and carried + inside > most * FIT:
+            raise PartError("group_part_too_large", said.format(carried, most) + (
+                f", {inside} of it in the accounts of the subsidiaries of --from, which are consolidated in "
+                "full" if inside else ""))
 
 
 def add_group_part(
@@ -943,11 +1199,13 @@ def add_group_part(
         other_class: str | None = None, other_class_page: int | None = None, own: bool = False,
         issued: str | None = None, treasury: str | None = None, group_goodwill: str | None = None,
         adjusted: str | None = None, adjusted_name: str | None = None, sub: Sub | None = None,
+        taken: Mapping[str, Sub] = MappingProxyType({}),
         created_by_group: str | None = None, created_by_group_page: int | None = None,
         settled_by: Path | None = None, settled_quote: str | None = None, settled_page: int | None = None,
         own_companies: Sequence[str] = (), now: datetime | None = None) -> GroupPart:
     """Record a part after every check; nothing is written if one fails. ``own`` is the market value of the
-    company itself; ``sub``, the subsidiary of a consolidated part; ``settled_by``, the document that says
+    company itself; ``sub``, the subsidiary of a consolidated part; ``taken``, those of the consolidated
+    parts already recorded, by company id; ``settled_by``, the document that says
     how many shares the part has issued, or, with ``settled_page``, prints the same number of shares beside
     the name of the group. That document names the part, and on more pages than any other name of the
     warning (``_check_whose``).
@@ -1092,6 +1350,16 @@ def add_group_part(
                                                  marks[figures["price"].page])):
             raise _usage("the quotation prints the price in pence: --price <N>@<page>:pence, with "
                          "--currency GBP")
+        names = [name, store.company(company_id).name, *([sub.name] if sub else [])]
+        for role in ("price", "value"):  # --carrying is of the books; a count has no currency
+            if role in figures and (other := _in_another_currency(
+                    role, figures, held_on, marks, currency, reporting_currency, names)):
+                unclear = ", which does not say which currency" if other.casefold() in _UNCLEAR else ""
+                raise PartError("group_part_price_currency",
+                                f"the quotation of --{role} says {other!r}{unclear}, and does not show that "
+                                f"the figure is in {currency}: quote the --{role} with its own currency "
+                                "beside it, in a passage without that of another figure; only if the report "
+                                f"prints it in another currency, give --currency <code> of the --{role}")
         if definition is not None:
             with _as_a_part():
                 _check_definition(definition, quotes, [p.figure for p in figures.values()])
@@ -1153,8 +1421,14 @@ def add_group_part(
                                        for c in (company_id, *own_companies)):
             raise _usage("--settled-by is a report of this company: give the part's own report, or its "
                          "exchange")
+        theirs = [taken[p.from_company] for p in in_year
+                  if p.held == "consolidated" and p.method in VALUED and p.from_company in taken]
         if not own and held != "consolidated":
-            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year)
+            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year, theirs)
+        elif held == "consolidated" and method in VALUED:  # the parts recorded before it, against it too
+            for where in sorted({(p.held, p.line) for p in in_year if "carrying" in p.figures},
+                                key=str):
+                _check_fits(grid, signs, fiscal_year, *where, None, in_year, [*theirs, sub])
         cur = db.execute(f"INSERT INTO group_part ({', '.join(row)}) VALUES "
                          f"({', '.join('?' * len(row))})", tuple(row.values()))
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (cur.lastrowid,)).fetchone())

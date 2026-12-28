@@ -64,6 +64,9 @@ KEYS: dict[str, tuple[str, ...]] = {
     **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
     **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
     "partes.valoracion": ASSESSMENT,
+    # a bank's two judgements have words of their own
+    "banca.provisiones": ("prudentes", "justas", "insuficientes", UNKNOWN),
+    "banca.depositos": ("estables", "mixtos", "volatiles", UNKNOWN),
     "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
     **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
     "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
@@ -123,6 +126,12 @@ def _host(url: str | None) -> str:
 
 def _parts_of(run: dict[str, Any]) -> list[dict[str, Any]]:
     return (run.get("judgements") or {}).get("group_parts") or []
+
+
+def _all_stated(run: dict[str, Any]) -> bool:
+    """Whether every part with a value of its own has the one the company declares."""
+    methods = {e.get("method") for e in _parts_of(run) if not e.get("own") and e.get("method") != "book"}
+    return methods == {"stated"}
 
 
 def keys_of(run: dict[str, Any]) -> tuple[str, ...]:
@@ -208,12 +217,17 @@ def check(text: str, run: dict[str, Any], visible,
         markers.append(found)
         if found.key in of_a_business and found.key not in theirs:
             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
-                                    f"{found.key} is a judgement of a property company: the run does not "
-                                    "say this company has that business"))
+                                    f"{found.key} is a judgement of another kind of company: the run "
+                                    "does not say this company has that business"))
         if found.key == "partes.valoracion" and found.key not in theirs:
             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
                                     f"{found.key} has nothing to judge: the run has no parts"))
         problems += _problems(found, m[0], text, known)
+        if (found.key == "partes.valoracion" and found.value == "favorable" and _all_stated(run)
+                and COMPANY not in found.qualifiers):
+            problems.append(Problem("judgement_company_only", found.start, m[0][:80],
+                                    "every value of the parts is declared by the company: the judgement "
+                                    f"carries «{COMPANY}»"))
         if (found.key == "limite.financiera_cautiva" and lender in LENDER_VALUE
                 and found.value != LENDER_VALUE[lender]):
             problems.append(Problem("judgement_lender_disagrees", found.start, m[0][:80],

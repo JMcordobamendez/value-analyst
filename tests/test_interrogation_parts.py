@@ -184,3 +184,20 @@ def test_section_eleven_says_the_parts_in_words():
     assert interrogation._about({"kind": "group_parts", "id": 2}, run_of(*ASKED)) == "las partes"
     cited = {"kind": "cita", "source": "group-part-1", "locator": ""}
     assert interrogation._evidence_text(cited, {}, set()) == "cita en la página citada para una parte"
+
+
+def test_the_text_of_another_document_of_a_part_is_on_no_page_of_its_report(tmp_path):
+    report = make_pdf(tmp_path / "report.pdf", [pdf_page("Shares", ("Shares held at the close", "1,000"))])
+    issued = pdf_page("Issued", ("Shares issued by the subsidiary", "9,000"))
+    other = make_pdf(tmp_path / "other.pdf", [issued])
+    part = entry(1, figures={"shares": {"page": 1}}, pdf_path=str(report), pdf_sha256=sha256_file(report),
+                 settled_by={"page": 1, "pdf_path": str(other), "pdf_sha256": sha256_file(other)})
+    run = {"references": {}, "judgements": {"group_parts": [part]}, "documents": [], "snapshots": []}
+
+    def said(quote, locator):
+        item = {"kind": "cita", "source": "group-part-1", "locator": locator, "quote": quote}
+        return _evidence_problem(item, run, tmp_path, {"_scratch": str(tmp_path)})
+
+    assert said("Shares held at the close", "p. 1") is None
+    assert said("Shares issued by the subsidiary", "") is None
+    assert "citation_quote_not_found" in said("Shares issued by the subsidiary", "p. 1")

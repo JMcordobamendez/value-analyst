@@ -54,7 +54,7 @@ class Kind:
     also: str | None
     candidate: dict[str, str] | None  # what the rule cannot settle, until a person answers it
     evidence: dict[str, Any]  # date, owned, development, and the concepts read
-    set_by_hand: dict[str, str] | None  # {"reason", "at"}; its judgement id is always 1
+    set_by_hand: dict[str, Any] | None  # {"reason", "at"[, "looked_at"]}; its judgement id is always 1
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -191,8 +191,10 @@ def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) ->
     if choice.kind == AUTO:
         return found
     if choice.kind in kinds.FINANCIAL:  # a candidate: no figure is computed until everything is answered
+        before = (stored.set_by_hand or {}) if stored is not None else {}
+        looked = {"looked_at": before["looked_at"]} if "looked_at" in before else {}
         return replace(found, kind=GENERAL, also=None, candidate={"kind": choice.kind},
-                       set_by_hand={"reason": choice.reason, "at": at})
+                       set_by_hand={"reason": choice.reason, "at": at, **looked})
     return replace(found, kind=choice.kind, also=choice.also, candidate=None,
                    set_by_hand={"reason": choice.reason, "at": at})
 

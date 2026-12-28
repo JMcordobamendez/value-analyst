@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
+from valor.kinds import unquoted_reasons
 from valor.metrics.blocks import UNQUALIFIED
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS
 from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es
@@ -225,25 +226,31 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             key, label, kind, unit = PARTS_FIGURES[name]
             refs[f"parts.{name}"] = _entry(label, kind, unit, analysis["currency"],
                                            {CURRENT: parts_block["rows"][key]}, series=False)
-    for key in ("passed", "covered", "failed", "unknown", "of"):
+    for key in ("passed", "covered", "failed", "unknown", "of",
+                *(["not_applicable"] if "not_applicable" in graham else [])):
         refs[f"graham.{key}"] = _entry(f"Graham: {key}", "int", "", currency,
                                        {CURRENT: _count(graham[key])}, series=False)
     if latest.get("available"):
+        unquoted = unquoted_reasons()
         for block, prefix in LATEST_BLOCKS:
             if latest.get(block):
                 for key, cells in latest[block]["lines"].items():
                     for side in ("current", "prior", "change"):
-                        if cells.get(side) is not None:
+                        if cells.get(side) is not None and cells[side].get("reason") not in unquoted:
                             kind = "pct" if side == "change" else LATEST_KIND.get(key, "millions")
                             refs[f"{prefix}.{key}.{side}"] = _entry(
                                 f"{key} ({prefix}, {side})", kind, "currency", latest["currency"],
                                 {CURRENT: cells[side]}, series=False)
         for key, cell in latest["ltm"]["lines"].items():
+            if cell.get("reason") in unquoted:
+                continue
             refs[f"latest.ltm.{key}"] = _entry(
                 f"{key} (últimos doce meses)", LATEST_KIND.get(key, "millions"), "currency",
                 latest["currency"], {CURRENT: cell}, series=False)
         balance = latest["balance_sheet"]
         for key, label, kind in BALANCE_ROWS:
+            if (balance.get(key) or {}).get("reason") in unquoted:
+                continue
             refs[f"latest.balance.{key}"] = _entry(
                 f"{label} (balance intermedio)", kind, "currency", latest["currency"],
                 {CURRENT: balance.get(key) or {"value": None,

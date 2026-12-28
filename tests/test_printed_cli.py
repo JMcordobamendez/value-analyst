@@ -13,6 +13,7 @@ from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, _analysable, build_context, main
 from valor.config import load_config
 from valor.model import Fact, Source, Status
+from valor.report import printed_tables, typed_signs_es
 from valor.store import Company, Store
 
 
@@ -24,7 +25,7 @@ def world(tmp_path):
     s.upsert_company(Company(company_id=LEI, name="Merlin", ticker="MRL", currency="EUR",
                              accounting_standard="ifrs-full",
                              detail={"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-                                     "mapping_version": load_ifrs(chart)[1].version}))
+                                     "mapping_version": load_ifrs(chart)[1].version, "insurance_tags": {}}))
     s.replace_facts(LEI, Source.ESEF_XBRL, facts())
     s.close()
     return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, make_pdf(tmp_path / "annual.pdf", PAGES)
@@ -41,6 +42,23 @@ def total(pdf, *extra):
     return ["printed-measure", "MRL", "--measure", "total_debt", "--fiscal-year", "2025", "--value",
             "4967543", "--scale", "thousands", "--pdf", str(pdf), "--page", "1", "--quote", TOTAL,
             "--reason", "the financial debt, not the total debt", *extra]
+
+
+def test_a_figure_typed_with_thousands_separators_is_recorded_and_printed_in_its_table(world):
+    env, pdf = world
+    argv = total(pdf)
+    argv[argv.index("4967543")] = "4,967,543"
+    code, out = run(env, *argv)
+    assert code == 0, out
+    cell = {"entry": out, "value": out["value"], "mark": "P", "reason": None, "checks": []}
+    recorded = {"total_debt": {"2025": cell}}
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR", "recorded": recorded}
+    assert "4.967.543" in printed_tables(analysis)["printed_measures"]
+
+
+def test_a_sign_typed_beside_a_figure_with_thousands_separators_is_said():
+    entry = {"printed": [{"typed_sign": "-", "figure": "130,000,000", "scale": None}]}
+    assert typed_signs_es(entry) == "signo puesto a mano al registrar: −130.000.000"
 
 
 def test_a_measure_is_recorded_listed_and_removed(world):

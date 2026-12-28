@@ -4,17 +4,20 @@ they are printed with, a place with no amount of its own is named, and the table
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import MISSING, fields, replace
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from pdf_support import Page, make_pdf
 
-from valor import printed, report
+from valor import banktags, cli, kinds, printed, report
+from valor.calc import Grid
+from valor.metrics import blocks, equity, real_estate
 from valor.model import Fact, Source, Status
 from valor.notecheck import check_note
 from valor.notes import render_note
+from valor.realestate import Kind
 from valor.references import recorded_reference
 from valor.store import Company, Store
 
@@ -274,6 +277,37 @@ def test_the_sign_of_a_part_is_not_of_other_measures(store, tmp_path):
             definition=None, definition_page=None)
 
 
+# ---- a year that ends in a net refund ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("parts", "value", "typed"), [
+    (["-4335@1:thousands/in_income", "1200@1:thousands/in_costs"], -3_135_000, ["-", None]),
+    (["4335@1:thousands/in_income"], -4_335_000, [None]),  # the page prints it in parentheses
+    (["95001@1:thousands/in_costs"], -95_001_000, ["-"]),  # with no sign on the page: said by hand
+    (["4335@1:thousands/in_income", "95001@1:thousands/in_costs"], -99_336_000, [None, "-"])])
+def test_a_year_that_ends_in_a_net_refund(store, tmp_path, parts, value, typed):
+    held = add(store, tmp_path, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=parts,
+               negative=True)
+    assert held.value == Decimal(value)
+    assert [p.typed_sign for p in held.printed] == typed
+    assert sum(printed.place_amounts(held.as_entry()).values()) == Decimal(value)
+
+
+def test_a_net_refund_is_asked_for_by_name(store, tmp_path):
+    said = refused(store, tmp_path, code="printed_measure_negative",
+                   parts=["-95001@1:thousands/in_costs", "4335@1:thousands/in_income"])
+    assert "--negative" in said
+
+
+@pytest.mark.parametrize("parts", [
+    ["-1200@1:thousands/in_income", "95001@1:thousands/in_costs"],  # the charges are larger
+    ["+95001@1:thousands/in_costs"],                                 # a charge is no refund
+    ["-4335@1:thousands/in_income", "4335@1:thousands/in_income"]])   # nothing
+def test_negative_is_only_of_a_year_that_ends_below_zero(store, tmp_path, parts):
+    refused(store, tmp_path, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=parts,
+            negative=True)
+
+
 # ---- the bank's own ratios across a change of the accounts ----------------------------------------
 
 
@@ -341,21 +375,320 @@ def test_ifrs18_moves_the_lines_of_the_efficiency_and_not_of_rote():
 # ---- the command ---------------------------------------------------------------------------------
 
 
-def test_the_command_takes_unquantified_and_keeps_it(tmp_path, capsys):
+def test_the_command_takes_unquantified_and_keeps_it(tmp_path, capsys, monkeypatch):
     from esef_support import LEI as COMPANY
+    from test_bank_gate import DEPOSITS
     from test_kind_cli import run as kind_run
     from test_realestate import property_company
 
-    property_company(tmp_path)
-    assert kind_run(capsys, tmp_path, "fetch", COMPANY)[0] == 0
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    monkeypatch.setattr(cli, "KIND_CHECKS", {})
+    property_company(tmp_path, owned=5, inventories=0, extra=[DEPOSITS])
+    assert kind_run(capsys, tmp_path, "fetch", COMPANY, "--kind", "bank", "--kind-reason", "p. 1")[0] == 0
     pdf = make_pdf(tmp_path / "annual.pdf", PAGES)
     command = ["printed-measure", COMPANY, "--measure", "regulatory_charges", "--fiscal-year", "2025",
                "--pdf", str(pdf), "--part", "4335@1:thousands/in_income", "--unquantified", "unknown@1",
                "--quote", FUND, "--quote", NAMED, "--definition", COUNTED, "--definition-page", "1",
-               "--reason", "printed in the note"]
+               "--reason", "printed in the note", "--perimeter", "group"]
     code, out = kind_run(capsys, tmp_path, *command)
     assert code == 0, out
     assert out["printed"][-1]["place"] == "unknown" and out["printed"][-1]["figure"] is None
     code, out = kind_run(capsys, tmp_path, "printed-measure", COMPANY, "remove", str(out["id"]),
                          "--unquantified", "unknown@1")
     assert code != 0 and out["error"] == "usage", out
+
+
+# ---- a net release of impairments ------------------------------------------------------------------
+
+RELEASE = "Net reversal of impairment on financial assets 8,000"
+CHARGE = "Impairment on financial assets of the year (312,500)"
+SECOND = "Impairment on other exposures of the year (1,500)"
+
+
+def impairment(store, tmp_path, quote=RELEASE, value="8000", parts=(), **changes):
+    pages = [Page(title="Income statement", years=None, note="Invented.",
+                  rows=tuple((r, None, None) for r in (RELEASE, CHARGE, SECOND, ELSEWHERE)))]
+    args = dict(measure="loan_impairment", pdf=make_pdf(tmp_path / "pl.pdf", pages), definition=None,
+                definition_page=None, parts=list(parts),
+                quotes=[quote] if isinstance(quote, str) else list(quote),
+                value=None if parts else value, scale=None if parts else "thousands",
+                page=None if parts else 1)
+    return add(store, tmp_path, **(args | changes))
+
+
+@pytest.mark.parametrize(("quote", "figure", "negative", "value", "typed"), [
+    (RELEASE, "8000", True, -8_000_000, "-"),      # printed with no sign: the release is said by hand
+    (CHARGE, "312500", True, -312_500_000, None),  # printed in parentheses: the page shows the minus
+    (CHARGE, "+312500", None, 312_500_000, "+"),   # a charge that the page prints in parentheses
+    (RELEASE, "8000", None, 8_000_000, None),
+    (RELEASE, "+8000", None, 8_000_000, None)])    # a plus the page does not need is not kept
+def test_the_sign_of_an_impairment(store, tmp_path, quote, figure, negative, value, typed):
+    held = impairment(store, tmp_path, quote, figure, negative=negative)
+    assert held.value == Decimal(value)
+    assert held.printed[0].typed_sign == typed
+    said = report.typed_signs_es(held.as_entry())
+    assert bool(said) is (typed is not None)
+
+
+def test_an_impairment_printed_only_in_parentheses_asks_which_it_is(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        impairment(store, tmp_path, CHARGE, "312500")
+    assert caught.value.code == "printed_measure_negative"
+    said = str(caught.value)
+    assert "--negative" in said and "--value=+312500" in said and "loss or a net cash" not in said
+
+
+@pytest.mark.parametrize("figure", ["-8000", "(8,000)"])
+def test_the_sign_is_not_typed_in_the_figure(store, tmp_path, figure):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        impairment(store, tmp_path, value=figure)
+    assert caught.value.code == "usage" and "--negative" in str(caught.value)
+
+
+def test_a_plus_and_a_release_together_are_refused(store, tmp_path):
+    refused(store, tmp_path, measure="loan_impairment", value="+8000", scale="thousands", page=1, parts=[],
+            negative=True, definition=None, definition_page=None, quotes=[ELSEWHERE])
+
+
+@pytest.mark.parametrize(("parts", "negative", "value"), [
+    (["+312500@1:thousands", "+1500@1:thousands"], None, 314_000_000),
+    (["312500@1:thousands", "1500@1:thousands"], True, -314_000_000)])
+def test_parts_of_an_impairment(store, tmp_path, parts, negative, value):
+    held = impairment(store, tmp_path, [CHARGE, SECOND], parts=parts, negative=negative)
+    assert held.value == Decimal(value)
+
+
+def test_parts_of_an_impairment_in_parentheses_ask_which_they_are(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        impairment(store, tmp_path, [CHARGE, SECOND], parts=["312500@1:thousands", "1500@1:thousands"])
+    assert "--part=+312500" in str(caught.value)
+
+
+# ---- a record against the sign of its tag ------------------------------------------------------------
+
+
+def held_and_tagged(value, *tags):
+    entry = {"id": 1, "measure": "loan_impairment", "fiscal_year": 2025, "value": str(value),
+             "effect": None, "qualifiers": {"perimeter": "group"}, "definition": None,
+             "definition_page": None, "basis": None, "appraiser": None, "holders": None,
+             "printed": [{"figure": "8000", "page": 1, "scale": "thousands"}]}
+    raw = {"2025": {concept: str(tag) for concept, tag in zip(banktags.TAGS["loan_impairment"], tags,
+                                                              strict=False)}}
+    return entry, Grid(facts(), kind=Kind("bank", None, None, {}, None), raw=raw,
+                       printed={"2025": {"loan_impairment": entry}})
+
+
+@pytest.mark.parametrize(("value", "tags", "conflict"), [
+    (8_000_000, (-8_000_000,), True), (-8_000_000, (8_000_000,), True),
+    (-8_000_000, (-8_000_000,), False), (8_000_000, (9_000_000,), False),
+    (8_000_000, ("conflict",), False), (8_000_000, (), False), (8_000_000, (0,), False),
+    (8_000_000, (-8_000_000, -8_000_000), True), (8_000_000, (8_000_000, -8_000_000), False)])
+def test_a_record_of_the_other_sign_than_its_tag_is_a_conflict(value, tags, conflict):
+    entry, g = held_and_tagged(value, *tags)
+    got = blocks.recorded(g, "loan_impairment", 2025, "")
+    said = "record_against_tag:loan_impairment"
+    assert (got.value, got.reason == said) == ((None, True) if conflict else (Decimal(value), False))
+    assert (said in printed.cross_checks(entry, g)) is conflict
+
+
+def test_the_conflict_is_a_gap_in_the_table_and_in_the_reference():
+    entry, g = held_and_tagged(8_000_000, -8_000_000)
+    cells = real_estate.recorded_figures(g, {"2025": {"loan_impairment": entry}}, [2025])
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR", "recorded": cells,
+                "latest_balance": {"fiscal_year": 2025}, "fiscal_years": [2025]}
+    said = "\n".join(report.printed_tables(analysis).values())
+    assert "signo contrario" in said and "etiquetada" in said and "copiada" in said
+    shown = "\n".join(line for line in said.split("\n") if line.startswith(("|", "- [")))
+    assert not SNAKE.search(shown) and "| 8,0 " not in shown and "no se usa" in shown
+    definition = printed.catalogue()["loan_impairment"]
+    ref = recorded_reference("loan_impairment", definition, cells["loan_impairment"], "EUR", cells)
+    assert ref["values"]["2025"]["value"] is None and ref["values"]["2025"]["text"] is None
+
+
+def test_the_tags_of_a_bank_reach_the_grid_of_a_run():
+    assert equity.grid_raw({"bank": {"2025": {"GrossProfit": "1"}}}) == {"2025": {"GrossProfit": "1"}}
+
+
+# ---- the catalogue of a bank, figure by figure -------------------------------------------------------
+
+def of_bank(group, block="check_result", unit="money", insurer=None, **attributes):
+    groups = {"bank": block, **({"insurer": insurer} if insurer else {})}
+    return {"unit": unit, "group": group, "groups": groups, "needs_definition": False, "effect": False,
+            **attributes}
+
+
+CAPITAL_AS_OF = {"qualifiers": ("rules", "as_of"), "as_of_close": True}
+EXPECTED = {
+    "hybrid_coupon": of_bank("result", insurer="capital", effect=True, absent=True),
+    "insurance_liabilities": of_bank("value", insurer="underwriting", absent=True),
+    "hybrid_capital": of_bank("value", insurer="capital", absent=True),
+    "shares_outstanding": of_bank("value", insurer="capital", unit="shares", places=("treasury",)),
+    "dividends_paid": of_bank("result", insurer="capital", zero=True),
+    "share_repurchases": of_bank("result", insurer="capital", absent=True),
+    "customer_loans": of_bank("value"),
+    "net_interest_income": of_bank("result"),
+    "gross_income": of_bank("result"),
+    "loan_impairment": of_bank("result", negative=True, charge=True),
+    "operating_costs": of_bank("result", needs_definition=True),
+    "regulatory_charges": of_bank("result", needs_definition=True, place_required=True, absent=True,
+                                  magnitudes=True, unquantified=True, negative=True, places=PLACES),
+    "rote_printed": of_bank("result", unit="fraction", needs_definition=True, negative=True),
+    "efficiency_printed": of_bank("result", unit="fraction", needs_definition=True, maximum=1000),
+    "bad_loans": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "bad_loan_base": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "bad_loan_ratio": of_bank("value", "credit", "fraction", needs_definition=True, qualifiers=("base",)),
+    "credit_provisions": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),
+    "coverage_printed": of_bank("value", "credit", "fraction", needs_definition=True, maximum=2000,
+                                qualifiers=("base",)),
+    "refinanced_loans": of_bank("value", "credit", absent=True),
+    "foreclosed_net": of_bank("value", "credit", absent=True),
+    "cet1_capital": of_bank("value", "capital_funding", **CAPITAL_AS_OF),
+    "risk_weighted_assets": of_bank("value", "capital_funding", **CAPITAL_AS_OF),
+    "cet1_ratio_printed": of_bank("value", "capital_funding", "fraction", **CAPITAL_AS_OF),
+    "cet1_requirement": of_bank("value", "capital_funding", "fraction"),
+    "lcr": of_bank("value", "capital_funding", "fraction", maximum=2000, qualifiers=("average",)),
+    "nsfr": of_bank("value", "capital_funding", "fraction", maximum=1000, qualifiers=("as_of",),
+                    as_of_close=True),
+    "insured_deposits": of_bank("value", "capital_funding", needs_definition=True),
+    "bonds_book": of_bank("value", "capital_funding"),
+    "bonds_fair_value": of_bank("value", "capital_funding"),
+    "bond_hedges": of_bank("value", "capital_funding", negative=True, signed_parts=True, absent=True),
+}
+TEXTS = ("id", "label_es", "read_by", "scope", "place_labels")
+
+
+def stated(measure):
+    """The attributes of a measure that are not the default of the class."""
+    out = {}
+    for f in fields(measure):
+        default = f.default_factory() if f.default_factory is not MISSING else f.default
+        if f.name not in TEXTS and getattr(measure, f.name) != default:
+            out[f.name] = getattr(measure, f.name)
+    return out
+
+
+def test_the_whole_catalogue_of_a_bank():
+    assert {m.id: stated(m) for m in printed.catalogue().values() if "bank" in m.groups} == EXPECTED
+
+
+# ---- what only a bank has --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["general", "property_owner", "insurer"])
+def test_a_figure_of_a_bank_is_of_no_other_company(store, tmp_path, kind):
+    said = refused(store, tmp_path, code="printed_measure_of_another_kind", measure="gross_income", kind=kind,
+                   parts=[], value="95001", scale="thousands", page=1, definition=None, definition_page=None,
+                   quotes=[LEVY], qualifiers={"perimeter": "group"} if kind == "insurer" else {})
+    assert "gross_income is a figure of a bank" in said
+    assert kinds.SPECS[kind].id.replace("_", " ") in said
+
+
+# ---- a record that is not used says nothing of a floor, and a figure per share rounds as typed --------
+
+
+def test_a_discarded_floor_is_not_at_least(store, tmp_path):
+    held = add(store, tmp_path, unquantified=["unknown@1"]).as_entry()
+    cell = {"entry": held, "value": None, "mark": "[n.d.]", "checks": [],
+            "reason": "record_without_qualifier:perimeter"}
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR",
+                "recorded": {"regulatory_charges": {"2025": cell}}, "latest_balance": {"fiscal_year": 2025},
+                "fiscal_years": [2025]}
+    said = "\n".join(report.printed_tables(analysis).values())
+    assert "no se usa" in said and "al menos" not in said
+
+
+@pytest.mark.parametrize(("measure", "figure", "half", "amount"), [
+    ("nav_per_share", "12.50", "0.005", "12.50"), ("lcr", "181.2", "0.0005", "1.812")])
+def test_half_a_unit_of_what_is_printed(measure, figure, half, amount):
+    entry = {"measure": measure, "effect": None,
+             "printed": [{"figure": figure, "page": 1, "scale": None}]}
+    assert printed.half_unit(entry) == Decimal(half)
+    assert printed.place_amounts(entry) == {None: Decimal(amount)}
+
+
+def test_half_a_unit_of_a_sum_and_two_parts_of_one_place():
+    parts = [{"figure": "4.3", "page": 1, "scale": "millions", "place": "in_income"},
+             {"figure": "1,200", "page": 1, "scale": "thousands", "place": "in_income"},
+             {"figure": "300", "page": 1, "scale": "thousands", "place": "in_income", "subtracted": True},
+             {"figure": "95", "page": 1, "scale": "millions", "place": "in_costs"},
+             {"figure": None, "page": 1, "scale": None, "place": "unknown"}]
+    entry = {"measure": "regulatory_charges", "effect": None, "printed": parts}
+    assert printed.place_amounts(entry) == {"in_income": Decimal(5_200_000),
+                                            "in_costs": Decimal(95_000_000)}
+    assert printed.half_unit(entry) == Decimal(50_000 + 500 + 500 + 500_000)
+
+
+def test_the_note_of_a_ratio_of_the_bank_says_why_it_may_not_compare():
+    for said in (printed.INSURER_INSIDE, printed.INSURER_UNKNOWN, printed.IFRS18_SAID):
+        assert said.startswith("cifra que calcula el propio banco; puede no ser comparable con años "
+                               "anteriores porque ")
+
+
+# ---- a sign the page prints wins: one is typed only with none, or in brackets that may mean either ----
+
+MINUS_CHARGE = "Impairment on financial assets of the year -500"
+NOTED_MINUS = "Impairment on financial assets, note 12 -500"
+PLUS_CHARGE = "Impairment on financial assets of the year +500"
+UNIT_BRACKETS = "Impairment on financial assets of the year (500 MEUR)"
+EUR_MINUS = "Impairment on financial assets of the year -EUR 500"
+
+
+def one_line(store, tmp_path, line, value="500", **changes):
+    """``loan_impairment`` of 500 thousands from a page that prints ``line``."""
+    pdf = make_pdf(tmp_path / "line.pdf", [Page(title="Income statement", years=None, note="Invented.",
+                                                  rows=((line, None, None), (ELSEWHERE, None, None)))])
+    args = dict(measure="loan_impairment", pdf=pdf, definition=None, definition_page=None, parts=[],
+                quotes=[line], value=value, scale="thousands", page=1)
+    return add(store, tmp_path, **(args | changes))
+
+
+@pytest.mark.parametrize(("line", "figure", "negative", "said"), [
+    (MINUS_CHARGE, "+500", None, "the other way"),
+    (NOTED_MINUS, "+500", None, "the other way"),
+    (PLUS_CHARGE, "500", True, "a plus")])
+def test_no_typed_sign_stands_against_a_printed_one(store, tmp_path, line, figure, negative, said):
+    with pytest.raises(printed.PrintedMeasureError, match=said) as caught:
+        one_line(store, tmp_path, line, figure, negative=negative)
+    assert caught.value.code == "printed_measure_negative"
+
+
+def test_a_charge_printed_with_a_minus_is_not_told_to_type_a_plus(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        one_line(store, tmp_path, MINUS_CHARGE)
+    said = str(caught.value)
+    assert "--negative" in said and "=+" not in said
+    assert one_line(store, tmp_path, MINUS_CHARGE, negative=True).value == Decimal(-500_000)
+
+
+def test_brackets_with_a_unit_ask_which_they_are(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        one_line(store, tmp_path, UNIT_BRACKETS)
+    assert "--value=+500" in str(caught.value)
+    held = one_line(store, tmp_path, UNIT_BRACKETS, "+500")
+    assert held.value == Decimal(500_000) and held.printed[0].typed_sign == "+"
+
+
+def test_brackets_with_a_unit_take_a_release(store, tmp_path):
+    held = one_line(store, tmp_path, UNIT_BRACKETS, negative=True)
+    assert held.value == Decimal(-500_000) and held.printed[0].typed_sign is None
+
+
+def test_a_dash_before_a_currency_is_noticed_in_an_impairment(store, tmp_path):
+    said: dict[str, str] = {}
+    one_line(store, tmp_path, EUR_MINUS, report=said)
+    assert "next to 500" in said["minus"]
+
+
+@pytest.mark.parametrize(("line", "part", "negative"), [
+    ("Temporary levy on the margin -95,001", "+95001@1:thousands/in_costs", None),
+    ("Temporary levy on the margin +95,001", "-95001@1:thousands/in_costs", True)])
+def test_no_sign_of_a_levy_is_typed_against_a_printed_one(store, tmp_path, line, part, negative):
+    pdf = make_pdf(tmp_path / "levy.pdf", [Page(title="Note 40", years=None, note="Invented.",
+                                                rows=((line, None, None), (COUNTED, None, None)))])
+    refused(store, tmp_path, code="printed_measure_negative", pdf=pdf, quotes=[line], parts=[part],
+            negative=negative)
+
+
+def test_the_catalogue_says_that_no_record_sets_right_the_sign_of_a_tag():
+    scope = printed.catalogue()["loan_impairment"].scope
+    assert "other sign" in scope and "neither is used" in scope and "missing or wrong" not in scope

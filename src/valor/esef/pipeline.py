@@ -35,7 +35,7 @@ from typing import Any
 from valor import banktags, kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
-from valor.chart import Chart, Mapping, note_only_lines
+from valor.chart import Chart, Mapping, note_only_lines, with_rents
 from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
@@ -44,7 +44,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind, let_through, refusal
+from valor.esef.scope import financial_kind, insurance_tags, let_through, refusal
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -242,6 +242,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                after_store=None
                ) -> EsefFetchReport:
     reports_read = [chosen[end].report for end in window]
+    if kinds.spec(kind.kind).rents_are_revenue:
+        mapping = with_rents(mapping)
     # decided from the plain facts: only a property company reads the restated balances
     restates = kinds.spec(kind.kind).restates
     raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
@@ -388,6 +390,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             **({"balance_signs": held}
                if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
             **({"intangibles_total": intangibles} if intangibles else {}),
+            "insurance_tags": insurance_tags(raw),  # kept when empty: absent says stale
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

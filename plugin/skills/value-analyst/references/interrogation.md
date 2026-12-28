@@ -66,12 +66,14 @@ readings of `judgements.basis_readings`, the share counts of `judgements.share_c
 of `judgements.own_cash`. Its turn is fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
 to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B; own cash 1 goes to B, 2 to C, 3 to A.
 Removing one judgement never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
-`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. The
+`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. Each copy also holds, for every
+stored text of a PDF, `pages/<id>.txt` with the page written before each one, to cite `p. N`. The
 page a share count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in
 `judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
 "share-count-<id>"`, and the quotation must be in that text (two pages, when the treasury shares are on another). The page an own cash cites is in each copy
 as `sources/own-cash-<id>.txt` (its `text_path` in `judgements.own_cash`), and an answer quotes it with
-`"source": "own-cash-<id>"` in the same way. Each entry of `judgements.share_counts` says whose count it is, by the id of its
+`"source": "own-cash-<id>"` in the same way. A `"locator": "p. N"`, the page of the PDF, holds the quotation of any of these page sources
+(`share-count-<id>`, `own-cash-<id>`, `printed-measure-<id>`) to that page; it may be left empty. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
@@ -79,7 +81,8 @@ competitor's count names the competitor, so that a reader of section 11 knows wh
 A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind", "id":
 1}`, asked by auditor C. The printed measures are asked by group: `judgements.printed_measures` gives each
 entry its `group`, and the question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2
-result, 3 value, for the groups that hold a measure, asked by auditor A, B and C in that order. What the
+result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding), for the groups that hold a
+measure, asked by auditor A, B and C in that order. What the
 auditor checks in each is in its agent file: add nothing to it. `valor audit-return` writes in these two
 what was asked (`asked`, and for a group `listed`, a line for each measure): copy `mandatory` from
 `evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in
@@ -159,11 +162,13 @@ The total debt, the leases and the overrides recorded for a consolidated subsidi
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",
-"brief_sha256"}` (the last two come from the judge, in step 4).
+"brief_sha256"}` (the last two come from the judge, in step 4; a round on a group of printed measures also has `falls`, as the
+judge returned it).
 The outcome is one of four, never prose alone:
 
 - `sostenida`: backed by evidence the engine can check: `{"kind": "valor", "ref": "<id>", "year": "<FY>"}`
-  (a figure of the run), `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
+  (a figure of the run; a printed measure of the company is `printed.<id>`, with a recorded year),
+  `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
   (a quotation the engine finds in the stored text), or `{"kind": "command", "argv": ["valor", "<read-only
   command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
   command whose JSON answer you saved beside the record);
@@ -233,7 +238,9 @@ question that an auditor did not ask.
 **Recorded or answered after the panel.** A printed measure recorded after the panel (one that fell and is
 recorded again has a new id) and a kind set by hand other than the one asked were asked of nobody
 (`printed_measure_not_asked`, `company_kind_not_asked`); an own cash or a share count recorded then has no
-question either (`mandatory_missing`). Each needs a question of its own, from the auditor whose turn it is:
+question either (`mandatory_missing`). Nor has a part removed and recorded again, which has a new id
+(`group_part_not_asked`): that is another round for it. Each needs a question of its own, from the auditor
+whose turn it is (the error names it):
 
 1. `valor report-tables` again if the run does not hold it yet, fix the note, `valor render-note` and
    `valor check-note`.
@@ -257,7 +264,9 @@ For each answer that is not `no_lo_se`, build its brief with the engine, never b
 `briefs/<id>-<n>.md` in the judge's copy and `evidence/judge-<id>-<n>.md` beside the record, from the record
 and the saved command outputs it names (their text is in the brief, because the judge cannot read the
 working folder), and prints `{"brief", "sha256"}`. It refuses a round that already has its verdict
-(`judge_brief_ruled`) and a copy that is not a judge's. Then dispatch a **fresh** `value-judge` agent
+(`judge_brief_ruled`) and a copy that is not a judge's.
+A judge's copy is the one `audit-copy` makes without `--store`:
+`judge-brief` refuses any other (`judge_brief_not_judge_copy`), and it has no read-only commands. Then dispatch a **fresh** `value-judge` agent
 with only two paths: the judge's copy and the brief inside it. The judge reads the brief from the file: no
 prompt is written by hand. Nothing else: never the auditor's contrary thesis, never the path of the working
 folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`, and `falls` when it returns it) for the
@@ -313,7 +322,12 @@ each printed number. Then:
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
    missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
    those figures no longer exist; after a part, where it cites a figure of the parts that the table no
-   longer gives, and with no part left there is no table, so its subsection goes), `render-note`, `check-note`, and `valor interrogation` once more.
+   longer gives, and with no part left there is no table, so its subsection goes; with a part left,
+   `render-note` does not write again a table the note already holds and `check-note` answers `table_changed`:
+   put `{{valor-table:sum_of_parts}}` back in place of the old block; if it was the own market value that
+   fell, `render-note` gives `reference_without_value`, not `unknown_reference`; with no part left the table
+   `sources` changes too: put `{{valor-table:sources}}` back in place of its old block), `render-note`,
+   `check-note`, and `valor interrogation` once more.
    **The diluted shares a share count rested on.** When the judge makes `diluted_shares` fall and the share
    count was checked against it (`printed:diluted_shares`), `valor printed-measure` will not remove the
    measure first (`printed_measure_backs_share_count`). In this order: `valor share-count remove <id>`, then `valor

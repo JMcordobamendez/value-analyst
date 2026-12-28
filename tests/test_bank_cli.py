@@ -171,7 +171,7 @@ def record_of(root, pdf, company="lei:959800TEST0000000000", **more):
         facts = [Fact(company, "revenue", y, f"{y}-12-31", Source.ESEF_XBRL, Status.OFFICIAL,
                       value=Decimal(1)) for y in (2024, 2025)]
         return printed.add_printed_measure(
-            store, company_id=company, measure="gross_income", fiscal_year=2025, pdf=pdf,
+            store, company_id=company, measure="total_debt", fiscal_year=2025, pdf=pdf,
             quotes=["Gross income of the year 2,237,092"], reason="the accounts", facts=facts,
             today=date(2026, 12, 27), reporting_currency="EUR", value="2237092", scale="thousands",
             page=1, kind="general", **more).id

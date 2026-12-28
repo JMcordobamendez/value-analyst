@@ -141,6 +141,7 @@ def test_the_guide_keeps_the_rules_the_engine_enforces():
     # the judge reads a brief the engine built, from a file: nobody pastes a prompt by hand
     assert "valor judge-brief" in guide and "no prompt is written by hand" in guide and "$J2/judge" in guide
     assert "paste the saved output" not in guide and "brief_sha256" in guide and "judge_brief_stale" in guide
+    assert "the saved command outputs it names (their text is in the brief" in guide
     assert "keep `\"outcome\": \"sostenida\"` and add `positions`" in guide
     assert "also when you answered `sostenida` and the judge rules `disputada`" in guide
     assert "is a convention" in guide and "thesis_length" in guide

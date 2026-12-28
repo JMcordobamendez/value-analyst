@@ -122,7 +122,8 @@ def test_the_address_of_a_printed_page_is_that_of_what_is_recorded_from_it(store
 
 # ---- the review of task 7 ----------
 
-GENERAL = dict(kind="general", qualifiers={})
+# a general company records no figure of a bank: its total debt, read on the same line
+GENERAL = dict(kind="general", qualifiers={}, measure="total_debt")
 
 
 def mark_parent(store, pdf):
@@ -149,8 +150,8 @@ def test_a_general_companys_figure_recorded_before_the_mark_is_not_used(store, p
     digest = mark_parent(store, pdf)
     assert [r["id"] for r in docmarks.unproven(store, digest)] == [created.id]
     entry = printed.printed_measures_for(store, LEI)[0].as_entry()
-    g = Grid(facts(), printed={2025: {"gross_income": entry}})
-    got = blocks.recorded(g, "gross_income", 2025, "not_recorded")
+    g = Grid(facts(), printed={2025: {"total_debt": entry}})
+    got = blocks.recorded(g, "total_debt", 2025, "not_recorded")
     assert (got.value, got.reason) == (None, "record_of_parent_document"), got
 
 
@@ -209,3 +210,30 @@ def test_the_figures_own_quotation_is_no_passage_even_if_it_names_the_group(stor
     mark_parent(store, own)
     assert refused(store, own, quotes=[line], group_quote=line,
                    group_page=1) == "printed_measure_no_group_passage"
+
+
+BONDS = ["Loans and debt securities", "Loans, advances and bonds", "Finanziamenti e titoli",
+         "Préstamos y valores representativos de deuda", "Forderungen und Schuldverschreibungen",
+         "Prêts et titres de créance", "Loans net of impairment and debt securities"]
+NO_BONDS = ["Loans to customers net of bonds", "Loans excluding debt securities",
+            "Préstamos sin valores representativos de deuda", "Crediti al netto dei titoli",
+            "Forderungen ohne Schuldverschreibungen", "Prêts hors titres de créance",
+            "Loans without the debt securities", "Loans and advances to customers"]
+
+
+@pytest.mark.parametrize("words", BONDS)
+def test_words_that_name_debt_securities(words):
+    assert printed.names_debt_securities([words])
+
+
+@pytest.mark.parametrize("words", NO_BONDS)
+def test_words_that_leave_them_out(words):
+    assert not printed.names_debt_securities([words])
+
+
+def test_loans_with_bonds_are_not_recorded(store, tmp_path):
+    line = "Loans and debt securities to customers 80,675,874"
+    rows = (("Loans and debt securities to customers", "80,675,874", None), *PAGES[0].rows[1:])
+    pdf = make_pdf(tmp_path / "bonds.pdf", [Page(title="Accounts", years=None, note="Invented.", rows=rows)])
+    assert refused(store, pdf, measure="customer_loans", quotes=[line],
+                   value="80675874") == "printed_measure_loans_with_bonds"

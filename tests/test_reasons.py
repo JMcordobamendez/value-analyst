@@ -290,6 +290,17 @@ def test_a_window_with_several_holes_names_every_year_it_lacks():
 
 
 FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family whose cell sentence differs
+    'record_against_tag:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: '
+        'no se usa ninguna'
+    ),
+    'gross_over_rents': (
+        'la cifra de ventas son los ingresos por alquiler: un beneficio bruto o un margen bruto sobre ellos '
+        'no dicen nada'
+    ),
+    'rents_beside_revenue': (
+        'compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta'
+    ),
     'insufficient_history': (
         'historia insuficiente: no hay años bastantes para calcularla'
     ),
@@ -435,10 +446,11 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'el resto del grupo pesa demasiado para dar un descuento'
     ),
     'hybrid_capital_not_answered': (
-        'falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay'
+        'falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) '
+        'que hay dentro del patrimonio, o que no lo hay'
     ),
     'hybrid_coupon_not_answered': (
-        'falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay'
+        'falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay'
     ),
     'shares_outstanding_not_answered': (
         'faltan las acciones en circulación al cierre (emitidas menos autocartera)'
@@ -448,7 +460,8 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'minorities_not_tagged': (
         'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
-        'etiquetados: no se toman como cero'
+        'etiquetados: no se toman como cero. Si otra partida del informe recoge la diferencia, se puede '
+        'clasificar a mano como minoritarios'
     ),
     'intangibles_not_read': (
         'no se ha leído ni el fondo de comercio ni el resto del intangible: '
@@ -470,6 +483,7 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'first_year_of_standard': (
         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
     ),
+    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
     'customer_loans_not_answered': (
         'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
     ),

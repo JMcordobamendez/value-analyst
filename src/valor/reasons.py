@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor.breaks import BREAKS
 from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
@@ -192,7 +193,21 @@ FAMILIES: tuple[Family, ...] = (
     _gap("source_unavailable:not_indexed", "el informe de ese año no está en el índice del registro"),
     # ---- no figure: the period reports
     _gap("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
+    _gap("ltm_basis_differs:rents", "los doce meses no salen en la misma base: una parte son los ingresos "
+         "por alquiler y otra la cifra de ventas del informe"),
     _gap("ltm_basis_differs:", "los doce meses no salen en la misma base"),
+    _gap("rents_and_sales_apart",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe"),
+    _gap("rents_beside_revenue",
+         "compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta",
+         "compararía los alquileres de un año con la cifra de ventas de otro"),
+    _gap("gross_over_rents",
+         "la cifra de ventas son los ingresos por alquiler: un beneficio bruto o un margen bruto sobre ellos "
+         "no dicen nada",
+         "no hay beneficio bruto ni margen bruto sobre unos ingresos por alquiler"),
     _gap("derived_needs:", "falta una línea para derivar la cifra del informe intermedio"),
     _gap("derived_basis_differs:", "las líneas del informe intermedio no salen en la misma base"),
     _gap("not_reported_in_period", "el informe intermedio no da esta línea en el periodo"),
@@ -265,6 +280,9 @@ FAMILIES: tuple[Family, ...] = (
     _note("possible_untagged_adjustment", "la empresa etiqueta un concepto que el motor no lee y que puede "
                                           "ser una plusvalía o un deterioro: el FCF normalizado de ese año "
                                           "puede incluirlo sin corregir"),
+    _note("revenue_is_rents",
+          "la cifra de ventas son los ingresos por alquiler: la empresa no tiene ninguna otra etiqueta de "
+          "ingresos que el motor lea"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
     _note("total_less_current_debt",
           "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),
@@ -349,6 +367,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
+    _note("part_zero_of_subsidiary:", "una línea de una filial que cuenta como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
     _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
          "ejercicio: no se ha copiado del informe"),
@@ -379,8 +398,13 @@ FAMILIES: tuple[Family, ...] = (
          "operativo: no se ha copiado su importe"),
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
+    _gap("record_against_tag:",
+         "la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: "
+         "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
+    _gap("ltm_coupon_unknown", "no se conoce el cupón de los AT1 de los últimos doce meses",
+         "no se conoce el cupón"),
     _gap("customer_loans_not_answered",
          "falta anotar los préstamos a clientes de ese cierre, netos y sin bonos",
          "faltan los préstamos anotados"),
@@ -431,32 +455,40 @@ FAMILIES: tuple[Family, ...] = (
           "balance contable: no abarcan las mismas sociedades"),
     _note("bank_refunds_not_added", "hay devoluciones llevadas al patrimonio, o sin lugar, que no están en "
           "la ratio"),
+    _note("bank_net_release", "la dotación es negativa: se etiqueta una liberación neta de provisiones"),
     _note("bank_ratio_unchecked", "es la que publica el banco: no se ha podido comprobar con sus importes, "
           "porque falta uno"),
     _note("bank_coverage_computed", "la calculamos con las provisiones y los dudosos anotados: no es una "
           "cifra que publique el banco"),
     _note("bank_base_changed", "la base de la morosidad no es la del año anterior: los dos años no se "
           "comparan"),
+    _note("bank_across_perimeter", "no es comparable: en el año hubo una fusión, compra o venta"),
     _note("bank_rules_changed", "las reglas del capital (transitorias o plenas) no son las del año "
           "anterior: los dos años no se comparan"),
+    # after the note above, which starts with the same letters: the first prefix that fits wins
+    _gap("bank_rule", "no se muestra, por regla, en un banco: no es falta de datos"),
     _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
     _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
           "ratio"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
-         "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
-         "falta anotar el capital híbrido"),
+         "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
+         "dentro del patrimonio, o que no lo hay",
+         "falta anotar el capital híbrido (deuda perpetua que cuenta como patrimonio)"),
     _gap("hybrid_coupon_not_answered",
-         "falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay",
-         "falta anotar el cupón de los híbridos"),
+         "falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay",
+         "falta anotar el cupón de los híbridos (deuda perpetua)"),
     _gap("shares_outstanding_not_answered",
          "faltan las acciones en circulación al cierre (emitidas menos autocartera)",
          "faltan las acciones en circulación"),
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
     _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
-         "minoritarios no están etiquetados: no se toman como cero", "los minoritarios no están etiquetados"),
+         "minoritarios no están etiquetados: no se toman como cero. Si otra partida del informe recoge la "
+         "diferencia, se puede clasificar a mano como minoritarios",
+         "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
+         "recoja la diferencia, si el informe la etiqueta"),
     _gap("minorities_profit_not_tagged",
          "el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se "
          "toma como cero", "falta el resultado de los minoritarios"),
@@ -542,8 +574,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("dividends_paid_differ_from_tag",
-          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
-          "la parte de los minoritarios"),
+          "el dividendo copiado del informe no coincide con el de las cuentas electrónicas"),
     _note("record_differs_from_tag",
           "la cifra copiada del informe sustituye a la etiquetada en las cuentas electrónicas, "
           "que es distinta"),
@@ -597,10 +628,12 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
+    "revenue_yoy": "Ventas, variación anual",
     "intangibles": "Fondo de comercio e intangible",
     "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
     "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
     "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
+    "eps_after_coupon": "BPA con el beneficio del accionista",
     "shares_outstanding": "Acciones en circulación",
     "asset_leverage": "Activos / patrimonio tangible", "bad_loans": "Dudosos",
     "bond_gap": "Ganancia (+) o pérdida (−) latente en bonos / CET1", "cet1_capital": "Capital CET1",
@@ -625,7 +658,7 @@ DERIVED_NAMES_ES = {
     "risk_weighted_assets": "Activos ponderados por riesgo", "rote": "ROTE",
     "rwa_density": "Activos ponderados / activo total",
     "tbv_growth_with_dividends": "Crecimiento del valor contable tangible por acción más dividendos",
-    "uncovered_bad_loans": "Dudosos menos todas las provisiones",
+    "uncovered_bad_loans": "Dudosos menos todas las provisiones, más adjudicados",
     "bad_loan_base": "Exposición de la morosidad", "bond_hedges": "Coberturas de los bonos",
     "bonds_book": "Bonos en libros", "bonds_fair_value": "Bonos a valor razonable",
     "cet1_requirement": "CET1 exigido", "cet1_ratio_printed": "Ratio CET1 publicada",
@@ -905,6 +938,15 @@ _HISTORY = (
     (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+# the changes of ``valor.breaks``, as a footnote names them; a perimeter keeps its family sentence
+STANDARDS = {
+    "ifrs9": "NIIF 9, en el deterioro de los préstamos",
+    "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
+    "crr3": "las nuevas reglas de capital, en los activos ponderados por riesgo",
+    "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
+    "solvency2_review": "la revisión de Solvencia II"}
+_BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
+_NO_OPENING = re.compile(r"^first_year_of_standard:(\d{4}):(\w+)$")  # the mean of two closing balances
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
 _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
@@ -918,6 +960,22 @@ UNPRINTED_LINES = {"wc_change_tagged": "la cifra con la que se comprueba la vari
 
 def _lines(raw: str) -> str:
     return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
+
+
+def _standard_change(code: str) -> str | None:
+    """One sentence for each change of standard, with the year it was adopted, whatever the figure and the
+    year of the cell: one footnote in a table. ``None`` for any other code."""
+    if found := _BREAK.match(code):
+        break_id = found[1]
+    elif found := _NO_OPENING.match(code):
+        break_id = found[2]
+    else:
+        return None
+    if break_id not in STANDARDS:  # a change of perimeter keeps its family sentence
+        return None
+    year = next(b.adopted_year for table in BREAKS.values() for b in table if b.id == break_id)
+    return (f"en {year} cambia la norma contable ({STANDARDS[break_id]}): no se comparan ni se mezclan "
+            "cifras de la norma anterior y de la nueva")
 
 
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,
@@ -936,6 +994,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
+        if inner and _standard_change(inner):  # the figure is there: the change is why it is not used
+            return _standard_change(inner), ()
         head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
@@ -946,6 +1006,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if code.startswith("no_average:"):  # the two balances are there: the mean is what cannot be done
         text, years = cell_text(code.partition(":")[2], nested=True, dated=dated)
         return f"no se puede hacer la media con el año anterior: {text}", years
+    if said := _standard_change(code):
+        return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)
@@ -971,6 +1033,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         share = percent_of_share(code.split(":", 1)[1])
         return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
                 "se carga a la matriz"), ()
+    if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
+        return _dividends_apart(*code.split(":")[1:]), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -985,6 +1049,14 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if family is None:
         return UNTRANSLATED.format(code=code), ()
     return (family.nested if nested and family.nested else family.cell), ()
+
+
+def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
+    from valor.report import spanish  # it imports this module
+
+    said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
+    return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
+            f"({said[1]})")
 
 
 def cell_sentence(code: str) -> str:

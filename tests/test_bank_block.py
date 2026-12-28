@@ -78,7 +78,9 @@ def test_the_block_of_the_last_year_against_figures_made_by_hand():
     assert (facts["capital_date"], facts["coverage"], facts["hedges"]) == ("2025-12-31", "computed", False)
     assert "held_for_sale" not in facts
     assert got["by_year"] == {"bad_loan_base": {"2024": BOTH, "2025": BOTH},
-                              "cet1_rules": {"2024": "full", "2025": "full"}}
+                              "cet1_rules": {"2024": "full", "2025": "full"},
+                              "coverage_base": {"2024": BOTH, "2025": BOTH},
+                              "lcr_average": {"2024": None, "2025": "closing"}}
 
 
 # ---- 1. capital that does not square, or of other rules than the assets ------------------------------
@@ -215,3 +217,29 @@ def test_a_levy_with_no_line_is_named_as_such():
     got = bank.efficiency_without_charges(levy(("4,335", "unknown")), 2025)
     said = "hay una tasa o aportación que no se sabe en qué línea está"
     assert explain(got.reason) == said and cell_sentence(got.reason) == said
+
+
+# ---- a year of net release of impairments -----------------------------------------------------------
+
+def releasing(*entries):
+    """Loans of 660 and 684 million and a tag of -8 million: the filing releases more than it provides."""
+    loans = [record("customer_loans", year, thousands=amount)
+             for year, amount in ((2024, 660_000), (2025, 684_000))]
+    others = records(without=(("customer_loans", 2024), ("customer_loans", 2025)))
+    return bank_grid(entries=[*others, *loans, *entries],
+                     raw=tagged(ImpairmentLossOnFinancialAssets=(None, 359_100, -8_000)))
+
+
+def test_a_net_release_is_a_cost_of_risk_below_zero():
+    got = bank.cost_of_risk(releasing(), 2025)
+    same(got.value, D(-8) / 672)
+    assert round(got.value, 4) == D("-0.0119") and bank.NET_RELEASE in got.notes
+    assert "liberación" in cell_sentence(bank.NET_RELEASE)
+    assert bank.losses_over_margin(releasing(), 2025).value < 0
+    assert bank.NET_RELEASE not in bank.cost_of_risk(bank_grid(), 2025).notes
+
+
+def test_a_record_of_a_charge_against_a_tag_of_release_is_neither():
+    g = releasing(record("loan_impairment", 2025, thousands=8_000))
+    got = bank.cost_of_risk(g, 2025)
+    assert got.value is None and "record_against_tag" in got.reason, got

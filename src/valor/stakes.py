@@ -29,6 +29,7 @@ FINANCIAL_NONCURRENT = ("ifrs-full:NoncurrentFinancialAssets", "ifrs-full:OtherN
 TOTAL_FINANCIAL, OTHER_FINANCIAL = FINANCIAL_NONCURRENT
 # every line that can hold a part, raw: ``financial_line`` puts them together without counting one twice
 BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT, OCI_EQUITY, *FVTPL)
+WHOLE_LINES = (INVESTMENT_PROPERTY, TOTAL_FINANCIAL)
 # the chart lines of a balance sheet that are not stakes: cash and liquid lines, client funds, receivables,
 # inventories, property, rights of use, goodwill and intangibles. It asks too often rather than too little.
 NOT_STAKES = ("cash", "liquid_investments", "marketable_current", "restricted_cash", "client_funds_assets",
@@ -118,7 +119,9 @@ def balance_signs(facts: Iterable[RawFact], currency: str, closes: Collection[da
                   disputed: Collection[tuple[str, str, str]] = ()) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of ``concepts`` at ``closes``, the closing days of the reports read,
     zeros left out unless asked for; the latest close of the year wins, and at the same date the newest
-    report. A winning figure named in ``disputed`` (filing, concept, closing day) is ``DISPUTED``."""
+    report. A zero is kept only of a
+    tag that states a whole line (``WHOLE_LINES``), where it says that the company holds nothing, or with
+    ``zeros``. A winning figure named in ``disputed`` (filing, concept, closing day) is ``DISPUTED``."""
     figures: dict[tuple[str, str], Decimal | str] = {}
     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
         if f.concept in concepts and f.unit == currency and f.start is None and f.end in closes:
@@ -126,6 +129,6 @@ def balance_signs(facts: Iterable[RawFact], currency: str, closes: Collection[da
             figures[str(fiscal_year_label(f.end)), f.concept] = DISPUTED if in_dispute else f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):
-        if value != 0 or zeros:
+        if value != 0 or zeros or concept in WHOLE_LINES:
             out.setdefault(year, {})[concept] = str(value)
     return out

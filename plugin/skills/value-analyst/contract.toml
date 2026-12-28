@@ -27,9 +27,9 @@ modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.fetch]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared", "cross_check.chosen_by"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query", "pdf_company_exists", "kind_refused", "kind_not_ready"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query", "pdf_company_exists", "kind_refused", "kind_not_ready", "not_fetched", "stale_data"]
 modules = ["gleif.py", "esef/client.py", "sec/client.py", "realestate.py"]
-optional_reads = ["kind"]
+optional_reads = ["kind", "looked_at"]  # looked_at: with --checked
 
 [commands.status]
 reads = ["companies"]
@@ -42,7 +42,7 @@ errors = ["not_fetched", "stale_data", "ambiguous"]
 [commands.gaps]
 reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "share_counts", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
 optional_reads = ["pdf.quarantine", "pdf.quarantine.check", "pdf.quarantine.why", "pdf.unverified", "pdf.unverified.reason", "pdf.single_year", "pdf.label_not_mapped", "pdf.label_not_mapped.label", "pdf.source_counts", "debt_concepts_unread", "may_hold_a_part", "group_parts", "lender"]  # lists: empty for a company with no PDF report; the last three, of the sum of the parts, only when there is something
-errors = ["not_fetched", "ambiguous"]
+errors = ["not_fetched", "ambiguous", "usage"]
 
 [commands.override]
 reads = ["id", "next"]
@@ -67,7 +67,7 @@ modules = ["owncash.py"]
 reads = ["id", "next"]
 # only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
 optional_reads = ["checks", "warnings"]
-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "printed_measure_no_group_passage", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
+errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "printed_measure_of_another_kind", "printed_measure_no_group_passage", "printed_measure_loans_with_bonds", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
 
 [commands.group-part]
@@ -78,7 +78,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
-          "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
+          "group_part_value_in_use", "group_part_too_large", "group_part_price_currency", "page_unreadable", "page_no_text_layer",
           "page_quote_not_on_page", "page_figure_not_quoted", "stale_data", "shares_under_two_names",
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
@@ -136,7 +136,8 @@ modules = ["printrefs.py"]
 
 [commands.render-note]
 reads = ["references_rendered", "tables_inserted", "issues", "issues.code", "issues.line", "issues.text"]
-errors = ["render_failed", "io"]
+errors = ["bank_check_pending", "insurer_check_pending", "render_failed", "io"]
+modules = ["kinds.py"]
 
 [commands.check-note]
 reads = ["ok", "findings", "findings.rule", "findings.code", "findings.line", "findings.token", "warnings", "external_unregistered", "check"]
@@ -169,11 +170,12 @@ modules = ["interrogation.py"]
 
 [commands.render-pdf]
 reads = ["pdf", "pages", "landscape_pages", "tables"]
-errors = ["note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "template_version_unknown", "io"]
-modules = ["pdfreport.py"]
+errors = ["bank_check_pending", "insurer_check_pending", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "template_version_unknown", "io"]
+modules = ["kinds.py", "pdfreport.py"]
 
 [commands.check-pdf]
-reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check"]
+reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check", "warnings"]
+optional_reads = ["warnings.code", "warnings.message"]  # empty unless the second summary page is bare
 errors = ["pdf_check_failed", "pdf_unreadable", "io", "output_not_ours", "template_version_unknown"]
 modules = ["pdfcheck.py"]
 
@@ -219,7 +221,7 @@ modules = ["pdf/text.py"]
 
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
-optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered
+optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind", "next"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered; next: only with a label_not_mapped
 errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "pdf_of_parent_accounts", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py"]
 
@@ -228,26 +230,27 @@ modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py
 # `findings.pdf-import` are words of this command too
 findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
-optional_reads = ["kind"]  # a PDF-only company asked or answered
+optional_reads = ["kind", "next"]  # kind: a PDF-only company asked or answered; next: only with a label_not_mapped
 errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
 optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
-errors = ["not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
+errors = ["bank_check_pending", "insurer_check_pending", "not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that
 # define them. A code the engine gains later is one word in `codes`.
+modules = ["kinds.py"]
 
 [findings.render-note]
 modules = ["notes.py", "references.py"]
 codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]
 
 [findings.check-note]
-modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py"]
-codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees"]
+modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py", "banknote.py"]
+codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees", "judgement_missing", "figure_without_basis", "price_without_rote", "break_crossed", "basis_mixed", "period_mixed", "metric_ruled_out"]
 
 [findings.interrogation]
 modules = ["interrogation.py", "verbatim.py"]
@@ -255,7 +258,7 @@ codes = ["question_not_returned", "merged_asker_not_returned", "returned_questio
 
 [findings.check-pdf]
 modules = ["pdfcheck.py"]
-codes = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "passages_annex_missing", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
+codes = ["summary_page_two_sparse", "table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "passages_annex_missing", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
 
 [findings.check-delivery]
 modules = ["delivery.py", "pdfpages.py"]
@@ -288,9 +291,10 @@ candidates = ["company.name", "company.isin", "company.standard", "company.curre
 # Added by Task 11 of Plan 7: the lines and the note the guide of ESEF and the share count names.
 esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", "official_count_older_than_annual"]
 
-# The chart lines the guide of the gaps names (Plan 10).
 # the answers of `valor group-part` and the lines of the balance sheet a part may be in
 parts = ["market", "appraised", "stated", "book", "consolidated", "associate", "financial", "property", "none", "material", "unknown", "noncurrent", "liquid", "current", "investment_property", "plant"]
+
+# The chart lines the guide of the gaps names (Plan 10).
 chart = ["other_current_financial_assets", "liquid_investments", "marketable_current"]
 
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
@@ -302,6 +306,10 @@ real_estate = ["kind.kind", "kind.also", "kind.candidate", "property_owner", "de
 
 # the measures and the check that banks and insurers share, then the figures of a bank and their places
 financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent", "in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown", "customer_loans", "net_interest_income", "gross_income", "loan_impairment", "operating_costs", "regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges", "bank"]
+
+# The guide of a bank: why one of its figures is a gap or carries a mark, the table of its report and the event of
+# a merger. No command of the contract lists them: they are reasons inside an answer.
+bank = ["bad_loan_bases_differ", "bad_loans_disagree", "bank_base_changed", "bank_business_for_sale", "bank_charges_at_least", "bank_charges_at_most", "bank_coverage_computed", "bank_ratio_unchecked", "bank_rules_changed", "bank_tag_conflict", "bank_tag_sign", "cet1_bases_differ", "cet1_disagrees", "charge_place_unknown", "coverage_base_missing", "coverage_bases_differ", "coverage_disagrees", "customer_loans_not_answered", "dividends_paid_not_answered", "hybrid_capital_not_answered", "hybrid_coupon_not_answered", "shares_outstanding_not_answered", "measure_not_recorded", "record_without_qualifier", "perimeter", "bank_rule", "ltm_coupon_unknown", "record_of_parent_document", "metrics_bank"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen", "falls", "group", "asked", "listed", "at_most"]
