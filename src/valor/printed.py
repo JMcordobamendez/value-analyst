@@ -866,6 +866,23 @@ def _check_group_passage(passage: str, quotes: Sequence[str]) -> None:
                                   "subsidiarias)")
 
 
+# the loans are recorded without debt securities: a line that names them holds them, unless it leaves them out
+DEBT_SECURITIES = re.compile(
+    r"\b(?:debt securities|bonds?|titoli|schuldverschreibungen|titres? de créances?|"
+    r"(?:valores|instrumentos) representativos de(?: la)? deuda)\b", re.I)
+LEFT_OUT = re.compile(
+    r"\b(?:net of|excluding|excl\.?|without|other than|not including|exclusive of|sin(?: incluir)?|"
+    r"excluid[oa]s?|excepto|al netto (?:dei|degli|delle)|esclus[oi]|ohne|hors|sans)\s+"
+    r"(?:(?:the|los|las)\s+)?$", re.I)
+
+
+def names_debt_securities(words: Sequence[str]) -> bool:
+    """Whether a line of loans, by what is quoted of it, holds debt securities too."""
+    said = [" ".join(text.split()) for text in words]
+    return any(not LEFT_OUT.search(text[:found.start()]) for text in said
+               for found in DEBT_SECURITIES.finditer(text))
+
+
 def add_printed_measure(
         store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, quotes: Sequence[str],
         reason: str, facts: Sequence[Fact], today: date, reporting_currency: str | None,
@@ -935,6 +952,11 @@ def add_printed_measure(
         value = at_most
 
     said = _qualified(found, kind, qualifiers or {}, absent=effect == "absent")
+    if measure == "customer_loans" and names_debt_securities(
+            [*quotes, *([definition] if definition else [])]):
+        raise PrintedMeasureError("printed_measure_loans_with_bonds",
+                                  "the line quoted holds debt securities: record the loans of the line "
+                                  "without bonds (the note of loans to customers has it)")
     digest = sha256_file(pdf)
     if url is None and folder is not None:  # a page we printed: the address it was printed from
         url = docmarks.address_of(store, digest)
