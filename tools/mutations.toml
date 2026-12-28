@@ -35240,16 +35240,22 @@ note = "the window of a piece cuts off the second character that follows it"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = "found = [n for n, text in haystacks.items() if occurs([normalise_for_match(quote)], text)]"
-new = "found = list(haystacks)"
+old = 'found = [n for n, text in stored.items() if on_page(quote, text)]'
+new = 'found = list(stored)'
 tests = ["tests/test_sharecount.py"]
 note = "a quotation is not sought on the page"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = 'for what, figure, number in (("ordinary", typed[0], page), ("treasury", typed[1], treasury_page)):'
-new = 'for what, figure, number in (("ordinary", typed[0], page),):'
+old = """
+    for what, figure, number, scale, option in (("ordinary", typed[0], page, scales[0], "--scale"),
+                                                ("treasury", typed[1], treasury_page, scales[1],
+                                                 "--treasury-scale")):
+"""
+new = """
+    for what, figure, number, scale, option in (("ordinary", typed[0], page, scales[0], "--scale"),):
+"""
 tests = ["tests/test_sharecount.py"]
 note = "the treasury shares need not be quoted"
 
@@ -35328,8 +35334,8 @@ note = "an analysis without the bridge group has no bridge table"
 [[mutation]]
 task = "re-10"
 file = "src/valor/sharecount.py"
-old = '("treasury", typed[1], treasury_page)):'
-new = '("treasury", typed[1], page)):'
+old = '("treasury", typed[1], treasury_page, scales[1],'
+new = '("treasury", typed[1], page, scales[1],'
 tests = ["tests/test_sharecount.py"]
 note = "the treasury shares are not sought on their own page"
 
@@ -58773,12 +58779,8 @@ note = "a fraction of a share is cut"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = """
-if scale not in SHARE_SCALES:
-        raise"""
-new = """
-if False:
-        raise"""
+old = 'if name not in SHARE_SCALES:'
+new = 'if False:'
 tests = ["tests/test_share_count_scale.py"]
 note = "a scale that is none of the three"
 
@@ -58801,7 +58803,7 @@ note = "a decimal figure need not be quoted"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = '+ _printed_so(pdf, number, held[number], value, scale)'
+old = '+ _printed_so(pdf, number, held[number], value, scale, option)'
 new = '+ ""'
 tests = ["tests/test_share_count_scale.py"]
 note = "the refusal does not say how the page prints it"
@@ -58809,7 +58811,7 @@ note = "the refusal does not say how the page prints it"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = 'said = _other_scale(facts, latest[0], Decimal(typed[0]) - Decimal(typed[1]), scale, diluted)'
+old = 'said = _other_scale(facts, latest[0], typed, scales, diluted)'
 new = 'said = ""'
 tests = ["tests/test_share_count_scale.py"]
 note = "no scale is told after the cross-check"
@@ -58817,19 +58819,15 @@ note = "no scale is told after the cross-check"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = """
-        if name != scale:
-"""
-new = """
-        if name == scale:
-"""
+old = 'if (first, second) == scales:'
+new = 'if (first, second) != scales:'
 tests = ["tests/test_share_count_scale.py"]
 note = "the scale given is the one suggested"
 
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = 'if scale == "units" or cover.get("status") != "ok" or cover.get("as_of") != as_of:'
+old = 'if set(scales) == {"units"} or cover.get("status") != "ok" or cover.get("as_of") != as_of:'
 new = 'if True:'
 tests = ["tests/test_share_count_scale.py"]
 note = "the cover count is never asked"
@@ -58845,7 +58843,7 @@ note = "a cover of another date is held against it"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = 'if scale == "units" or cover'
+old = 'if set(scales) == {"units"} or cover'
 new = 'if cover'
 tests = ["tests/test_share_count_scale.py"]
 note = "a count in units is held to the cover"
@@ -58853,8 +58851,8 @@ note = "a count in units is held to the cover"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = 'for f in figures if Decimal(f)), Decimal(0))'
-new = 'for f in figures), Decimal(0))'
+old = 'if Decimal(f)), Decimal(0))'
+new = '), Decimal(0))'
 tests = ["tests/test_share_count_scale.py"]
 note = "a zero is taken as rounded"
 
@@ -58862,10 +58860,10 @@ note = "a zero is taken as rounded"
 task = "share-scale"
 file = "src/valor/sharecount.py"
 old = """
-SHARE_SCALES[scale] / 2
+SHARE_SCALES[s] / 2
 """
 new = """
-SHARE_SCALES[scale]
+SHARE_SCALES[s]
 """
 tests = ["tests/test_share_count_scale.py"]
 note = "a whole unit of rounding each"
@@ -58881,8 +58879,12 @@ note = "the entry does not say the scale"
 [[mutation]]
 task = "share-scale"
 file = "src/valor/sharecount.py"
-old = 'None if scale == "units" else scale))'
-new = 'None))'
+old = """
+None if scale == "units" else scale,
+"""
+new = """
+None,
+"""
 tests = ["tests/test_share_count_scale.py"]
 note = "the scale is not kept"
 
@@ -60532,3 +60534,105 @@ old = '''+ marks("valuation_adjustments"))'''
 new = '''+ "")'''
 tests = ["tests/test_marks_seen.py"]
 note = "the unrealised losses are said with no mark"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'found = [n for n, text in stored.items() if on_page(quote, text)]'
+new = 'found = [n for n, text in stored.items() if occurs([normalise_for_match(quote)], pdf_text.page_text(pdf, n))]'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the quotation is sought in the rows read side by side"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'figures = {number: _read_figures(pdf, number, held[number]) for number in pages}'
+new = 'figures = {number: quoted_figures(pdf, number, held[number]) for number in pages}'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "a figure of a wrapped quotation is not read"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = """
+        except PageQuoteError:
+            continue
+        marks"""
+new = """
+        except KeyError:
+            continue
+        marks"""
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "a wrapped quotation that cuts a figure stops the command"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'held_scale = treasury_scale or scale'
+new = 'held_scale = scale'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the treasury scale is ignored"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'if name not in SHARE_SCALES:'
+new = 'if False:'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "a treasury scale that is none of the three"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = '_units(typed[1], held_scale, "--treasury")'
+new = '_units(typed[1], scale, "--treasury")'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the treasury shares take the scale of the ordinary ones"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'None if held_scale == scale else held_scale'
+new = 'None'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the treasury scale is not kept"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'return shown if held == scale else {**shown, "treasury_scale": held}'
+new = 'return shown'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the entry does not say the treasury scale"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'if set(scales) == {"units"} or'
+new = 'if scales[0] == "units" or'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the cover is not asked when only the treasury is scaled"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'options = f"--scale {first}" + ("" if first == second else f" --treasury-scale {second}")'
+new = 'options = f"--scale {first}"'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the suggestion drops the treasury scale"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'value, scale, option)'
+new = 'value, scale)'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "the refusal of the treasury figure names --scale"
+
+[[mutation]]
+task = "share-quote"
+file = "src/valor/sharecount.py"
+old = 'if treasury_scale is None and scale != "units" and treasury >= ordinary > 0:'
+new = 'if False:'
+tests = ["tests/test_share_count_quote.py", "tests/test_share_count_scale.py"]
+note = "a forgotten treasury scale is not said"

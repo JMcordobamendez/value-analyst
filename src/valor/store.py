@@ -363,10 +363,16 @@ SCHEMA_SHARE_SCALE = """
 ALTER TABLE share_count ADD COLUMN scale TEXT;
 """
 
+# The scale of the treasury shares when the report prints it apart. NULL: that of the ordinary shares.
+SCHEMA_TREASURY_SCALE = """
+ALTER TABLE share_count ADD COLUMN treasury_scale TEXT;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
                          SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
                          SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES,
-                         SCHEMA_MARKS_WITHDRAWN, SCHEMA_SHARE_SCALE]
+                         SCHEMA_MARKS_WITHDRAWN, SCHEMA_SHARE_SCALE,
+                         SCHEMA_TREASURY_SCALE]
 
 
 # The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
